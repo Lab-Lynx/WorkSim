@@ -3,6 +3,14 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+class EnvironmentConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EnvironmentConfigurationError';
+    Object.setPrototypeOf(this, EnvironmentConfigurationError.prototype);
+  }
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.string().default('3000'),
@@ -35,28 +43,64 @@ const envSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().min(1),
   GITHUB_CALLBACK_URL: z.string().url(),
   GITHUB_TOKEN_ENCRYPTION_KEY: z.string().min(1),
-  GITHUB_REQUESTED_SCOPE: z.string().default('repo,write:repo_hook'),
-  // Pending team decision: this is required when GitHub webhook handling is enabled.
-  GITHUB_WEBHOOK_SECRET: z.string().min(1).optional(),
+  GITHUB_REQUESTED_SCOPE: z.string().min(1).default('repo,write:repo_hook'),
+  GITHUB_WEBHOOK_SECRET: z.string().min(1),
 
   GEMINI_API_KEY: z.string().min(1),
   GROQ_API_KEY: z.string().min(1),
+  // Optional fallback keys, tried in order when the previous key is rate limited or rejected.
+  // Mentor and ticket-generation keys are tried before the shared GEMINI_API_KEY pair.
+  GEMINI_API_KEY_2: z.string().optional(),
+  GEMINI_MENTOR_API_KEY: z.string().optional(),
+  GEMINI_MENTOR_API_KEY_2: z.string().optional(),
+  GEMINI_TICKET_API_KEY: z.string().optional(),
+  GEMINI_TICKET_API_KEY_2: z.string().optional(),
+  GROQ_API_KEY_2: z.string().optional(),
   // Pending team decision: provider model names remain deployment-configurable.
-  GEMINI_MODEL: z.string().min(1).optional(),
-  GROQ_MODEL: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+  GROQ_MODEL: z.string().min(1).default('openai/gpt-oss-120b'),
+  GEMINI_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
+  GROQ_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.2),
+  GEMINI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  GROQ_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
 
-  // Pending team decision (Q-10): mentor limits remain unset until product decides them.
-  MENTOR_MESSAGE_MAX_CHARS: z.coerce.number().int().positive().optional(),
-  MENTOR_MESSAGES_PER_TICKET: z.coerce.number().int().positive().optional(),
-  MENTOR_MESSAGE_WINDOW_MS: z.coerce.number().int().positive().optional(),
+  MENTOR_MESSAGE_MAX_CHARS: z.coerce.number().int().positive().default(4_000),
+  MENTOR_MESSAGES_PER_TICKET: z.coerce.number().int().positive().default(20),
+  MENTOR_MESSAGE_WINDOW_MS: z.coerce.number().int().positive().default(86_400_000),
   VERIFICATION_TOKEN_EXPIRES_IN: z.string().min(1).optional(),
   PASSWORD_RESET_TOKEN_EXPIRES_IN: z.string().min(1).optional(),
   // Pending team decision (Q-13): submission timeout values remain configurable.
   SUBMISSION_CI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
   SUBMISSION_EVALUATOR_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  DIFF_MAX_BYTES: z.coerce.number().int().positive().default(1_048_576),
+  AI_TICKET_MAX_INPUT_BYTES: z.coerce.number().int().positive().default(2_000_000),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  DEFAULT_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
+  DEFAULT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  REGISTRATION_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(3_600_000),
+  REGISTRATION_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  COST_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
+  COST_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  MENTOR_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  // Transactional email via Resend. Without an API key emails are only logged.
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(1).default('WorkSim <onboarding@resend.dev>'),
+
   // Pending team decision: branch naming convention remains configurable.
   BRANCH_NAME_PREFIX: z.string().min(1).optional(),
+
+  // Error tracking. Leave unset to disable Sentry entirely.
+  SENTRY_DSN: z.string().url().optional(),
+  SENTRY_ENVIRONMENT: z.string().min(1).optional(),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+  // Bearer token required to scrape /metrics. Leave unset to keep /metrics disabled (404).
+  METRICS_TOKEN: z.string().min(16).optional(),
+
+  // Demo account for judges/reviewers. Guest login is enabled only when BOTH are set.
+  // The credentials stay server-side; the browser never receives them.
+  GUEST_LOGIN_EMAIL: z.string().email().optional(),
+  GUEST_LOGIN_PASSWORD: z.string().min(8).optional(),
 
   // Only needed if frontend and backend share a parent domain in production
   // (e.g. api.example.com / app.example.com) and you want the cookie valid
@@ -71,7 +115,7 @@ export function loadEnv(source: Record<string, unknown>): Environment {
 
   if (!parsed.success) {
     const fields = Object.keys(parsed.error.flatten().fieldErrors).join(', ');
-    throw new Error(`Invalid environment variables: ${fields}`);
+    throw new EnvironmentConfigurationError(`Invalid environment variables: ${fields}`);
   }
 
   return parsed.data;

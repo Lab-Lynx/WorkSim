@@ -1,3 +1,6 @@
+/** Tickets a user may be assigned before a paid subscription is required. */
+export const FREE_TICKET_LIMIT = 3;
+
 export const HTTP_STATUS = {
   OK: 200,
   CREATED: 201,
@@ -13,5 +16,7 @@ export const HTTP_STATUS = {
   UNPROCESSABLE_ENTITY: 422,
   INTERNAL_SERVER_ERROR: 500,
   BAD_GATEWAY: 502,
+  SERVICE_UNAVAILABLE: 503,
   TOO_MANY_REQUESTS: 429,
+  PAYLOAD_TOO_LARGE: 413,
 } as const;

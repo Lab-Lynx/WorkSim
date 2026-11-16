@@ -9,6 +9,8 @@ import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/store/auth.store';
 import type { User } from '@/types';
 
+vi.mock('@/components/auth/GuestLoginButton', () => ({ default: () => null }));
+
 const mockUser: User = {
     id: 'usr-123',
     name: 'Taylor Dev',
@@ -123,11 +125,11 @@ describe('FE-068 · LoginPage (doc 10 §10.22 PG-02; doc 6 PG-02; doc 11 §11.2.
             expect(document.title).toContain('Log in');
         });
 
-        it('renders heading "Log in" with tabIndex={-1}', () => {
+        it('renders heading "Welcome back" with tabIndex={-1}', () => {
             renderLoginPage(queryClient);
 
             const heading = screen.getByRole('heading', { level: 1 });
-            expect(heading).toHaveTextContent(/^log in$/i);
+            expect(heading).toHaveTextContent(/^welcome back$/i);
             expect(heading).toHaveAttribute('tabIndex', '-1');
         });
 

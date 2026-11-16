@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import ApiError from '../../src/utils/ApiError.js';
@@ -13,10 +13,12 @@ const userUpdate = vi.fn();
 const emailTokenFindUnique = vi.fn();
 const emailTokenCreate = vi.fn();
 const emailTokenUpdate = vi.fn();
+const emailTokenUpdateMany = vi.fn();
 
 const passwordResetTokenFindUnique = vi.fn();
 const passwordResetTokenCreate = vi.fn();
 const passwordResetTokenUpdate = vi.fn();
+const passwordResetTokenUpdateMany = vi.fn();
 
 const refreshTokenFindUnique = vi.fn();
 const refreshTokenCreate = vi.fn();
@@ -38,11 +40,13 @@ vi.mock('../../src/config/db.js', () => ({
       findUnique: emailTokenFindUnique,
       create: emailTokenCreate,
       update: emailTokenUpdate,
+      updateMany: emailTokenUpdateMany,
     },
     passwordResetToken: {
       findUnique: passwordResetTokenFindUnique,
       create: passwordResetTokenCreate,
       update: passwordResetTokenUpdate,
+      updateMany: passwordResetTokenUpdateMany,
     },
     refreshToken: {
       findUnique: refreshTokenFindUnique,
@@ -81,6 +85,8 @@ vi.mock('../../src/utils/logger.js', () => ({
 const {
   registerUser,
   authenticateUser,
+  loginAsGuest,
+  isGuestLoginEnabled,
   revokeAllSessions,
   verifyEmail,
   resendVerificationEmail,
@@ -111,14 +117,24 @@ const allLoggerCalls = () => [
 describe('auth.service (doc 9 §9.2.1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    emailTokenUpdateMany.mockResolvedValue({ count: 1 });
+    passwordResetTokenUpdateMany.mockResolvedValue({ count: 1 });
 
     // Default $transaction behavior: if given callback, run it with tx; if given array, resolve it.
     transaction.mockImplementation(async (arg: unknown) => {
       if (typeof arg === 'function') {
         const tx = {
           user: { create: userCreate, update: userUpdate, findUnique: userFindUnique },
-          emailVerificationToken: { create: emailTokenCreate, update: emailTokenUpdate },
-          passwordResetToken: { create: passwordResetTokenCreate, update: passwordResetTokenUpdate },
+          emailVerificationToken: {
+            create: emailTokenCreate,
+            update: emailTokenUpdate,
+            updateMany: emailTokenUpdateMany,
+          },
+          passwordResetToken: {
+            create: passwordResetTokenCreate,
+            update: passwordResetTokenUpdate,
+            updateMany: passwordResetTokenUpdateMany,
+          },
           refreshToken: { updateMany: refreshTokenUpdateMany },
         };
         return arg(tx);
@@ -333,6 +349,109 @@ describe('auth.service (doc 9 §9.2.1)', () => {
     });
   });
 
+  describe('guest login', () => {
+    const guestEnv = env as unknown as {
+      GUEST_LOGIN_EMAIL?: string;
+      GUEST_LOGIN_PASSWORD?: string;
+    };
+    const originalEmail = guestEnv.GUEST_LOGIN_EMAIL;
+    const originalPassword = guestEnv.GUEST_LOGIN_PASSWORD;
+
+    const guestRow = { ...baseUserRow, name: 'Guest', email: 'guest@example.com' };
+
+    beforeEach(() => {
+      guestEnv.GUEST_LOGIN_EMAIL = 'Guest@Example.com';
+      guestEnv.GUEST_LOGIN_PASSWORD = 'guest-password-1';
+    });
+
+    afterEach(() => {
+      guestEnv.GUEST_LOGIN_EMAIL = originalEmail;
+      guestEnv.GUEST_LOGIN_PASSWORD = originalPassword;
+      vi.restoreAllMocks();
+    });
+
+    it('isGuestLoginEnabled is true only when both credentials are set', () => {
+      expect(isGuestLoginEnabled()).toBe(true);
+
+      guestEnv.GUEST_LOGIN_PASSWORD = undefined;
+      expect(isGuestLoginEnabled()).toBe(false);
+
+      guestEnv.GUEST_LOGIN_PASSWORD = 'guest-password-1';
+      guestEnv.GUEST_LOGIN_EMAIL = undefined;
+      expect(isGuestLoginEnabled()).toBe(false);
+    });
+
+    it('throws 404 when guest login is not configured', async () => {
+      guestEnv.GUEST_LOGIN_EMAIL = undefined;
+
+      await expect(loginAsGuest()).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      });
+      expect(userFindUnique).not.toHaveBeenCalled();
+      expect(userCreate).not.toHaveBeenCalled();
+    });
+
+    it('logs in an existing guest account without creating a new one', async () => {
+      userFindUnique.mockResolvedValue(guestRow);
+      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      const user = await loginAsGuest();
+
+      expect(userCreate).not.toHaveBeenCalled();
+      expect(user.email).toBe('guest@example.com');
+      expect(user).not.toHaveProperty('passwordHash');
+    });
+
+    it('creates a verified guest account on first use, then signs in', async () => {
+      userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(guestRow);
+      userCreate.mockResolvedValue(guestRow);
+      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
+      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      const user = await loginAsGuest();
+
+      expect(userCreate).toHaveBeenCalledTimes(1);
+      const data = userCreate.mock.calls[0][0].data;
+      expect(data.email).toBe('guest@example.com');
+      expect(data.passwordHash).toBe('hashed-guest');
+      expect(data.emailVerifiedAt).toBeInstanceOf(Date);
+      expect(user.email).toBe('guest@example.com');
+    });
+
+    it('tolerates a concurrent first-use creation (P2002)', async () => {
+      userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(guestRow);
+      userCreate.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
+      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      await expect(loginAsGuest()).resolves.toMatchObject({ email: 'guest@example.com' });
+    });
+
+    it('rethrows unexpected creation errors', async () => {
+      userFindUnique.mockResolvedValue(null);
+      userCreate.mockRejectedValue(new Error('db down'));
+      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
+
+      await expect(loginAsGuest()).rejects.toThrow('db down');
+    });
+
+    it('returns 503 and logs when the stored guest password no longer matches', async () => {
+      userFindUnique.mockResolvedValue(guestRow);
+      vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+
+      await expect(loginAsGuest()).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.SERVICE_UNAVAILABLE,
+      });
+      expect(loggerError).toHaveBeenCalled();
+      expect(JSON.stringify(allLoggerCalls())).not.toContain('guest-password-1');
+    });
+  });
+
   describe('revokeAllSessions', () => {
     it('revokeAllSessions — revokes all active sessions with revokedAt: null', async () => {
       refreshTokenUpdateMany.mockResolvedValue({ count: 3 });
@@ -387,7 +506,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         user: { id: 'user-123', emailVerifiedAt: null },
       });
 
-      emailTokenUpdate.mockResolvedValue({ id: 'token-row-1' });
+      emailTokenUpdateMany.mockResolvedValue({ count: 1 });
       userUpdate.mockResolvedValue({ id: 'user-123' });
 
       const result = await verifyEmail(rawToken);
@@ -398,9 +517,9 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
 
       expect(transaction).toHaveBeenCalled();
-      expect(emailTokenUpdate).toHaveBeenCalledWith(
+      expect(emailTokenUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'token-row-1' },
+          where: { id: 'token-row-1', usedAt: null },
           data: { usedAt: expect.any(Date) },
         }),
       );
@@ -475,6 +594,23 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       transaction.mockRejectedValue(new Error('Transaction rollback'));
 
       await expect(verifyEmail(rawToken)).rejects.toThrow('Transaction rollback');
+    });
+
+    it('verifyEmail — concurrent token claimant gets D-11 soft success', async () => {
+      emailTokenFindUnique.mockResolvedValue({
+        id: 'token-row-1',
+        userId: 'user-123',
+        tokenHash: hashed,
+        expiresAt: new Date(Date.now() + 3600000),
+        usedAt: null,
+        user: { id: 'user-123', emailVerifiedAt: null },
+      });
+      emailTokenUpdateMany.mockResolvedValue({ count: 0 });
+
+      const result = await verifyEmail(rawToken);
+
+      expect(result.alreadyVerified).toBe(true);
+      expect(userUpdate).not.toHaveBeenCalled();
     });
 
     it('verifyEmail — double click: first marks verified, second returns soft 200', async () => {
@@ -707,9 +843,9 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
 
       expect(transaction).toHaveBeenCalled();
-      expect(passwordResetTokenUpdate).toHaveBeenCalledWith(
+      expect(passwordResetTokenUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'pr-token-1' },
+          where: { id: 'pr-token-1', usedAt: null },
           data: { usedAt: expect.any(Date) },
         }),
       );
@@ -784,7 +920,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         message: expect.stringMatching(/at least 8 characters/i),
       });
       expect(userUpdate).not.toHaveBeenCalled();
-      expect(passwordResetTokenUpdate).not.toHaveBeenCalled();
+      expect(passwordResetTokenUpdateMany).not.toHaveBeenCalled();
     });
 
     it('resetPassword — double submit: second call throws 410', async () => {
@@ -810,6 +946,24 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         statusCode: HTTP_STATUS.GONE,
         message: 'This reset link has already been used',
       });
+    });
+
+    it('resetPassword — concurrent token claimant cannot update the password', async () => {
+      passwordResetTokenFindUnique.mockResolvedValue({
+        id: 'pr-token-1',
+        userId: 'user-123',
+        tokenHash: hashed,
+        expiresAt: new Date(Date.now() + 3600000),
+        usedAt: null,
+      });
+      passwordResetTokenUpdateMany.mockResolvedValue({ count: 0 });
+
+      await expect(resetPassword(rawToken, 'newpass123')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.GONE,
+        message: 'This reset link has already been used',
+      });
+      expect(userUpdate).not.toHaveBeenCalled();
+      expect(refreshTokenUpdateMany).not.toHaveBeenCalled();
     });
 
     it('resetPassword — secrets never logged', async () => {

@@ -2,39 +2,51 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
-import pinoHttp from 'pino-http';
+import { pinoHttp } from 'pino-http';
 import { randomUUID } from 'crypto';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import type { IncomingMessage } from 'http';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Utilities & Configs
 import { env } from './config/env.js';
 import logger from './utils/logger.js';
 import ApiError from './utils/ApiError.js';
-import { SuccessResponse } from './utils/ApiResponse.js'; // 🟢 For health check alignment
+import { SuccessResponse } from './utils/ApiResponse.js';
 import { HTTP_STATUS } from './constants/index.js';
 
 // Middlewares & Routes
 import { defaultLimiter } from './middlewares/rateLimiter.middleware.js';
+import csrfMiddleware from './middlewares/csrf.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 import router from './routes/index.js';
+import { httpMetricsMiddleware, metricsHandler } from './lib/observability/metrics.js';
 
 const app = express();
 
-// 🟢 2. Generate and bind Correlation Request IDs
+// Generate a correlation ID for each request
 app.use((req, res, next) => {
   req.id = randomUUID();
   res.setHeader('X-Request-Id', req.id);
   next();
 });
 
-// 🟢 3. Link Express Request IDs directly to Pino logs
-app.use((pinoHttp as any)({
+// Attach the request ID to Pino logs
+app.use(pinoHttp({
   logger,
-  genReqId: (req: IncomingMessage) => (req as any).id || randomUUID(),
+  genReqId: (req: IncomingMessage) => (typeof req.id === 'string' ? req.id : randomUUID()),
 }));
+
+app.use(httpMetricsMiddleware);
 
 // 🛡️ Security Middlewares
 app.use(helmet());
+
+// Token-protected Prometheus scrape endpoint; returns 404 unless METRICS_TOKEN is set.
+// Registered ahead of the rate limiter so scrapes are never throttled.
+app.get('/metrics', metricsHandler);
 app.use(
   cors({
     // credentials:true cannot pair with a wildcard "*" origin — the browser
@@ -52,8 +64,7 @@ app.use(defaultLimiter);
 // Webhook routes (EP-14: Chapa, EP-33: GitHub) must receive the raw request body
 // ahead of express.json() so cryptographic signature verification (HMAC-SHA256)
 // operates on the untouched byte stream.
-// Note: Webhook domain controllers/routes are tracked in BE-033 and pending implementation;
-// mounting this raw-body parser ahead of express.json() ensures the untouched buffer is preserved.
+// Webhook controllers receive the preserved bytes for signature verification.
 export const WEBHOOK_PATHS = [
   '/api/v1/webhooks/chapa',
   '/api/v1/webhooks/github',
@@ -83,15 +94,38 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
+app.use(csrfMiddleware);
 
 // 🚀 Core Application Routing Paths
 app.use('/api/v1', router);
 
-// 🟢 4. Realignment of Health Check Endpoint to your Design System Shell
+// Health check
 app.get('/health', (req, res) => {
   return res
     .status(HTTP_STATUS.OK)
     .json(new SuccessResponse(HTTP_STATUS.OK, 'Server is running healthily', { status: 'ok' }));
+});
+
+// 📦 Serve frontend static files in production
+// The frontend is built and output to the WorkSim/frontend/dist directory
+const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
+app.use(express.static(frontendDistPath));
+
+// 🔄 SPA fallback: serve index.html for all non-API routes
+// This ensures client-side routing works properly
+// Must come AFTER static file serving and API routes
+app.use((req, res, next) => {
+  // Skip if this is an API request or a direct file request
+  if (
+    req.path.startsWith('/api/') ||
+    req.path.startsWith('/webhooks/') ||
+    req.path === '/health' ||
+    req.path === '/metrics'
+  ) {
+    return next();
+  }
+  // For all other routes, serve the frontend index.html
+  res.sendFile(path.join(frontendDistPath, 'index.html'));
 });
 
 // 🔍 404 Route Catch-All Handling

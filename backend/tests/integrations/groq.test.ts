@@ -65,7 +65,7 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
     it('includes diff, CI result, ticket content, attempt number, and config key in headers', async () => {
       let interceptedUrl = '';
       let interceptedHeaders: Record<string, string> = {};
-      let interceptedBody: Record<string, unknown> | null = null;
+      let interceptedBody = null as Record<string, unknown> | null;
 
       globalThis.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
         interceptedUrl = url;
@@ -104,6 +104,8 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
       const userMessage = messages.find((m) => m.role === 'user')?.content || '';
       expect(userMessage).toContain(mockAttempt1Input.ticketContent.title);
       expect(userMessage).toContain(mockAttempt1Input.diff);
+      expect(userMessage).toContain('<UNTRUSTED_DIFF>');
+      expect(userMessage).toContain('</UNTRUSTED_DIFF>');
       expect(userMessage).toContain('PASSED');
       expect(userMessage).toContain('Attempt 1');
 
@@ -112,7 +114,7 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
     });
 
     it('includes mentor transcript on attempt 2 when provided', async () => {
-      let interceptedBody: Record<string, unknown> | null = null;
+      let interceptedBody = null as Record<string, unknown> | null;
 
       globalThis.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
         interceptedBody = init?.body ? JSON.parse(init.body as string) : null;
@@ -148,6 +150,8 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
       expect(messagesText).toContain('Attempt 2');
       expect(messagesText).toContain(mockTranscript[0].content);
       expect(messagesText).toContain(mockTranscript[1].content);
+      expect(messagesText).toContain('<UNTRUSTED_MENTOR_TRANSCRIPT>');
+      expect(messagesText).toContain('</UNTRUSTED_MENTOR_TRANSCRIPT>');
 
       expect(result.feedback).toBe('Excellent final submission. Problem-solving was methodical.');
       expect(result.scores).toEqual({
@@ -159,7 +163,7 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
     });
 
     it('handles ciPassed=false in request contents', async () => {
-      let interceptedBody: Record<string, unknown> | null = null;
+      let interceptedBody = null as Record<string, unknown> | null;
 
       globalThis.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
         interceptedBody = init?.body ? JSON.parse(init.body as string) : null;
@@ -188,7 +192,7 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
         ciPassed: false,
       });
 
-      const messagesText = JSON.stringify(interceptedBody.messages);
+      const messagesText = JSON.stringify(interceptedBody?.messages);
       expect(messagesText).toContain('FAILED');
     });
   });
@@ -545,6 +549,57 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
       } as unknown as Response);
 
       await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toThrow(GroqMalformedResponseError);
+    });
+
+    it('logs the finish reason when the model stops early, then treats unparseable output as malformed', async () => {
+      const warnLoggerSpy = vi.spyOn(logger, 'warn');
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{ message: { content: '{"feedback": "cut off mid' }, finish_reason: 'length' }],
+        }),
+      } as unknown as Response);
+
+      await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toThrow(GroqMalformedResponseError);
+      expect(warnLoggerSpy).toHaveBeenCalledWith(
+        { finishReason: 'length' },
+        expect.any(String),
+      );
+    });
+
+    it('logs the finish reason when content is empty', async () => {
+      const errorLoggerSpy = vi.spyOn(logger, 'error');
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: '' }, finish_reason: 'content_filter' }] }),
+      } as unknown as Response);
+
+      await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toThrow(GroqMalformedResponseError);
+      expect(errorLoggerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ cause: 'malformed_response', finishReason: 'content_filter' }),
+        expect.any(String),
+      );
+    });
+
+    it('does not log a warning for a normal stop', async () => {
+      const warnLoggerSpy = vi.spyOn(logger, 'warn');
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: { content: JSON.stringify({ feedback: 'Fine.', scores: null }) },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+      } as unknown as Response);
+
+      await callEvaluatorModel(mockAttempt1Input);
+      expect(warnLoggerSpy).not.toHaveBeenCalled();
     });
 
     it('throws GroqMalformedResponseError when response JSON parsing fails', async () => {

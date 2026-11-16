@@ -4,7 +4,6 @@ import { env } from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import type { MentorHintStage, TicketContent } from '../types/domain.js';
-import { hasPaidAccess } from './subscription.service.js';
 import { callMentorModel } from '../integrations/gemini.js';
 
 const asTicketContent = (value: Prisma.JsonValue): TicketContent => {
@@ -12,6 +11,22 @@ const asTicketContent = (value: Prisma.JsonValue): TicketContent => {
     throw new ApiError(HTTP_STATUS.INTERNAL_SERVER_ERROR, 'Ticket content is corrupt');
   }
   return value as unknown as TicketContent;
+};
+
+const aiInputBytes = (value: string): number => Buffer.byteLength(value, 'utf8');
+
+const assertAiBudget = async (
+  ticketId: string,
+  additionalBytes: number,
+): Promise<void> => {
+  const ticket = await prisma.mentorMessage.findMany({
+    where: { ticketId },
+    select: { content: true },
+  });
+  const usedBytes = ticket.reduce((sum, message) => sum + aiInputBytes(message.content), 0);
+  if (usedBytes + additionalBytes > env.AI_TICKET_MAX_INPUT_BYTES) {
+    throw new ApiError(HTTP_STATUS.TOO_MANY_REQUESTS, 'AI usage limit reached for this ticket');
+  }
 };
 
 /**
@@ -74,7 +89,7 @@ export const canSendMentorMessage = async (
 
 /**
  * Send a message to the AI mentor (Doc 8 §8.8, FR-37–FR-41).
- * Validates paid access, ticket state, and rate limits, calls Gemini, and persists both messages.
+ * Validates ticket ownership/state and rate limits (free-trial users included), calls Gemini, and persists both messages.
  * Single JSON reply, not a stream (D-15).
  */
 export const sendMentorMessage = async (
@@ -82,10 +97,6 @@ export const sendMentorMessage = async (
   ticketId: string,
   content: string,
 ): Promise<{ userMessage: MentorMessage; mentorMessage: MentorMessage }> => {
-  if (!(await hasPaidAccess(userId))) {
-    throw new ApiError(HTTP_STATUS.PAYMENT_REQUIRED, 'An active subscription is required');
-  }
-
   if (!content || !content.trim()) {
     throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'content must not be empty');
   }
@@ -125,6 +136,8 @@ export const sendMentorMessage = async (
       'Mentor message limit reached for this ticket',
     );
   }
+
+  await assertAiBudget(ticketId, aiInputBytes(content));
 
   const transcript = await prisma.mentorMessage.findMany({
     where: { ticketId },
@@ -226,6 +239,9 @@ export const getMentorMessages = async (
 
   return prisma.mentorMessage.findMany({
     where: { ticketId },
-    orderBy: { createdAt: 'asc' },
-  });
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  }).then((messages) =>
+    messages.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+  );
 };
