@@ -45,8 +45,23 @@ async function isConstraintRejection(promise: Promise<unknown>): Promise<boolean
 
 describeDb('db-constraints (Doc 9 §9.3.7)', () => {
   const prisma = createPrisma();
+  let dbAvailable = false;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbAvailable = true;
+    } catch {
+      dbAvailable = false;
+    }
+  });
+
+  beforeEach(async (ctx) => {
+    if (!dbAvailable) {
+      ctx.skip();
+      return;
+    }
+
     await prisma.$executeRawUnsafe(`
       TRUNCATE TABLE
         "Evaluation",
