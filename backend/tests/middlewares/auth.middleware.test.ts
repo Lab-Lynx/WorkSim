@@ -193,4 +193,19 @@ describe('auth.middleware (requireAuth — Doc 8 §8.14, Doc 9 §9.3.5)', () => 
 
     expect(next).toHaveBeenCalledWith();
   });
+
+  it('propagates unexpected database errors from findUnique to next(err) so they become 500s', async () => {
+    const payload = { id: 'user-db-err', role: 'user' };
+    vi.spyOn(jwtUtils, 'verifyAccessToken').mockReturnValue(payload as never);
+    const dbError = new Error('SELECT "User"."id" FROM "User" connection lost');
+    userFindUnique.mockRejectedValueOnce(dbError);
+
+    const req = { cookies: { accessToken: 'valid-token' } } as unknown as AuthRequest;
+    const res = {} as unknown as Response;
+    const next = vi.fn();
+
+    await authMiddleware(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(dbError);
+  });
 });
