@@ -1,0 +1,10 @@
+# Known false positives: test fixtures, not real credentials.
+# Reviewed 2026-11-17 as part of D-P14 / TC-171 (see docs/security/secret-scan-2026-11-17.md).
+# The GitHub-style token was tested against the GitHub API and returned 401 (not valid).
+33804f5ed87744314aaf82d80eaa5b9d9f8b83fd:backend/tests/lib/encryption/github-token.test.ts:github-oauth:23
+445f7c22dc0b51413b529d0b7d30597cadc5e7fc:backend/tests/lib/encryption/github-token.test.ts:github-oauth:23
+f3eaed3adfcbe0356095f971fc671089c24dfcae:backend/tests/lib/encryption/github-token.test.ts:github-oauth:20
+# Placeholder string "rawtok-12345"
+3f1f03f3b6e1bea541fbf1763ebb0bfc688017c0:backend/tests/services/email.service.test.ts:generic-api-key:51
+# Placeholder string "sentinel-groq-key-xyz-12345"
+b5ae400f0f8a846976aad67ab88eeaf82d422971:backend/tests/integrations/groq.test.ts:generic-api-key:19
