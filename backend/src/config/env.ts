@@ -83,7 +83,15 @@ const envSchema = z.object({
   COST_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
   COST_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   MENTOR_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-  // Transactional email via Resend. Without an API key emails are only logged.
+  // Transactional email provider: mailjet, resend, or console.
+  EMAIL_PROVIDER: z.enum(['mailjet', 'resend', 'console']).default('console'),
+  MAILJET_API_KEY: z.string().min(1).optional(),
+  MAILJET_API_SECRET: z.string().min(1).optional(),
+  EMAIL_FROM_ADDRESS: z.string().min(1).default('no-reply@worksim.dev'),
+  EMAIL_FROM_NAME: z.string().min(1).default('WorkSim'),
+  EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
+
+  // Legacy Resend configuration (maintained for backwards compatibility / fallback).
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).default('WorkSim <onboarding@resend.dev>'),
 

@@ -23,6 +23,7 @@
 import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
 import { sendResendEmail } from '../integrations/resend.js';
+import { sendMailjetEmail } from '../integrations/mailjet.js';
 import { renderVerificationEmail } from '../emails/verification/verification-email.js';
 import { renderPasswordResetEmail } from '../emails/password-reset/password-reset-email.js';
 import { renderPaymentFailedEmail } from '../emails/payment/payment-failed-email.js';
@@ -33,6 +34,7 @@ export interface EmailPayload {
   subject: string;
   html: string;
   text: string;
+  name?: string;
 }
 
 export interface EmailProvider {
@@ -41,22 +43,41 @@ export interface EmailProvider {
 
 /**
  * Pluggable email provider instance.
- * Defaults to logging dispatch in development/test.
- * In production or staging, this connects to the configured email transport.
+ * Dispatches via Mailjet, Resend, or Console based on EMAIL_PROVIDER.
+ * Defaults to logging dispatch in development/test/console.
  */
 export const emailProvider: EmailProvider = {
   send: async (payload: EmailPayload): Promise<void> => {
-    if (env.RESEND_API_KEY) {
-      await sendResendEmail(payload, { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM });
-      return;
+    if (env.EMAIL_PROVIDER === 'mailjet') {
+      if (env.MAILJET_API_KEY && env.MAILJET_API_SECRET) {
+        await sendMailjetEmail(payload, {
+          apiKey: env.MAILJET_API_KEY,
+          apiSecret: env.MAILJET_API_SECRET,
+          fromEmail: env.EMAIL_FROM_ADDRESS,
+          fromName: env.EMAIL_FROM_NAME,
+        });
+        return;
+      }
+      if (env.NODE_ENV === 'production') {
+        logger.warn(
+          { subject: payload.subject },
+          'MAILJET_API_KEY / MAILJET_API_SECRET not set, Mailjet email not delivered',
+        );
+      }
+    } else if (env.EMAIL_PROVIDER === 'resend') {
+      if (env.RESEND_API_KEY) {
+        await sendResendEmail(payload, { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM });
+        return;
+      }
+      if (env.NODE_ENV === 'production') {
+        logger.warn(
+          { subject: payload.subject },
+          'RESEND_API_KEY is not set, so this email was not delivered',
+        );
+      }
     }
-    if (env.NODE_ENV === 'production') {
-      logger.warn(
-        { subject: payload.subject },
-        'RESEND_API_KEY is not set, so this email was not delivered',
-      );
-    }
-    logger.debug({ to: payload.to, subject: payload.subject }, 'Email logged by default provider');
+
+    logger.debug({ to: payload.to, subject: payload.subject }, 'Email logged by console provider');
     if (env.NODE_ENV === 'development') {
       const linkMatch = payload.text.match(/https?:\/\/[^\s]+/);
       if (linkMatch) {
