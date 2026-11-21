@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HTTP_STATUS } from '../../src/constants/index.js';
+import { TicketStatus } from '@prisma/client';
+import logger from '../../src/utils/logger.js';
 import {
   getAllTicketTemplates,
+  getAllTicketTemplatesV2,
   ticketTemplateSchema,
 } from '../../src/ticket-templates/index.js';
 
@@ -131,22 +134,134 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
       expect(selection.templateKey).not.toBe('node-add-route');
     });
 
-    it('selectNextTicketTemplate — repeats the least recently completed once all are done', async () => {
-      starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'node_express' });
-      // newest first
-      ticketFindMany.mockResolvedValue([
-        { templateKey: 'node-service-feature' },
-        { templateKey: 'node-add-validation' },
-        { templateKey: 'node-add-route' },
-      ]);
-      const selection = await selectNextTicketTemplate('user-all-done');
-      expect(selection.templateKey).toBe('node-add-route');
-    });
-
     it('selectNextTicketTemplate — falls back to all templates when no repo exists', async () => {
       starterRepoFindUnique.mockResolvedValue(null);
       const selection = await selectNextTicketTemplate('user-no-repo');
       expect(loadTicketTemplate(selection.templateKey).key).toBe(selection.templateKey);
+    });
+
+    describe('Doc 15 §15.4 / FR-83 fixed selection rule (TC-98..TC-103)', () => {
+      it('TC-98: Same inputs give the same template and the same scenario domain', async () => {
+        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
+        ticketFindMany.mockResolvedValue([]);
+
+        const first = await selectNextTicketTemplate('user-tc98');
+        const second = await selectNextTicketTemplate('user-tc98');
+
+        expect(first.templateKey).toBe(second.templateKey);
+        expect(first.scenarioDomain).toBe(second.scenarioDomain);
+        expect(first.tier).toBe(1);
+        expect(Array.isArray(first.concepts)).toBe(true);
+        expect(first.templateVersion).toBe(2);
+      });
+
+      it.each([
+        [0, 1],
+        [1, 1],
+        [2, 2],
+        [3, 2],
+        [4, 3],
+        [5, 3],
+      ])('TC-99: Tier boundaries: completed %d gives Tier %d', async (completedCount, expectedTier) => {
+        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
+        const doneTickets = Array.from({ length: completedCount }, (_, i) => ({
+          status: TicketStatus.done,
+          templateKey: `other-ticket-${i}`,
+          createdAt: new Date(Date.now() - (i + 1) * 1000),
+        }));
+        ticketFindMany.mockResolvedValue(doneTickets);
+
+        const selection = await selectNextTicketTemplate('user-tc99');
+        expect(selection.tier).toBe(expectedTier);
+      });
+
+      it('TC-100: A user is not given a template they already finished', async () => {
+        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
+        ticketFindMany.mockResolvedValue([
+          {
+            status: TicketStatus.done,
+            templateKey: 'react-add-button',
+            createdAt: new Date(),
+          },
+        ]);
+
+        const selection = await selectNextTicketTemplate('user-tc100');
+        expect(selection.templateKey).not.toBe('react-add-button');
+      });
+
+      it('TC-101: After abandoning, the next ticket is a different template', async () => {
+        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
+        ticketFindMany.mockResolvedValue([]);
+        const first = await selectNextTicketTemplate('user-tc101');
+
+        // Abandon first template
+        ticketFindMany.mockResolvedValue([
+          {
+            status: TicketStatus.abandoned,
+            templateKey: first.templateKey,
+            createdAt: new Date(),
+            abandonedAt: new Date(),
+          },
+        ]);
+
+        const second = await selectNextTicketTemplate('user-tc101');
+        expect(second.templateKey).not.toBe(first.templateKey);
+      });
+
+      it('TC-102: An empty pool moves up a tier, and an empty Tier 3 pool logs template_pool_exhausted', async () => {
+        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
+        const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+
+        // User is at Tier 1 (completed = 0), but all Tier 1 react templates are finished
+        const tier1React = getAllTicketTemplatesV2().filter(
+          (t) => t.stack === 'react' && t.tier === 1,
+        );
+        ticketFindMany.mockResolvedValue(
+          tier1React.map((t) => ({
+            status: TicketStatus.done,
+            templateKey: t.key,
+            createdAt: new Date(),
+          })),
+        );
+
+        // Moves up to Tier 2
+        const selectionT2 = await selectNextTicketTemplate('user-empty-tier1');
+        expect(selectionT2.tier).toBe(2);
+
+        // When all Tier 1, 2, and 3 are finished, Tier 3 pool is exhausted
+        const allReact = getAllTicketTemplatesV2().filter((t) => t.stack === 'react');
+        ticketFindMany.mockResolvedValue(
+          allReact.map((t) => ({
+            status: TicketStatus.done,
+            templateKey: t.key,
+            createdAt: new Date(),
+          })),
+        );
+
+        const selectionT3 = await selectNextTicketTemplate('user-empty-all');
+        expect(selectionT3.tier).toBe(3);
+        expect(warnSpy).toHaveBeenCalledWith('template_pool_exhausted');
+        warnSpy.mockRestore();
+      });
+
+      it('TC-103: The scenario domain differs from the user\'s previous ticket', async () => {
+        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
+        ticketFindMany.mockResolvedValue([]);
+        const first = await selectNextTicketTemplate('user-tc103');
+
+        // Previous ticket had first.scenarioDomain
+        ticketFindMany.mockResolvedValue([
+          {
+            status: TicketStatus.done,
+            templateKey: first.templateKey,
+            content: { scenarioDomain: first.scenarioDomain },
+            createdAt: new Date(),
+          },
+        ]);
+
+        const second = await selectNextTicketTemplate('user-tc103');
+        expect(second.scenarioDomain).not.toBe(first.scenarioDomain);
+      });
     });
   });
 

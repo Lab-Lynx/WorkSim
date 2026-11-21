@@ -105,6 +105,10 @@ export const assignNextTicket = async (
     content = await ticketGeneration.generateTicketContent(template, {
       userId,
       starterTemplate: repo.starterTemplate,
+      tier: selection.tier,
+      concepts: selection.concepts,
+      scenarioDomain: selection.scenarioDomain,
+      whyItMatters: selection.whyItMatters,
     });
   } catch (err) {
     if (err instanceof ApiError) throw err;
@@ -132,7 +136,19 @@ export const assignNextTicket = async (
         userId,
         templateKey: template.key,
         status: TicketStatus.assigned,
-        content: content as unknown as Prisma.InputJsonValue,
+        content: {
+          ...content,
+          ...(selection.templateVersion !== undefined
+            ? {
+                templateKey: selection.templateKey,
+                templateVersion: selection.templateVersion,
+                tier: selection.tier,
+                concepts: selection.concepts,
+                scenarioDomain: selection.scenarioDomain,
+                whyItMatters: selection.whyItMatters,
+              }
+            : {}),
+        } as unknown as Prisma.InputJsonValue,
         branchName,
       },
     });

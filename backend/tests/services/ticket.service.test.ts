@@ -178,6 +178,26 @@ describe('ticket.service', () => {
       );
     });
 
+    it('TC-104: stores templateKey, templateVersion, tier, concepts, and scenarioDomain in content', async () => {
+      stubHappyGates();
+      selectNextTicketTemplate.mockResolvedValueOnce({
+        templateKey: 'react-add-button',
+        templateVersion: 2,
+        tier: 1,
+        concepts: ['react-props', 'react-events'],
+        scenarioDomain: 'e-commerce',
+        whyItMatters: 'Buttons are essential for interaction',
+      });
+
+      const result = await assignNextTicket('user-1');
+      expect(result.content.templateKey).toBe('react-add-button');
+      expect(result.content.templateVersion).toBe(2);
+      expect(result.content.tier).toBe(1);
+      expect(result.content.concepts).toEqual(['react-props', 'react-events']);
+      expect(result.content.scenarioDomain).toBe('e-commerce');
+      expect(result.content.whyItMatters).toBe('Buttons are essential for interaction');
+    });
+
     it('assigns ticket even when user does not have a paid subscription', async () => {
       stubHappyGates();
       ticketCount.mockResolvedValue(0);

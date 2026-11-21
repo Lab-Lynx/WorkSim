@@ -10,6 +10,8 @@ import {
   type ConceptId,
   type Stack,
 } from './concepts.js';
+
+export type { Stack, Stack as TemplateStack };
 import {
   reactAddButtonTemplate,
   reactAddNavigationPageTemplate,
@@ -289,6 +291,18 @@ export const getTicketTemplate = (templateKey: string): TicketTemplate => {
 
   const template = templateRegistry.get(templateKey);
   if (!template) {
+    const v2 = templateV2Registry.get(templateKey);
+    if (v2) {
+      return {
+        key: v2.key,
+        category: v2.category,
+        difficulty:
+          v2.tier === 1 ? 'beginner' : v2.tier === 2 ? 'intermediate' : 'advanced',
+        touchedFiles: v2.touchedFilesHint ? [...v2.touchedFilesHint] : [],
+        acceptanceCriteriaStructure: [...v2.acceptanceCriteriaStructure],
+        testChecklistStructure: [...v2.testChecklistStructure],
+      };
+    }
     throw new ApiError(
       HTTP_STATUS.INTERNAL_SERVER_ERROR,
       `Unknown ticket template: ${templateKey}`,
@@ -308,5 +322,5 @@ export const hasTicketTemplate = (templateKey: string): boolean => {
   if (!templateKey || typeof templateKey !== 'string') {
     return false;
   }
-  return templateRegistry.has(templateKey);
+  return templateRegistry.has(templateKey) || templateV2Registry.has(templateKey);
 };
