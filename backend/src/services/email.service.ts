@@ -29,6 +29,12 @@ import { renderVerificationEmail } from '../emails/verification/verification-ema
 import { renderPasswordResetEmail } from '../emails/password-reset/password-reset-email.js';
 import { renderPaymentFailedEmail } from '../emails/payment/payment-failed-email.js';
 import { renderRenewalReminderEmail } from '../emails/payment/renewal-reminder-email.js';
+import {
+  renderPaymentResultEmail,
+  type PaymentResultStatus,
+} from '../emails/payment/payment-result-email.js';
+
+export type { PaymentResultStatus };
 
 export interface EmailPayload {
   to: string;
@@ -228,7 +234,9 @@ export const sendRenewalReminderEmail = async (
   to: string,
   currentPeriodEnd: Date,
 ): Promise<void> => {
-  const rendered = renderRenewalReminderEmail({ currentPeriodEnd });
+  const baseUrl = env.CLIENT_URL.replace(/\/+$/, '');
+  const billingUrl = `${baseUrl}/billing`;
+  const rendered = renderRenewalReminderEmail({ currentPeriodEnd, billingUrl });
 
   try {
     await emailProvider.send({
@@ -241,6 +249,51 @@ export const sendRenewalReminderEmail = async (
     logger.info({ to, kind: 'renewal_reminder' }, 'Renewal reminder email dispatched');
   } catch (error) {
     logger.error({ to, kind: 'renewal_reminder', err: error }, 'Failed to dispatch renewal reminder email');
+    throw error;
+  }
+};
+
+export interface SendPaymentResultEmailOptions {
+  to: string;
+  status: PaymentResultStatus;
+  reason?: string;
+  passDurationDays?: number;
+  userId?: string | null;
+}
+
+/**
+ * Send a notification when a payment result is determined (started, approved, rejected, under review).
+ * Doc 14 §14.2 / FR-66, FR-70, FR-72 / TC-26.
+ */
+export const sendPaymentResultEmail = async ({
+  to,
+  status,
+  reason,
+  passDurationDays,
+  userId,
+}: SendPaymentResultEmailOptions): Promise<void> => {
+  const baseUrl = env.CLIENT_URL.replace(/\/+$/, '');
+  const billingUrl = `${baseUrl}/billing`;
+
+  const rendered = renderPaymentResultEmail({
+    status,
+    reason,
+    passDurationDays,
+    billingUrl,
+  });
+
+  try {
+    await emailProvider.send({
+      to,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      type: 'payment_result',
+      userId,
+    });
+    logger.info({ to, status, kind: 'payment_result' }, 'Payment result email dispatched');
+  } catch (error) {
+    logger.error({ to, status, kind: 'payment_result', err: error }, 'Failed to dispatch payment result email');
     throw error;
   }
 };
