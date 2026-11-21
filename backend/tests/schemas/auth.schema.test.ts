@@ -16,7 +16,12 @@ describe('auth.schema (EP-06–EP-10)', () => {
     ).rejects.toBeTruthy();
 
     const parsed = await registerSchema.parseAsync({
-      body: { name: '  Ada  ', email: 'a@example.com', password: 'password1' },
+      body: {
+        name: '  Ada  ',
+        email: 'a@example.com',
+        password: 'password1',
+        acceptTerms: true,
+      },
     });
     expect(parsed.body.name).toBe('Ada');
   });
