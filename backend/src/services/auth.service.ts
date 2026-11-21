@@ -3,7 +3,7 @@ import bcrypt from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
-import ApiError from '../utils/ApiError.js';
+import ApiError, { API_ERROR_CODES } from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import {
   generateAccessToken,
@@ -28,6 +28,8 @@ export type SafeUser = {
   role: string;
   emailVerifiedAt: Date | null;
   createdAt: Date;
+  termsAcceptedAt?: Date | null;
+  termsVersion?: string | null;
 };
 
 const toSafeUser = (user: {
@@ -37,14 +39,25 @@ const toSafeUser = (user: {
   role: string;
   emailVerifiedAt: Date | null;
   createdAt: Date;
-}): SafeUser => ({
-  id: user.id,
-  name: user.name,
-  email: user.email,
-  role: user.role,
-  emailVerifiedAt: user.emailVerifiedAt,
-  createdAt: user.createdAt,
-});
+  termsAcceptedAt?: Date | null;
+  termsVersion?: string | null;
+}): SafeUser => {
+  const safe: SafeUser = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    emailVerifiedAt: user.emailVerifiedAt,
+    createdAt: user.createdAt,
+  };
+  if (user.termsAcceptedAt) {
+    safe.termsAcceptedAt = user.termsAcceptedAt;
+  }
+  if (user.termsVersion) {
+    safe.termsVersion = user.termsVersion;
+  }
+  return safe;
+};
 
 const publicUserSelect = {
   id: true,
@@ -69,6 +82,7 @@ export const registerUser = async (
   name: string,
   email: string,
   password: string,
+  acceptTerms?: boolean,
 ): Promise<{ user: SafeUser; verificationToken: string }> => {
   const normalizedEmail = normalizeEmail(email);
   const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
@@ -81,8 +95,20 @@ export const registerUser = async (
 
   try {
     const user = await prisma.$transaction(async (tx) => {
+      const userData: Record<string, unknown> = {
+        name,
+        email: normalizedEmail,
+        passwordHash,
+      };
+
+      // Store terms acceptance if terms accepted (EP-01, FR-103)
+      if (acceptTerms) {
+        (userData as Record<string, unknown>).termsAcceptedAt = new Date();
+        (userData as Record<string, unknown>).termsVersion = env.TERMS_VERSION;
+      }
+
       const created = await tx.user.create({
-        data: { name, email: normalizedEmail, passwordHash },
+        data: userData as Prisma.UserCreateInput,
         select: publicUserSelect,
       });
 
@@ -94,7 +120,11 @@ export const registerUser = async (
         },
       });
 
-      return created;
+      return {
+        ...created,
+        termsAcceptedAt: (userData.termsAcceptedAt as Date) ?? null,
+        termsVersion: (userData.termsVersion as string) ?? null,
+      };
     });
 
     return { user: toSafeUser(user), verificationToken: rawToken };
@@ -115,6 +145,15 @@ export const validateCredentials = async (
 
   if (!user) {
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid email or password');
+  }
+
+  // A disabled user gets 403 ACCOUNT_DISABLED (EP-02, TC-15)
+  if ((user as { disabledAt?: Date | null })?.disabledAt) {
+    throw new ApiError(
+      HTTP_STATUS.FORBIDDEN,
+      'Account is disabled',
+      API_ERROR_CODES.ACCOUNT_DISABLED,
+    );
   }
 
   let isValid = false;
@@ -321,6 +360,43 @@ export const resendVerificationEmail = async (email: string): Promise<void> => {
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
   if (!user || user.emailVerifiedAt) {
     return;
+  }
+
+  // Rate limiting (FR-58):
+  // 1) 60-second cooldown from the most recently created verification token
+  const now = new Date();
+  const latestToken = await prisma.emailVerificationToken.findFirst({
+    where: { userId: user.id },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (latestToken && (latestToken as { createdAt?: Date }).createdAt) {
+    const elapsedMs = now.getTime() - new Date((latestToken as { createdAt: Date }).createdAt).getTime();
+    if (elapsedMs < 60_000) {
+      const waitSeconds = Math.ceil((60_000 - elapsedMs) / 1000);
+      throw new ApiError(
+        HTTP_STATUS.TOO_MANY_REQUESTS,
+        `Please wait ${waitSeconds} seconds before requesting another verification email`,
+        API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+      );
+    }
+  }
+
+  // 2) 5 verification emails per day limit
+  const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const sentTodayCount = await prisma.emailVerificationToken.count({
+    where: {
+      userId: user.id,
+      createdAt: { gte: oneDayAgo },
+    },
+  });
+
+  if (sentTodayCount >= 5) {
+    throw new ApiError(
+      HTTP_STATUS.TOO_MANY_REQUESTS,
+      'Daily verification email limit reached (maximum 5 per day)',
+      API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+    );
   }
 
   const rawToken = createRawToken();

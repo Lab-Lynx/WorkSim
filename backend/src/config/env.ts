@@ -90,6 +90,7 @@ const envSchema = z.object({
   EMAIL_FROM_ADDRESS: z.string().min(1).default('no-reply@worksim.dev'),
   EMAIL_FROM_NAME: z.string().min(1).default('WorkSim'),
   EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
+  TERMS_VERSION: z.string().min(1).default('2026-11-01'),
 
   // Legacy Resend configuration (maintained for backwards compatibility / fallback).
   RESEND_API_KEY: z.string().min(1).optional(),
