@@ -139,6 +139,12 @@ export interface EvaluationInput {
   ciPassed: boolean;
   /** Included on attempt 2 for the problem-solving rubric category. */
   transcript?: MentorTranscriptMessage[];
+  /** Labelled blocks of student-authored untrusted text (FR-86, Doc 15 §15.6) */
+  untrustedEvidenceText?: string;
+  /** Concept review focus lines for code quality evaluation (FR-86, Doc 15 §15.6) */
+  conceptReviewFocus?: string[];
+  /** Flagged if prompt injection phrases detected in untrusted user text */
+  suspiciousText?: boolean;
 }
 
 /** Category scores from the model; weighted total is computed in app code. */
