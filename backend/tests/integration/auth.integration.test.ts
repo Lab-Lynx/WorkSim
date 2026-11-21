@@ -54,7 +54,7 @@ function getSetCookieHeaders(res: Response): string[] {
 }
 
 describeDb('auth.integration (Doc 9 §9.3.6)', () => {
-  let server: http.Server;
+  let server: http.Server | undefined;
   let baseUrl: string;
   let dbAvailable = false;
 
@@ -69,9 +69,9 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
     server = http.createServer(app);
     await new Promise<void>((resolve) => {
-      server.listen(0, '127.0.0.1', () => resolve());
+      server!.listen(0, '127.0.0.1', () => resolve());
     });
-    const address = server.address() as { port: number };
+    const address = server!.address() as { port: number };
     baseUrl = `http://127.0.0.1:${address.port}/api/v1`;
   });
 
@@ -81,10 +81,10 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
         server.closeAllConnections();
       }
       await new Promise<void>((resolve, reject) => {
-        server.close((err) => (err ? reject(err) : resolve()));
+        server!.close((err) => (err ? reject(err) : resolve()));
       });
     }
-    if (prisma) {
+    if (prisma && dbAvailable) {
       await prisma.$disconnect();
     }
   });
