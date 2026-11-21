@@ -149,10 +149,18 @@ export interface EvaluatorCategoryScores {
   problemSolving: number;
 }
 
+export interface EvaluatorCommunicationSubScores {
+  mentorQuestions?: number;
+  prAndCommits?: number;
+  responseToFeedback?: number | null;
+}
+
 export interface EvaluatorOutput {
   feedback: string;
   /** null on attempt 1 (feedback only); filled on attempt 2. */
   scores: EvaluatorCategoryScores | null;
+  communication?: EvaluatorCommunicationSubScores | null;
+  tips?: string[];
 }
 
 /** API Evaluation object (Doc 5 §5.3.0) — scores keys differ from DB columns. */
