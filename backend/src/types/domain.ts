@@ -142,6 +142,7 @@ export interface MentorModelInput {
   transcript: MentorTranscriptMessage[];
   userMessage: string;
   hintStage: MentorHintStage;
+  ambiguityClarification?: string;
 }
 
 export type SubmissionAttempt = 1 | 2;
