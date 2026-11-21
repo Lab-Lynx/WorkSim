@@ -297,6 +297,58 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
       ]);
     });
 
+    it('TC-106: generateTicketContent — content contradicts context tier throws 502', async () => {
+      generateTicketWording.mockResolvedValue({
+        title: 'Title',
+        scenario: 'Scenario',
+        category: template.category,
+        difficulty: template.difficulty,
+        touchedFiles: [...template.touchedFiles],
+        acceptanceCriteria: ['Criteria'],
+        testChecklist: ['Checklist'],
+        tier: 3, // context tier is 1
+      });
+
+      await expect(
+        generateTicketContent(template, {
+          userId: 'u1',
+          starterTemplate: 'react',
+          tier: 1,
+          concepts: ['react.props'],
+          scenarioDomain: 'e-commerce',
+          whyItMatters: 'Why it matters line',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.BAD_GATEWAY,
+      });
+    });
+
+    it('TC-106: generateTicketContent — valid output preserves tier, concepts, domain, and whyItMatters', async () => {
+      generateTicketWording.mockResolvedValue({
+        title: 'Title',
+        scenario: 'Scenario',
+        category: template.category,
+        difficulty: template.difficulty,
+        touchedFiles: [...template.touchedFiles],
+        acceptanceCriteria: ['Criteria'],
+        testChecklist: ['Checklist'],
+      });
+
+      const content = await generateTicketContent(template, {
+        userId: 'u1',
+        starterTemplate: 'react',
+        tier: 1,
+        concepts: ['react.props'],
+        scenarioDomain: 'e-commerce',
+        whyItMatters: 'Why it matters line',
+      });
+
+      expect(content.tier).toBe(1);
+      expect(content.concepts).toEqual(['react.props']);
+      expect(content.scenarioDomain).toBe('e-commerce');
+      expect(content.whyItMatters).toBe('Why it matters line');
+    });
+
     it('generateTicketContent — missing field throws 502 validation error', async () => {
       generateTicketWording.mockResolvedValue({
         title: 'Incomplete ticket',

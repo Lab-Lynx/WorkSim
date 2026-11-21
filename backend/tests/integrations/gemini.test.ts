@@ -426,6 +426,57 @@ describe('Gemini Integration Adapter (doc 8 §8.8, §8.7, doc 9 §9.2.10)', () =
       expect(result.touchedFiles).toEqual(mockTemplate.touchedFiles);
     });
 
+    it('TC-106: generator prompt includes tier, concepts, whyItMatters, and scenario domain', async () => {
+      let interceptedBody: Record<string, unknown> | null = null;
+      globalThis.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+        interceptedBody = init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        title: 'Generated title',
+                        scenario: 'Generated scenario',
+                        category: mockTemplate.category,
+                        difficulty: mockTemplate.difficulty,
+                        touchedFiles: mockTemplate.touchedFiles,
+                        acceptanceCriteria: ['Criterion 1'],
+                        testChecklist: ['Check 1'],
+                      }),
+                    },
+                  ],
+                  role: 'model',
+                },
+              },
+            ],
+          }),
+        } as unknown as Response;
+      });
+
+      await callTicketGenerationModel({
+        template: mockTemplate,
+        context: {
+          ...mockContext,
+          tier: 2,
+          concepts: ['react.props', 'react.events'],
+          whyItMatters: 'Props pass data cleanly',
+          scenarioDomain: 'e-commerce',
+        },
+      });
+
+      const bodyString = JSON.stringify(interceptedBody);
+      expect(bodyString).toContain('Tier: 2');
+      expect(bodyString).toContain('Concepts: react.props, react.events');
+      expect(bodyString).toContain('Why It Matters: Props pass data cleanly');
+      expect(bodyString).toContain('Scenario Domain: e-commerce');
+      expect(bodyString).toContain('Do not change category, difficulty, touched files, tier, concepts, or scenario domain');
+    });
+
     it('Gemini — flattens object list items to plain text instead of "[object Object]"', async () => {
       const generated = {
         title: 'Generated title',

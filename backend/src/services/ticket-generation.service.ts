@@ -204,6 +204,7 @@ const MAX_GENERATED_ITEMS = 30;
 const validateTicketContent = (
   content: unknown,
   template: TicketTemplate,
+  context?: TicketGenerationContext,
 ): TicketContent => {
   if (!content || typeof content !== 'object' || Array.isArray(content)) {
     throw new ApiError(
@@ -262,12 +263,25 @@ const validateTicketContent = (
     );
   }
 
-  // Fixed structure fields must match the template (Doc 8 / FR-31).
+  // Fixed structure fields must match the template (Doc 8 / FR-31 / TC-106).
   if (
     raw.category !== template.category ||
     raw.difficulty !== template.difficulty ||
     raw.touchedFiles.length !== template.touchedFiles.length ||
     raw.touchedFiles.some((f, i) => f !== template.touchedFiles[i])
+  ) {
+    throw new ApiError(
+      HTTP_STATUS.BAD_GATEWAY,
+      'Could not generate a ticket, please try again',
+    );
+  }
+
+  // Model cannot contradict fixed tier, concepts, or scenarioDomain (Doc 15 §15.1 / TC-106).
+  if (
+    (context?.tier !== undefined && raw.tier !== undefined && raw.tier !== context.tier) ||
+    (context?.scenarioDomain !== undefined &&
+      raw.scenarioDomain !== undefined &&
+      raw.scenarioDomain !== context.scenarioDomain)
   ) {
     throw new ApiError(
       HTTP_STATUS.BAD_GATEWAY,
@@ -284,6 +298,10 @@ const validateTicketContent = (
     touchedFiles: [...template.touchedFiles],
     acceptanceCriteria: [...raw.acceptanceCriteria],
     testChecklist: [...raw.testChecklist],
+    ...(context?.tier !== undefined ? { tier: context.tier } : {}),
+    ...(context?.concepts !== undefined ? { concepts: [...context.concepts] } : {}),
+    ...(context?.scenarioDomain !== undefined ? { scenarioDomain: context.scenarioDomain } : {}),
+    ...(context?.whyItMatters !== undefined ? { whyItMatters: context.whyItMatters } : {}),
   };
 };
 
@@ -296,7 +314,7 @@ export const generateTicketContent = async (
       t: TicketTemplate,
       c?: TicketGenerationContext,
     ) => Promise<unknown>)(template, context);
-    return validateTicketContent(raw, template);
+    return validateTicketContent(raw, template, context);
   } catch (err) {
     if (err instanceof ApiError) throw err;
     throw new ApiError(
