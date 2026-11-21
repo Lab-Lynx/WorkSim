@@ -32,7 +32,16 @@ const { authLimiter, defaultLimiter } = await import(
 type ApiBody = Record<string, any>;
 
 const databaseUrl = process.env.DATABASE_URL;
-const describeDb = databaseUrl ? describe : describe.skip;
+let dbAvailable = false;
+if (databaseUrl) {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbAvailable = true;
+  } catch {
+    dbAvailable = false;
+  }
+}
+const describeDb = dbAvailable ? describe : describe.skip;
 
 function extractCookies(res: Response): Record<string, string> {
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];

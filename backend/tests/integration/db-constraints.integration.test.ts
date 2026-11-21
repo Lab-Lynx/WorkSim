@@ -21,7 +21,18 @@ import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
  */
 
 const databaseUrl = process.env.DATABASE_URL;
-const describeDb = databaseUrl ? describe : describe.skip;
+let dbAvailable = false;
+if (databaseUrl) {
+  try {
+    const probe = new Pool({ connectionString: databaseUrl });
+    await probe.query('SELECT 1');
+    await probe.end();
+    dbAvailable = true;
+  } catch {
+    dbAvailable = false;
+  }
+}
+const describeDb = dbAvailable ? describe : describe.skip;
 
 function createPrisma(): PrismaClient {
   const pool = new Pool({ connectionString: databaseUrl });

@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
 import logger from '../utils/logger.js';
+import { logAiCall } from '../services/ai-usage.service.js';
 import {
   collectApiKeys,
   isQuotaExhaustionMessage,
@@ -204,6 +205,8 @@ async function executeGeminiRequestWithKey(
   options: { minTimeoutMs?: number; operation: AiOperation },
 ): Promise<string> {
   const model = env.GEMINI_MODEL;
+  const startedAt = Date.now();
+  const purpose = options.operation === 'ticket_generation' ? 'ticket_generation' : 'mentor';
   const timeoutMs = Math.max(
     env.AI_REQUEST_TIMEOUT_MS ?? env.GEMINI_REQUEST_TIMEOUT_MS,
     options.minTimeoutMs ?? 0,
@@ -229,6 +232,7 @@ async function executeGeminiRequestWithKey(
     });
   } catch (err: unknown) {
     clearTimeout(timeoutId);
+    const latencyMs = Math.max(0, Date.now() - startedAt);
     const error = err as { name?: string; message?: string };
 
     if (
@@ -238,24 +242,54 @@ async function executeGeminiRequestWithKey(
       controller.signal.aborted
     ) {
       logger.error({ cause: 'timeout', timeoutMs }, 'Gemini provider call timed out');
+      void logAiCall({
+        provider: 'gemini',
+        purpose,
+        model,
+        latencyMs,
+        outcome: 'timeout',
+      });
       throw new GeminiTimeoutError(`Gemini request timed out after ${timeoutMs / 1000}s`);
     }
 
     // Network error / DNS outage / unreachable
     logger.error({ cause: 'outage' }, 'Gemini provider network request failed');
+    void logAiCall({
+      provider: 'gemini',
+      purpose,
+      model,
+      latencyMs,
+      outcome: 'error',
+    });
     throw new GeminiOutageError('Gemini service unreachable');
   } finally {
     clearTimeout(timeoutId);
   }
 
+  const latencyMs = Math.max(0, Date.now() - startedAt);
+
   if (!response.ok) {
     if (response.status === 429) {
       logger.error({ cause: 'rate_limit', statusCode: 429 }, 'Gemini rate limit exceeded');
+      void logAiCall({
+        provider: 'gemini',
+        purpose,
+        model,
+        latencyMs,
+        outcome: 'rate_limited',
+      });
       throw new GeminiRateLimitError(undefined, parseRetryAfterMs(response.headers));
     }
 
     if (response.status === 408) {
       logger.error({ cause: 'timeout', statusCode: 408 }, 'Gemini request timed out');
+      void logAiCall({
+        provider: 'gemini',
+        purpose,
+        model,
+        latencyMs,
+        outcome: 'timeout',
+      });
       throw new GeminiTimeoutError();
     }
 
@@ -265,12 +299,26 @@ async function executeGeminiRequestWithKey(
         { cause: 'rate_limit', statusCode: response.status },
         'Gemini key reported exhausted quota',
       );
+      void logAiCall({
+        provider: 'gemini',
+        purpose,
+        model,
+        latencyMs,
+        outcome: 'rate_limited',
+      });
       throw new GeminiRateLimitError(undefined, parseRetryAfterMs(response.headers));
     }
     logger.error(
       { cause: 'outage', statusCode: response.status, providerMessage },
       'Gemini provider returned non-2xx status',
     );
+    void logAiCall({
+      provider: 'gemini',
+      purpose,
+      model,
+      latencyMs,
+      outcome: 'error',
+    });
     throw new GeminiOutageError(
       providerMessage
         ? `Gemini service unavailable (${response.status}: ${providerMessage})`
@@ -283,6 +331,13 @@ async function executeGeminiRequestWithKey(
     data = (await response.json()) as GeminiApiResponse;
   } catch {
     logger.error({ cause: 'malformed_response' }, 'Failed to parse Gemini response JSON');
+    void logAiCall({
+      provider: 'gemini',
+      purpose,
+      model,
+      latencyMs,
+      outcome: 'malformed',
+    });
     throw new GeminiMalformedResponseError();
   }
 
@@ -295,6 +350,13 @@ async function executeGeminiRequestWithKey(
       { cause: 'malformed_response', finishReason, blockReason },
       'Gemini candidate text missing or empty',
     );
+    void logAiCall({
+      provider: 'gemini',
+      purpose,
+      model,
+      latencyMs,
+      outcome: 'malformed',
+    });
     throw new GeminiMalformedResponseError();
   }
 
@@ -309,6 +371,16 @@ async function executeGeminiRequestWithKey(
     { provider: 'gemini', operation: options.operation, model, inputTokens, outputTokens },
     'ai_usage',
   );
+
+  void logAiCall({
+    provider: 'gemini',
+    purpose,
+    model,
+    inputTokens,
+    outputTokens,
+    latencyMs,
+    outcome: 'ok',
+  });
 
   return candidateText.trim();
 }
