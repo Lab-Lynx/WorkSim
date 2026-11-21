@@ -14,16 +14,19 @@ import {
   reactAddButtonTemplate,
   reactAddNavigationPageTemplate,
   reactDashboardCardTemplate,
+  SHIPPED_REACT_TEMPLATES_V2,
 } from './react/index.js';
 import {
   nodeAddRouteTemplate,
   nodeAddValidationTemplate,
   nodeServiceFeatureTemplate,
+  SHIPPED_NODE_TEMPLATES_V2,
 } from './node-express/index.js';
 import {
   djangoAddModelTemplate,
   djangoTaskFilteringTemplate,
   djangoCustomActionTemplate,
+  SHIPPED_DJANGO_TEMPLATES_V2,
 } from './django/index.js';
 
 export type { TicketTemplate };
@@ -166,13 +169,18 @@ export function buildTicketTemplateV2Registry(
   return registry;
 }
 
-export const SHIPPED_TICKET_TEMPLATES_V2: TicketTemplateV2[] = [];
-let templateV2Registry: Map<string, TicketTemplateV2> = new Map();
+export const SHIPPED_TICKET_TEMPLATES_V2: readonly TicketTemplateV2[] = Object.freeze([
+  ...SHIPPED_REACT_TEMPLATES_V2,
+  ...SHIPPED_NODE_TEMPLATES_V2,
+  ...SHIPPED_DJANGO_TEMPLATES_V2,
+]);
 
-export function setShippedTicketTemplatesV2(templates: TicketTemplateV2[]): void {
-  SHIPPED_TICKET_TEMPLATES_V2.length = 0;
-  SHIPPED_TICKET_TEMPLATES_V2.push(...templates);
-  templateV2Registry = buildTicketTemplateV2Registry(SHIPPED_TICKET_TEMPLATES_V2);
+let templateV2Registry: Map<string, TicketTemplateV2> = buildTicketTemplateV2Registry(
+  SHIPPED_TICKET_TEMPLATES_V2,
+);
+
+export function setShippedTicketTemplatesV2(templates: readonly TicketTemplateV2[]): void {
+  templateV2Registry = buildTicketTemplateV2Registry(templates);
 }
 
 export const getTicketTemplateV2 = (templateKey: string): TicketTemplateV2 => {

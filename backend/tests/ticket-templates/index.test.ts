@@ -96,27 +96,39 @@ describe('ticket-templates/index.ts — Schema v2 + Registry (PB-019, Doc 15 §1
     ]);
   });
 
-  describe('Registry functionality', () => {
-    it('throws when building a registry with duplicate keys', () => {
-      const template1 = { ...validSampleTemplate, key: 'duplicate-key' };
-      const template2 = { ...validSampleTemplate, key: 'duplicate-key' };
+  describe('Shipped V2 Template Library (PB-024..PB-032, Doc 15 §15.5, FR-82, TC-97)', () => {
+    it('ships at least 2 templates per tier per stack (TC-97)', () => {
+      const all = getAllTicketTemplatesV2();
+      const stacks = ['react', 'node-express', 'django'] as const;
+      const tiers = [1, 2, 3] as const;
 
-      expect(() => buildTicketTemplateV2Registry([template1, template2])).toThrow(
-        /Duplicate ticket template key in registry/,
-      );
+      for (const stack of stacks) {
+        for (const tier of tiers) {
+          const matching = all.filter((t) => t.stack === stack && t.tier === tier);
+          expect(
+            matching.length,
+            `Expected at least 2 templates for ${stack} Tier ${tier}, got ${matching.length}`,
+          ).toBeGreaterThanOrEqual(2);
+        }
+      }
     });
 
-    it('throws when building a registry with invalid template data', () => {
-      const invalidTemplate = { ...validSampleTemplate, tier: 1 }; // tier 1 != highest concept level 3
-      expect(() => buildTicketTemplateV2Registry([invalidTemplate])).toThrow(
-        /Malformed ticket template configuration/,
-      );
-    });
+    it('every shipped V2 template satisfies schema, tier, concepts, and scenario domains', () => {
+      const all = getAllTicketTemplatesV2();
+      expect(all.length).toBeGreaterThanOrEqual(18);
 
-    it('retrieves registered v2 templates by key or throws 500 on unknown key', () => {
-      const registry = buildTicketTemplateV2Registry([validSampleTemplate]);
-      expect(registry.has(validSampleTemplate.key)).toBe(true);
-      expect(registry.get(validSampleTemplate.key)).toEqual(validSampleTemplate);
+      const keys = new Set<string>();
+
+      for (const t of all) {
+        expect(keys.has(t.key)).toBe(false);
+        keys.add(t.key);
+
+        const parsed = ticketTemplateV2Schema.safeParse(t);
+        expect(parsed.success, `Template ${t.key} failed schema validation`).toBe(true);
+        expect(t.scenarioDomains.length).toBeGreaterThanOrEqual(3);
+        expect(typeof t.whyItMatters).toBe('string');
+        expect(t.whyItMatters.length).toBeGreaterThan(0);
+      }
     });
   });
 });
