@@ -5,6 +5,7 @@ import { SuccessResponse } from '../utils/ApiResponse.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
 import * as subscriptionService from '../services/subscription.service.js';
+import { prisma } from '../config/db.js';
 
 const requireUser = (req: AuthRequest) => {
   if (!req.user) {
@@ -53,7 +54,19 @@ export const createPaymentIntent = asyncHandler(async (req: AuthRequest, res: Re
 
 /** EP-37: POST /payments/intents/:intentId/verify */
 export const verifyPaymentIntent = asyncHandler(async (req: AuthRequest, res: Response) => {
-  requireUser(req);
+  const user = requireUser(req);
+  const rawIntentId = req.params.intentId;
+  const intentId = Array.isArray(rawIntentId) ? rawIntentId[0] : rawIntentId;
+
+  if (intentId) {
+    const payment = await prisma.payment.findUnique({
+      where: { id: intentId },
+    });
+    if (!payment || payment.userId !== user.id) {
+      throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Payment intent not found');
+    }
+  }
+
   res.status(HTTP_STATUS.OK).json(
     new SuccessResponse(HTTP_STATUS.OK, 'Payment verification initiated', {
       status: 'pending',

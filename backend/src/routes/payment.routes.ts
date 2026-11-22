@@ -24,11 +24,12 @@ router.post(
   paymentController.createPaymentIntent,
 );
 
-// EP-37: verify manual payment intent (rate limited)
+// EP-37: verify manual payment intent (requires verified email & rate limited)
 router.post(
   '/intents/:intentId/verify',
   authMiddleware,
   paymentVerifyLimiter,
+  requireVerifiedEmail,
   paymentController.verifyPaymentIntent,
 );
 
