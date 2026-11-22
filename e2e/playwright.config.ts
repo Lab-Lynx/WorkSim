@@ -31,6 +31,10 @@ export default defineConfig({
       port: 3000,
       reuseExistingServer: !process.env.CI,
       timeout: 60000,
+      env: {
+        EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || 'log',
+        GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET || 'ci-github-webhook-secret-not-for-production',
+      },
     },
     {
       command: 'npm --prefix ../frontend run preview -- --port 5173',

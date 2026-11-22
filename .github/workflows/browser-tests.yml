@@ -53,10 +53,11 @@ jobs:
       GITHUB_CLIENT_SECRET: ci-github-client-secret-not-for-production
       GITHUB_CALLBACK_URL: http://localhost:3000/api/v1/github/callback
       GITHUB_TOKEN_ENCRYPTION_KEY: ci-github-token-encryption-key-not-for-production
+      GITHUB_WEBHOOK_SECRET: ci-github-webhook-secret-not-for-production
       GEMINI_API_KEY: ci-gemini-key-not-for-production
       GROQ_API_KEY: ci-groq-key-not-for-production
       JOB_SECRET: ci-job-secret-not-for-production
-      EMAIL_PROVIDER: console
+      EMAIL_PROVIDER: log
       NODE_ENV: test
 
     steps:
