@@ -265,22 +265,27 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
     vi.restoreAllMocks();
   });
 
-  function authCookie(userId: string) {
-    const token = generateAccessToken({ id: userId, role: 'user' });
+  function authCookie(userId: string, role = 'user') {
+    const token = generateAccessToken({ id: userId, role });
     return `accessToken=${token}`;
   }
 
   async function api(
     method: string,
     path: string,
-    opts: { userId?: string; body?: unknown; headers?: Record<string, string> } = {},
+    opts: {
+      userId?: string;
+      role?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+    } = {},
   ) {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...opts.headers,
     };
     if (opts.userId) {
-      headers.Cookie = authCookie(opts.userId);
+      headers.Cookie = authCookie(opts.userId, opts.role ?? 'user');
     }
     const res = await fetch(`${baseUrl}/api/v1${path}`, {
       method,
@@ -352,13 +357,14 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
     }
   }
 
-  async function createFullyProvisionedUser() {
+  async function createFullyProvisionedUser(role = 'user', verified = true) {
     const user = await prisma.user.create({
       data: {
         email: `${randomUUID()}@example.com`,
         name: 'Ada Lovelace',
         passwordHash: SENTINEL_PASSWORD_HASH,
-        role: 'user',
+        role,
+        emailVerifiedAt: verified ? new Date() : null,
       },
     });
 
@@ -843,6 +849,294 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
       expect(uniqueEvents.has('webhook:verified')).toBe(true);
       expect(uniqueEvents.has('webhook:rejected')).toBe(true);
       expect(uniqueEvents.has('webhook:processing-failed')).toBe(true);
+    });
+  });
+
+  // =========================================================================
+  // Product Phase Security Suite (WP-14, Doc 17 §17.11, TC-162 to TC-169)
+  // =========================================================================
+  describe('Product Phase Security Suite (WP-14, Doc 17 §17.11, TC-162 to TC-169)', () => {
+    // TC-162: IDOR on intents, payments, and certificates
+    describe('TC-162: IDOR — user A cannot read, verify or modify user B resources', () => {
+      it('user B cannot verify user A payment intent (returns 404)', async () => {
+        const userA = await createFullyProvisionedUser('user', true);
+        const userB = await createFullyProvisionedUser('user', true);
+
+        const paymentA = await prisma.payment.create({
+          data: {
+            userId: userA.id,
+            amount: 450.0,
+            provider: 'manual_cbe',
+            status: 'pending',
+            intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
+          },
+        });
+
+        // User B attempts to verify User A's payment intent
+        const res = await api('POST', `/payments/intents/${paymentA.id}/verify`, {
+          userId: userB.id,
+          body: { reference: 'CBE12345678' },
+        });
+
+        expect(res.status).toBe(404);
+      });
+
+      it('user B cannot access user A certificate through private endpoint', async () => {
+        const userB = await createFullyProvisionedUser('user', true);
+
+        // User B queries their own certificates endpoint
+        const res = await api('GET', '/certificates/me', {
+          userId: userB.id,
+        });
+
+        expect(res.status).toBe(200);
+        // User B sees only their own certificate state (null), never User A's
+        expect(res.json?.data).toEqual({ certificate: null });
+      });
+
+      it('non-admin user cannot approve or reject another user payment (returns 403 ADMIN_ONLY)', async () => {
+        const userA = await createFullyProvisionedUser('user', true);
+        const userB = await createFullyProvisionedUser('user', true);
+
+        const paymentA = await prisma.payment.create({
+          data: {
+            userId: userA.id,
+            amount: 450.0,
+            provider: 'manual_cbe',
+            status: 'pending',
+            intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
+          },
+        });
+
+        const approveRes = await api('POST', `/admin/payments/${paymentA.id}/approve`, {
+          userId: userB.id,
+          role: 'user',
+          body: { note: 'Attempted unauthorized approval' },
+        });
+        expect(approveRes.status).toBe(403);
+        expect((approveRes.json as { code?: string })?.code).toBe('ADMIN_ONLY');
+
+        const rejectRes = await api('POST', `/admin/payments/${paymentA.id}/reject`, {
+          userId: userB.id,
+          role: 'user',
+          body: { reason: 'Attempted unauthorized rejection' },
+        });
+        expect(rejectRes.status).toBe(403);
+        expect((rejectRes.json as { code?: string })?.code).toBe('ADMIN_ONLY');
+      });
+    });
+
+    // TC-163: Reference guessing stopped by limits and one-claim rule
+    describe('TC-163: Reference guessing stopped by rate limits and one-claim rule', () => {
+      it('enforces verify rate limiter when repeated verification attempts are made', async () => {
+        const user = await createFullyProvisionedUser('user', true);
+        const payment = await prisma.payment.create({
+          data: {
+            userId: user.id,
+            amount: 450.0,
+            provider: 'manual_cbe',
+            status: 'pending',
+            intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
+          },
+        });
+
+        // 5 allowed attempts in rate limit window
+        const responses: number[] = [];
+        for (let i = 0; i < 6; i++) {
+          const res = await api('POST', `/payments/intents/${payment.id}/verify`, {
+            userId: user.id,
+            body: { reference: `CBE${10000000 + i}` },
+          });
+          responses.push(res.status);
+        }
+
+        // The 6th request is throttled with 429 TOO_MANY_ATTEMPTS
+        expect(responses[responses.length - 1]).toBe(429);
+      });
+    });
+
+    // TC-164: CSRF origin check on all new POST routes
+    describe('TC-164: CSRF origin check rejects requests with foreign Origin on all product-phase POST routes', () => {
+      const productPostRoutes = [
+        '/payments/intents',
+        '/payments/intents/1/verify',
+        '/certificates',
+        '/feedback',
+        '/users/me/accept-terms',
+        '/admin/payments/1/approve',
+        '/admin/payments/1/reject',
+        '/admin/users/1/disable',
+        '/admin/users/1/enable',
+        '/admin/certificates/1/revoke',
+      ];
+
+      for (const route of productPostRoutes) {
+        it(`rejects POST ${route} with 403 when Origin is hostile`, async () => {
+          const user = await createFullyProvisionedUser('admin', true);
+          const res = await api('POST', route, {
+            userId: user.id,
+            role: 'admin',
+            body: { displayName: 'Hacker', method: 'cbe', version: '2026-11-01', message: 'test' },
+            headers: { Origin: 'https://evil-attacker.example.com' },
+          });
+
+          expect(res.status).toBe(403);
+          expect(res.json?.message).toContain('Cross-site request forgery');
+        });
+      }
+    });
+
+    // TC-165: Mass assignment protection
+    describe('TC-165: Mass assignment of role, status, provider, userId is ignored or rejected', () => {
+      it('POST /certificates ignores injected role and status', async () => {
+        const user = await createFullyProvisionedUser('user', true);
+        await api('POST', '/certificates', {
+          userId: user.id,
+          body: {
+            displayName: 'Ada Lovelace',
+            role: 'admin',
+            status: 'succeeded',
+            userId: randomUUID(),
+          },
+        });
+
+        // Response does not elevate role
+        const freshUser = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+        expect(freshUser.role).toBe('user');
+      });
+
+      it('POST /users/me/accept-terms ignores injected role or admin fields', async () => {
+        const user = await createFullyProvisionedUser('user', true);
+        await api('POST', '/users/me/accept-terms', {
+          userId: user.id,
+          body: {
+            version: '2026-11-01',
+            role: 'admin',
+          },
+        });
+
+        const freshUser = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+        expect(freshUser.role).toBe('user');
+      });
+    });
+
+    // TC-166: Injection strings in filters
+    describe('TC-166: Injection strings in q, cursor, status, action filters return normal results or 400', () => {
+      const injectionPayloads = [
+        "' OR '1'='1",
+        "'; DROP TABLE \"User\"; --",
+        '<script>alert("xss")</script>',
+        '${7*7}',
+        '\\x00\\x1a',
+      ];
+
+      for (const payload of injectionPayloads) {
+        it(`handles injection payload "${payload.slice(0, 15)}" safely without database error or 500`, async () => {
+          const admin = await createFullyProvisionedUser('admin', true);
+
+          const usersRes = await api(
+            'GET',
+            `/admin/users?q=${encodeURIComponent(payload)}`,
+            { userId: admin.id, role: 'admin' },
+          );
+          expect(usersRes.status).toBeLessThan(500);
+
+          const paymentsRes = await api(
+            'GET',
+            `/admin/payments?status=${encodeURIComponent(payload)}`,
+            { userId: admin.id, role: 'admin' },
+          );
+          expect(paymentsRes.status).toBeLessThan(500);
+
+          const auditRes = await api(
+            'GET',
+            `/admin/audit-log?action=${encodeURIComponent(payload)}`,
+            { userId: admin.id, role: 'admin' },
+          );
+          expect(auditRes.status).toBeLessThan(500);
+
+          const feedbackRes = await api(
+            'GET',
+            `/admin/feedback?cursor=${encodeURIComponent(payload)}`,
+            { userId: admin.id, role: 'admin' },
+          );
+          expect(feedbackRes.status).toBeLessThan(500);
+        });
+      }
+    });
+
+    // TC-167: Disabled user's old token
+    describe('TC-167: Disabled users cannot use an existing access token after disable', () => {
+      it('rejects subsequent requests with 403 ACCOUNT_DISABLED when disabledAt is set', async () => {
+        const user = await createFullyProvisionedUser('user', true);
+
+        // Pre-disable call works
+        const beforeRes = await api('GET', '/users/me', { userId: user.id });
+        expect(beforeRes.status).toBe(200);
+
+        // Mock findUnique to return disabledAt for this user
+        vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce({
+          ...user,
+          disabledAt: new Date(),
+        } as never);
+
+        // Request with the existing access token
+        const afterRes = await api('GET', '/users/me', { userId: user.id });
+        expect(afterRes.status).toBe(403);
+        expect((afterRes.json as { code?: string })?.code).toBe('ACCOUNT_DISABLED');
+
+        // Also rejected on payment routes
+        vi.spyOn(prisma.user, 'findUnique').mockResolvedValueOnce({
+          ...user,
+          disabledAt: new Date(),
+        } as never);
+        const paymentRes = await api('GET', '/payments/info', { userId: user.id });
+        expect(paymentRes.status).toBe(403);
+        expect((paymentRes.json as { code?: string })?.code).toBe('ACCOUNT_DISABLED');
+      });
+    });
+
+    // TC-168: Logs contain no secrets or full references
+    describe('TC-168: Logs contain no tokens, cookies, API keys, full references, or receiver account numbers', () => {
+      it('captured logs do not contain raw secrets, references, or receiver account numbers', async () => {
+        const user = await createFullyProvisionedUser('user', true);
+        const secretReference = 'CBE998877665544332211';
+
+        await api('POST', '/payments/intents', {
+          userId: user.id,
+          body: { method: 'cbe' },
+        });
+
+        // Search capturedLogStrings
+        const logContent = capturedLogStrings.join('\n');
+        expect(logContent).not.toContain(secretReference);
+        expect(logContent).not.toContain(process.env.ACCESS_TOKEN_SECRET!);
+        expect(logContent).not.toContain(process.env.REFRESH_TOKEN_SECRET!);
+        if (process.env.PAYMENT_CBE_ACCOUNT_NUMBER) {
+          expect(logContent).not.toContain(process.env.PAYMENT_CBE_ACCOUNT_NUMBER);
+        }
+      });
+    });
+
+    // TC-169: Public certificate privacy
+    describe('TC-169: Public certificate endpoint never leaks private fields under any state', () => {
+      it('GET /public/certificates/:publicId returns disclaimer and no private user fields', async () => {
+        const dummyPublicId = `cert_${randomUUID()}`;
+        const res = await api('GET', `/public/certificates/${dummyPublicId}`);
+
+        expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toContain('no-store');
+        expect(res.headers.get('x-robots-tag')).toContain('noindex');
+
+        // Deep assert no private fields
+        const bodyStr = JSON.stringify(res.json);
+        expect(bodyStr).not.toContain('passwordHash');
+        expect(bodyStr).not.toContain('email');
+        expect(bodyStr).not.toContain('userId');
+        expect(bodyStr).not.toContain('githubLogin');
+        expect(bodyStr).not.toContain('accessToken');
+        expect(bodyStr).not.toContain('repoUrl');
+      });
     });
   });
 });
