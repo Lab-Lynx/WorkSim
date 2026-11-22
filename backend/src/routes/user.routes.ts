@@ -8,5 +8,6 @@ const router = Router();
 
 router.get('/me', authMiddleware, userController.getMe);
 router.patch('/me', authMiddleware, validate(updateDisplayNameSchema), userController.updateMe);
+router.post('/me/accept-terms', authMiddleware, userController.acceptTerms);
 
 export default router;

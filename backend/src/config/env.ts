@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-class EnvironmentConfigurationError extends Error {
+export class EnvironmentConfigurationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'EnvironmentConfigurationError';
@@ -83,9 +83,41 @@ const envSchema = z.object({
   COST_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
   COST_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   MENTOR_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-  // Transactional email via Resend. Without an API key emails are only logged.
+  // Transactional email via Resend / Mailjet. Without an API key emails are only logged.
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).default('WorkSim <onboarding@resend.dev>'),
+
+  // Product-Phase Settings (Doc 14 §14.5)
+  // Unset price / accounts must not get invented defaults.
+  PASS_PRICE_ETB: z.coerce.number().positive().optional(),
+  PASS_DURATION_DAYS: z.coerce.number().int().positive().default(30),
+  PAYMENT_INTENT_TTL_HOURS: z.coerce.number().int().positive().default(48),
+  PAYMENT_VERIFY_MAX_PER_HOUR: z.coerce.number().int().positive().default(5),
+  PAYMENT_VERIFY_MAX_PER_DAY: z.coerce.number().int().positive().default(20),
+  PAYMENT_CBE_ACCOUNT_NUMBER: z.string().min(1).optional(),
+  PAYMENT_CBE_ACCOUNT_NAME: z.string().min(1).optional(),
+  PAYMENT_TELEBIRR_NUMBER: z.string().min(1).optional(),
+  PAYMENT_TELEBIRR_NAME: z.string().min(1).optional(),
+  VERIFY_ET_API_KEY: z.string().min(1).optional(),
+  VERIFY_ET_BASE_URL: z.string().url().optional(),
+  VERIFY_ET_TIMEOUT_MS: z.coerce.number().int().positive().default(8_000),
+  PAYMENT_CHAPA_ENABLED: z
+    .preprocess((val) => val === true || val === 'true', z.boolean())
+    .default(false),
+  PAYMENT_VERIFIER: z.enum(['verify_et', 'manual_only']).default('verify_et'),
+  EMAIL_PROVIDER: z.enum(['mailjet', 'resend', 'log']).default('mailjet'),
+  MAILJET_API_KEY: z.string().min(1).optional(),
+  MAILJET_API_SECRET: z.string().min(1).optional(),
+  EMAIL_FROM_ADDRESS: z.string().email().optional(),
+  EMAIL_FROM_NAME: z.string().min(1).default('WorkSim'),
+  EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
+  RENEWAL_REMINDER_DAYS: z.coerce.number().int().positive().default(7),
+  JOB_SECRET: z.string().min(1).optional(),
+  CERT_MIN_TASKS: z.coerce.number().int().positive().default(5),
+  CERT_MIN_AVERAGE: z.coerce.number().int().positive().default(60),
+  ADMIN_METRICS_CACHE_SECONDS: z.coerce.number().int().positive().default(15),
+  SUPPORT_EMAIL: z.string().email().optional(),
+  TERMS_VERSION: z.string().min(1).default('2026-11-01'),
 
   // Pending team decision: branch naming convention remains configurable.
   BRANCH_NAME_PREFIX: z.string().min(1).optional(),
@@ -97,11 +129,6 @@ const envSchema = z.object({
   // Bearer token required to scrape /metrics. Leave unset to keep /metrics disabled (404).
   METRICS_TOKEN: z.string().min(16).optional(),
 
-  // Demo account for judges/reviewers. Guest login is enabled only when BOTH are set.
-  // The credentials stay server-side; the browser never receives them.
-  GUEST_LOGIN_EMAIL: z.string().email().optional(),
-  GUEST_LOGIN_PASSWORD: z.string().min(8).optional(),
-
   // Only needed if frontend and backend share a parent domain in production
   // (e.g. api.example.com / app.example.com) and you want the cookie valid
   // across both. Leave unset for fully separate domains or local dev.
@@ -109,6 +136,26 @@ const envSchema = z.object({
 });
 
 export type Environment = z.infer<typeof envSchema>;
+
+/**
+ * Checks whether a payment method is enabled.
+ * A payment method is enabled only when its account settings are filled (used by EP-35).
+ */
+export function isPaymentMethodEnabled(
+  envConfig: Environment,
+  method: 'cbe' | 'telebirr' | 'chapa',
+): boolean {
+  if (method === 'cbe') {
+    return Boolean(envConfig.PAYMENT_CBE_ACCOUNT_NUMBER && envConfig.PAYMENT_CBE_ACCOUNT_NAME);
+  }
+  if (method === 'telebirr') {
+    return Boolean(envConfig.PAYMENT_TELEBIRR_NUMBER && envConfig.PAYMENT_TELEBIRR_NAME);
+  }
+  if (method === 'chapa') {
+    return Boolean(envConfig.PAYMENT_CHAPA_ENABLED && envConfig.CHAPA_SECRET_KEY);
+  }
+  return false;
+}
 
 export function loadEnv(source: Record<string, unknown>): Environment {
   const parsed = envSchema.safeParse(source);
@@ -118,7 +165,30 @@ export function loadEnv(source: Record<string, unknown>): Environment {
     throw new EnvironmentConfigurationError(`Invalid environment variables: ${fields}`);
   }
 
-  return parsed.data;
+  const data = parsed.data;
+
+  // Mark secrets as secret: never logged, fail fast if missing in production
+  if (data.NODE_ENV === 'production') {
+    const missing: string[] = [];
+    if (!data.JOB_SECRET) {
+      missing.push('JOB_SECRET');
+    }
+    if (data.EMAIL_PROVIDER === 'mailjet') {
+      if (!data.MAILJET_API_KEY) missing.push('MAILJET_API_KEY');
+      if (!data.MAILJET_API_SECRET) missing.push('MAILJET_API_SECRET');
+    }
+    if (data.PAYMENT_VERIFIER === 'verify_et' && !data.VERIFY_ET_API_KEY) {
+      missing.push('VERIFY_ET_API_KEY');
+    }
+
+    if (missing.length > 0) {
+      throw new EnvironmentConfigurationError(
+        `Invalid environment variables: Missing production secrets: ${missing.join(', ')}`,
+      );
+    }
+  }
+
+  return data;
 }
 
 // Throwing here makes the server fail before it starts listening, without exposing values.

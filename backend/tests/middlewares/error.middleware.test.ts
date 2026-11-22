@@ -102,6 +102,81 @@ describe('error.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
         );
       }
     });
+
+    it('includes optional machine-readable code in ErrorResponse envelope when specified (Doc 14 §14.6, D-P17)', () => {
+      const codeCases = [
+        { status: HTTP_STATUS.FORBIDDEN, msg: 'Email not verified', code: 'EMAIL_NOT_VERIFIED' },
+        { status: HTTP_STATUS.FORBIDDEN, msg: 'Account is disabled', code: 'ACCOUNT_DISABLED' },
+        { status: HTTP_STATUS.FORBIDDEN, msg: 'Admin access required', code: 'ADMIN_ONLY' },
+        { status: HTTP_STATUS.CONFLICT, msg: 'Payment intent has expired', code: 'INTENT_EXPIRED' },
+        { status: HTTP_STATUS.CONFLICT, msg: 'Payment intent is not open', code: 'INTENT_NOT_OPEN' },
+        { status: HTTP_STATUS.CONFLICT, msg: 'Reference has already been used', code: 'REFERENCE_ALREADY_USED' },
+        { status: HTTP_STATUS.CONFLICT, msg: 'Not eligible for certificate', code: 'NOT_ELIGIBLE' },
+        { status: HTTP_STATUS.CONFLICT, msg: 'Already certified', code: 'ALREADY_CERTIFIED' },
+        { status: HTTP_STATUS.CONFLICT, msg: 'Already decided', code: 'ALREADY_DECIDED' },
+        { status: HTTP_STATUS.BAD_REQUEST, msg: 'Invalid reference format', code: 'INVALID_REFERENCE_FORMAT' },
+        { status: HTTP_STATUS.TOO_MANY_REQUESTS, msg: 'Too many verification attempts', code: 'TOO_MANY_ATTEMPTS' },
+        { status: HTTP_STATUS.NOT_FOUND, msg: 'Payment provider is disabled', code: 'PROVIDER_DISABLED' },
+      ];
+
+      for (const { status, msg, code } of codeCases) {
+        const error = new ApiError(status, msg, [], code);
+        const req = mockReq('POST', '/api/v1/payment/verify');
+        const res = mockRes();
+
+        errorMiddleware(error, req, res, next);
+
+        expect(res.status).toHaveBeenCalledWith(status);
+        expect(res.json).toHaveBeenCalledWith(
+          expect.objectContaining({
+            statusCode: status,
+            success: false,
+            message: msg,
+            data: null,
+            code,
+          }),
+        );
+      }
+    });
+
+    it('formats 422 Unprocessable Entity for unmatched payment (EP-37)', () => {
+      const error = new ApiError(
+        HTTP_STATUS.UNPROCESSABLE_ENTITY,
+        'Payment could not be matched with provider transaction records',
+      );
+      const req = mockReq('POST', '/api/v1/payment/verify');
+      const res = mockRes();
+
+      errorMiddleware(error, req, res, next);
+
+      expect(res.status).toHaveBeenCalledWith(422);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          statusCode: 422,
+          success: false,
+          message: 'Payment could not be matched with provider transaction records',
+          data: null,
+        }),
+      );
+    });
+
+    it('ensures responses without code look exactly as before', () => {
+      const error = new ApiError(HTTP_STATUS.NOT_FOUND, 'Ticket not found');
+      const req = mockReq('GET', '/api/v1/tickets/123');
+      const res = mockRes();
+
+      errorMiddleware(error, req, res, next);
+
+      const jsonCall = vi.mocked(res.json).mock.calls[0][0] as ErrorResponse;
+      expect(jsonCall.code).toBeUndefined();
+      expect(JSON.parse(JSON.stringify(jsonCall))).toEqual({
+        statusCode: 404,
+        success: false,
+        message: 'Ticket not found',
+        errors: [],
+        data: null,
+      });
+    });
   });
 
   describe('handling unexpected system errors (native Error)', () => {
