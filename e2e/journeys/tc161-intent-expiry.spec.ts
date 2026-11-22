@@ -14,6 +14,7 @@ test.describe('TC-161: Intent Expiry & Re-creation Journey', () => {
         amount: 450.0,
         provider: 'manual_cbe',
         status: 'pending',
+        chapaTxRef: 'tx_exp123',
         intentCode: 'WS-EXP123',
         expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
       },

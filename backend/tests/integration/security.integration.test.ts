@@ -868,6 +868,7 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
             amount: 450.0,
             provider: 'manual_cbe',
             status: 'pending',
+            chapaTxRef: `tx_${randomUUID()}`,
             intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
           },
         });
@@ -904,6 +905,7 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
             amount: 450.0,
             provider: 'manual_cbe',
             status: 'pending',
+            chapaTxRef: `tx_${randomUUID()}`,
             intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
           },
         });
@@ -936,6 +938,7 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
             amount: 450.0,
             provider: 'manual_cbe',
             status: 'pending',
+            chapaTxRef: `tx_${randomUUID()}`,
             intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
           },
         });
@@ -981,7 +984,7 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           });
 
           expect(res.status).toBe(403);
-          expect(res.json?.message).toContain('Cross-site request forgery');
+          expect(res.json?.message).toContain('Untrusted request origin');
         });
       }
     });

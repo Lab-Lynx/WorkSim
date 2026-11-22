@@ -1092,6 +1092,7 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
               amount: 450.0,
               provider: 'manual_cbe',
               status: 'pending',
+              chapaTxRef: `tx_${randomUUID()}`,
               intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
             },
           });
