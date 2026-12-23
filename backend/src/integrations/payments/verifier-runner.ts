@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { env } from '../../config/env.js';
+import logger from '../../utils/logger.js';
+import type { ManualPaymentVerifier, VerifyInput, VerifyResult } from './manual-verifier.js';
+
+/** Sends every payment to the admin review queue (PAYMENT_VERIFIER=manual_only). */
+export const manualOnlyVerifier: ManualPaymentVerifier = {
+  verify: async () => ({ outcome: 'provider_unavailable' }),
+};
+
+let override: ManualPaymentVerifier | null = null;
+
+/** Tests put a fake here, so no test ever calls the real provider. Pass null to undo. */
+export const setManualVerifier = (verifier: ManualPaymentVerifier | null): void => {
+  override = verifier;
+};
+
+/**
+ * TODO(#432): return the Verify.ET adapter when PAYMENT_VERIFIER is `verify_et`. Until it exists,
+ * an admin reviews every payment, so no pass can start by mistake.
+ */
+export const getManualVerifier = (): ManualPaymentVerifier => override ?? manualOnlyVerifier;
+
+/** References are payment data, so logs only ever show the last 4 characters (TC-56). */
+export const maskReference = (reference: string): string => `***${reference.slice(-4)}`;
+
+const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/);
+const resultSchema = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('verified'),
+    amount: money,
+    paidAt: z.date(),
+    payerName: z.string().optional(),
+  }),
+  z.object({ outcome: z.literal('not_found') }),
+  z.object({ outcome: z.literal('amount_too_low'), foundAmount: money }),
+  z.object({ outcome: z.literal('wrong_receiver') }),
+  z.object({ outcome: z.literal('too_early'), paidAt: z.date() }),
+  z.object({ outcome: z.literal('provider_unavailable') }),
+]);
+
+/**
+ * Ask the verifier, but never throw and never wait longer than the timeout. A timeout, an error or
+ * an answer we cannot read all become `provider_unavailable`, so the payment goes to review and the
+ * user is not asked to pay again (FR-68).
+ */
+export const verifyManualPayment = async (input: VerifyInput): Promise<VerifyResult> => {
+  const log = { method: input.method, reference: maskReference(input.reference) };
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), env.VERIFY_ET_TIMEOUT_MS);
+    });
+    const answer = await Promise.race([getManualVerifier().verify(input), timeout]);
+    const parsed = resultSchema.safeParse(answer);
+    if (parsed.success) {
+      logger.info({ ...log, outcome: parsed.data.outcome }, 'Payment verifier answered');
+      return parsed.data;
+    }
+    logger.warn(log, 'Payment verifier gave an answer we cannot read');
+  } catch (error) {
+    // Only the error type: a provider's message can repeat the full reference or the API key.
+    const reason =
+      error instanceof Error && error.message === 'timeout'
+        ? 'timeout'
+        : error instanceof Error
+          ? error.name
+          : 'unknown';
+    logger.warn({ ...log, reason }, 'Payment verifier failed');
+  } finally {
+    clearTimeout(timer);
+  }
+  return { outcome: 'provider_unavailable' };
+};

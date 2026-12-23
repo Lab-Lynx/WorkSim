@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../src/config/env.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
 import { SubscriptionStatus, PaymentStatus, Prisma } from '@prisma/client';
 
@@ -55,6 +56,7 @@ const {
 describe('subscription.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    env.PAYMENT_CHAPA_ENABLED = true;
     paymentFindMany.mockResolvedValue([]);
   });
 
@@ -68,6 +70,15 @@ describe('subscription.service', () => {
       await verifyPendingPayments('user-1');
 
       expect(settleChapaPayment).toHaveBeenCalledWith('chapa-tx-1', 'succeeded');
+    });
+
+    it('does not contact Chapa while it is switched off', async () => {
+      env.PAYMENT_CHAPA_ENABLED = false;
+
+      await verifyPendingPayments('user-1');
+
+      expect(paymentFindMany).not.toHaveBeenCalled();
+      expect(verifyTransaction).not.toHaveBeenCalled();
     });
 
     it('asks only about Chapa payments and skips a row without a transaction reference', async () => {

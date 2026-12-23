@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../src/config/env.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
 
 const createCheckout = vi.fn();
@@ -18,6 +19,7 @@ const { startCheckout, getSubscription, cancelSubscription: cancelSubCtrl } = aw
 describe('subscription.controller', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    env.PAYMENT_CHAPA_ENABLED = true;
   });
 
   describe('startCheckout', () => {
@@ -95,6 +97,26 @@ describe('subscription.controller', () => {
           data: { subscription: mockSub },
         }),
       );
+    });
+  });
+
+  describe('while Chapa is switched off (TC-66)', () => {
+    it.each([
+      ['checkout', startCheckout],
+      ['cancel', cancelSubCtrl],
+    ])('%s answers 404 PROVIDER_DISABLED before any other work', async (_name, handler) => {
+      env.PAYMENT_CHAPA_ENABLED = false;
+      const next = vi.fn();
+      const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+
+      await handler({ user: { id: 'user-1' } } as never, res as never, next);
+
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: 404, code: 'PROVIDER_DISABLED' }),
+      );
+      expect(createCheckout).not.toHaveBeenCalled();
+      expect(cancelSubscription).not.toHaveBeenCalled();
+      expect(res.json).not.toHaveBeenCalled();
     });
   });
 });

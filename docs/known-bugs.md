@@ -13,6 +13,7 @@ When you fix one, change its status in the same PR.
 |---|---|---|---|---|---|
 | 1 | The sign-up form does not send `acceptTerms: true`, but the backend requires it | Nobody can create an account in the browser. Journey TC-156 fails | Frontend register form. Related: #552, #582 | test | open |
 | 2 | `trust proxy` is never set. The docs (A-100) say it is done | Behind the host's proxy all visitors share one IP address, so they share one rate limit. One busy user can block login for everyone | `backend/src/app.ts` | reading | open |
+| 9 | The billing page only offers Chapa, and Chapa is off by default. The new CBE and Telebirr screens do not exist yet | The subscribe button gets a 404, so nobody can pay in the browser | Frontend billing page | reading | open |
 
 ## Should be fixed
 
@@ -33,4 +34,5 @@ When you fix one, change its status in the same PR.
 ## Setup notes (not bugs)
 
 - Production does not start without `JOB_SECRET`, the Mailjet keys and `VERIFY_ET_API_KEY`. `VERIFY_ET_API_KEY` is not needed when `PAYMENT_VERIFIER=manual_only`.
+- If `PAYMENT_CHAPA_ENABLED` is off, Chapa webhooks get 404 too. Do not switch it off while Chapa payments are still open.
 - The Vercel check fails on #673 and #674 because of a limit of the Hobby plan, not because of the code.

@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { FREE_TICKET_LIMIT, HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
 import { PaymentProvider, PaymentStatus, SubscriptionStatus } from '@prisma/client';
-import * as chapaIntegration from '../integrations/chapa.js';
+import { getCheckoutProvider, isCheckoutEnabled } from '../integrations/payments/checkout-provider.js';
 import logger from '../utils/logger.js';
 import { settleChapaPayment } from './payment-settlement.service.js';
 import type { SerializedSubscription } from '../serializers/subscription.serializer.js';
@@ -66,6 +66,8 @@ export const assertCanAssignTicket = async (userId: string): Promise<void> => {
  * Start checkout session for subscription (EP-13 / FR-17).
  */
 export const createCheckout = async (userId: string): Promise<{ checkoutUrl: string }> => {
+  const provider = getCheckoutProvider();
+
   if (await hasPaidAccess(userId)) {
     throw new ApiError(HTTP_STATUS.CONFLICT, 'You already have an active subscription');
   }
@@ -102,7 +104,7 @@ export const createCheckout = async (userId: string): Promise<{ checkoutUrl: str
   const callbackUrl = `${apiOrigin}/api/v1/webhooks/chapa`;
   const returnUrl = env.CHAPA_RETURN_URL;
 
-  const { checkoutUrl } = await chapaIntegration.initializePayment({
+  const { checkoutUrl } = await provider.initializePayment({
     amount,
     currency,
     email: user.email,
@@ -126,6 +128,9 @@ const PENDING_VERIFY_MAX = 5;
  * pending so the next status poll retries.
  */
 export const verifyPendingPayments = async (userId: string): Promise<void> => {
+  if (!isCheckoutEnabled()) return;
+  const provider = getCheckoutProvider();
+
   const pending = await prisma.payment.findMany({
     where: {
       userId,
@@ -143,7 +148,7 @@ export const verifyPendingPayments = async (userId: string): Promise<void> => {
     const txRef = payment.chapaTxRef;
     if (!txRef) continue;
     try {
-      const result = await chapaIntegration.verifyTransaction(txRef);
+      const result = await provider.verifyTransaction(txRef);
       const status = result.status.toLowerCase();
 
       if (status === 'success') {
