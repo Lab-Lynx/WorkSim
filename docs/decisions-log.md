@@ -40,6 +40,50 @@ Not part of the numbered doc series (1–11). One row per team decision applied 
 | D-34 | Q-19/A-57 template audit: React Router data router is `frontend/src/routes/index.tsx`, App entry is `frontend/src/main.tsx` → `frontend/src/App.tsx`, QueryClient is `frontend/src/lib/queryClient.ts` provided by `App`, HTTP client is Axios in `frontend/src/lib/axios.ts`, API env is `VITE_API_URL` with `/api/v1` included, and only Button/Card shadcn primitives exist initially | 10, 11 |
 | D-35 | Keep the GitHub OAuth App for the product phase and look at a GitHub App later (closes Q-28; issue #461 calls this D-14, a number this log already uses). Reasons and settings: `docs/github-oauth-app.md` | 12, 17 |
 
+## Product Phase (added 2026-12-23)
+
+**Docs 12 to 19 added for the Product Phase.** This table is copied from doc 12 §12.2. Changes from older docs are in doc 12 §12.3.
+
+| ID | Decision | Notes |
+|---|---|---|
+| D-P01 | Payment verification uses **Verify.ET**. Jami is rejected (7% fee). Chapa stays in the code but is switched off until the team has a business registration. | Chapa needs business registration documents. |
+| D-P02 | Price: **450 ETB per 30-day pass**. The first **3 tickets stay free**. | Test the price in user research (Q-32). |
+| D-P03 | Launch payment methods: **CBE and Telebirr**. The receiving accounts are environment variables. | See doc 14 for the names. |
+| D-P04 | The "subscription" becomes a **pass**. No auto-renewal. The old renewal job becomes a **reminder email 7 days before the pass ends**. | Closes the long-open renewal gap (D-08 of the earlier log). |
+| D-P05 | Email uses **Mailjet** (free tier). The app counts emails per day and warns at 180. | The free tier has a hard daily limit. |
+| D-P06 | **Verified email is required** to get a ticket, to pay, and to claim a certificate. Browsing stays open. | Replaces the paused check. Resolves Q-04. |
+| D-P07 | **Guest login is removed completely**: button, endpoints, settings and the demo account. | |
+| D-P08 | Ticket difficulty is **concept based**, not file-count based. Concepts sit on a 3-level ladder per stack. | See doc 15. |
+| D-P09 | At least **6 templates per stack** (2 per tier). Selection rule in doc 15. Resolves Q-09. | |
+| D-P10 | Communication is scored **inside the existing 15%** category. Weights do not change. | |
+| D-P11 | Certificate: **5 scored tasks, average of all scored tasks at least 60%**, abandoned tasks ignored, verified email, one per user. | |
+| D-P12 | **Admin** is a role granted by a script, every admin write is in an **audit log**, metrics refresh about every 30 seconds. | |
+| D-P13 | Landing content lives in **one typed file in code**. No CMS. | |
+| D-P14 | The GitHub repository is **private** from now on. The git history is scanned for secrets once. | The repo was public during judging. |
+| D-P17 | New endpoints can return a machine-readable **`code`** in the error envelope. Old endpoints are unchanged. | Needed because 403 and 409 now mean several things. |
+| D-P18 | Voxide never performs payment actions. Read-only actions may be added. | Money needs a deliberate click. |
+| D-P19 | The Render proxy fix (`trust proxy`) ships in its own PR. | Listed here for completeness. |
+| D-P20 | The video guide is **optional** (Could). It is recorded after the redesign. | |
+| D-P21 | Marketing starts with a **closed beta**. No code work. | |
+
+### Decisions named in the Product Phase issues
+
+The GitHub issues also use the numbers D-1 to D-22. **They are not the same as D-01 to D-22 at the top of this file.** For example, issue D-14 is the OAuth App, but D-14 above is about ticket content. To avoid mistakes they are written here as `PD-`.
+
+Only the ones below are explained in an issue. The owner is the person assigned to that issue.
+
+| ID | Issue number | Decision | Owner | Issue |
+|---|---|---|---|---|
+| PD-1 | D-1 | Read the Verify.ET docs, then decide go or no-go. Result: go, after the staging check ([verify-et.md](./verify-et.md)) | TsiOnshime | #432 |
+| PD-3 | D-3 | New setting `PAYMENT_VERIFIER`. `manual_only` sends every payment to admin review | Messibre | #383 |
+| PD-4 | D-4 | A daily GitHub Actions workflow calls the two job endpoints | TsiOnshime | #454 |
+| PD-6 | D-6 | Save the PR title, text and commits once, when the student submits. Retries use the same copy | TsiOnshime | #491, #497 |
+| PD-9 | D-9 | `/` is the landing page for visitors. Logged-in users go to `/dashboard` | fenet-as | #656 |
+| PD-11 | D-11 | The user object has `termsAcceptedAt` and `termsVersion` | Messibre | #476 |
+| PD-14 | D-14 | Keep the GitHub OAuth App for this phase. Same as D-35 above | TsiOnshime | #461 |
+
+**Not explained anywhere:** D-5, D-20 and D-21 are named in issues #465 and #467, but without their text. D-2, D-7, D-8, D-10, D-12, D-13, D-15 to D-19 and D-22 are not in any issue or doc. Whoever has the original list must add them here.
+
 ## Q-19 / A-57 Template Setup Findings
 
 Written findings for Q-19/A-57, verified against the current frontend template before phase 3:
