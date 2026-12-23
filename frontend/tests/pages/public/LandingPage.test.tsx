@@ -32,6 +32,12 @@ describe('LandingPage', () => {
     }
   );
 
+  it('has the certificate part that the sign-in pages link to', () => {
+    show();
+    const part = document.getElementById('credentials')!;
+    expect(within(part).getByRole('heading', { name: 'Certificate' })).toBeInTheDocument();
+  });
+
   it('shows invented numbers and quotes only as examples', () => {
     show();
     expect(screen.getByText('Example score')).toBeInTheDocument();

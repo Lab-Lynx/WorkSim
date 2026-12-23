@@ -1,38 +1,20 @@
-import type { Page, Route } from '@playwright/test';
+import type { BrowserContext } from '@playwright/test';
 
 /**
- * Intercept and mock external services in Playwright journeys (Doc 17 §17.1, §17.10).
- * - Mocked GitHub OAuth
- * - Fake Verify.ET responses
+ * The browser may only talk to the local app. GitHub's "Authorize" page is skipped: it sends the
+ * user back at once, like a user who clicks "Authorize". The backend has its own fakes
+ * (fake-outside.mjs).
  */
-export async function setupBrowserMocks(page: Page): Promise<void> {
-  // Mock GitHub OAuth redirect
-  await page.route('**/github.com/login/oauth/authorize**', async (route: Route) => {
-    const url = new URL(route.request().url());
-    const state = url.searchParams.get('state');
-    const redirectUri = url.searchParams.get('redirect_uri') || 'http://localhost:3000/api/v1/github/callback';
-
-    // Emulate GitHub redirecting back to app callback with authorization code
-    await route.fulfill({
-      status: 302,
-      headers: {
-        Location: `${redirectUri}?code=mock_github_code_12345&state=${state || ''}`,
-      },
-    });
-  });
-
-  // Mock Verify.ET API calls if routed from frontend
-  await page.route('**/api.verify.et/**', async (route: Route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'success',
-        matched: true,
-        amount: '450.00',
-        currency: 'ETB',
-        paidAt: new Date().toISOString(),
-      }),
-    });
+export async function setupBrowserMocks(context: BrowserContext): Promise<void> {
+  await context.route(
+    (url) => url.hostname !== 'localhost',
+    (route) => route.abort(),
+  );
+  await context.route('https://github.com/login/oauth/authorize**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const callback = new URL(params.get('redirect_uri')!);
+    callback.searchParams.set('code', 'fake-code');
+    callback.searchParams.set('state', params.get('state') ?? '');
+    return route.fulfill({ status: 302, headers: { Location: callback.href } });
   });
 }

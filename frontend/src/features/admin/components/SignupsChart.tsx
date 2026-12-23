@@ -21,7 +21,12 @@ export default function SignupsChart({
         <>
           <div aria-hidden="true" className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={days} margin={{ left: -24, right: 0, top: 4, bottom: 0 }}>
+              {/* The table below is for screen readers, so the chart must not take the keyboard. */}
+              <BarChart
+                data={days}
+                accessibilityLayer={false}
+                margin={{ left: -24, right: 0, top: 4, bottom: 0 }}
+              >
                 <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis dataKey="date" tickFormatter={shortDay} minTickGap={24} {...axis} />
                 <YAxis allowDecimals={false} {...axis} />

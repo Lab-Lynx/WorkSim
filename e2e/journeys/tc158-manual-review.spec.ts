@@ -1,51 +1,41 @@
 import { test, expect } from '@playwright/test';
-import { setupBrowserMocks } from '../helpers/mocks.js';
-import { seedVerifiedUser, seedAdminUser } from '../helpers/seeds.js';
+import { seedAdminUser, seedUserWithoutFreeTickets } from '../helpers/seeds.js';
+import { logIn, newWindow } from '../helpers/session.js';
 
-test.describe('TC-158: Manual Review Flow Journey', () => {
-  test('verifier unavailable: payment goes to review; admin approves; user sees active pass', async ({ browser }) => {
-    const user = await seedVerifiedUser();
-    const admin = await seedAdminUser();
-
-    const userContext = await browser.newContext();
-    const userPage = await userContext.newPage();
-    await setupBrowserMocks(userPage);
-
-    // 1. User submits reference when verifier returns provider_unavailable
-    await userPage.goto('/login');
-    await userPage.fill('input[type="email"]', user.email);
-    await userPage.fill('input[type="password"]', user.password);
-    await userPage.click('button[type="submit"]');
+test.describe('TC-158: A person checks the payment', () => {
+  test('the checking service is down, an admin approves, the user has a pass', async ({
+    browser,
+  }) => {
+    const user = await seedUserWithoutFreeTickets();
+    const userPage = await newWindow(browser);
+    await logIn(userPage, user);
+    const reference = `DOWN${Date.now()}`;
 
     await userPage.goto('/billing');
+    await userPage.getByRole('button', { name: 'Pay with Telebirr' }).click();
+    await userPage.getByLabel('Transaction reference').fill(reference);
+    await userPage.getByRole('button', { name: 'Verify payment' }).click();
+    await expect(userPage.getByText(/we will review it by hand/i)).toBeVisible();
 
-    // 2. Admin logs in on separate session to approve
-    const adminContext = await browser.newContext();
-    const adminPage = await adminContext.newPage();
+    const adminPage = await newWindow(browser);
+    await logIn(adminPage, await seedAdminUser());
+    await adminPage.goto('/admin/payments');
+    await adminPage
+      .getByRole('row')
+      .filter({ hasText: user.email })
+      .getByRole('link')
+      .click();
+    await expect(adminPage.getByText(reference).first()).toBeVisible();
+    await adminPage.getByRole('button', { name: 'Approve' }).click();
+    const dialog = adminPage.getByRole('alertdialog');
+    await dialog.getByLabel('Note (optional)').fill('Seen in the Telebirr app');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await expect(adminPage.getByText('Succeeded')).toBeVisible();
 
-    await adminPage.goto('/login');
-    await adminPage.fill('input[type="email"]', admin.email);
-    await adminPage.fill('input[type="password"]', admin.password);
-    await adminPage.click('button[type="submit"]');
+    await adminPage.goto('/admin/audit');
+    await expect(adminPage.getByText('Seen in the Telebirr app').first()).toBeVisible();
 
-    await adminPage.goto('/admin');
-    await expect(adminPage.locator('body')).toBeVisible();
-
-    const paymentsLink = adminPage.locator('a:has-text("Payments"), [href*="admin/payments"]');
-    if (await paymentsLink.isVisible()) {
-      await paymentsLink.click();
-    }
-
-    const approveBtn = adminPage.locator('button:has-text("Approve")').first();
-    if (await approveBtn.isVisible()) {
-      await approveBtn.click();
-    }
-
-    // 3. User refreshes and sees active pass
     await userPage.reload();
-    await expect(userPage.locator('body')).toBeVisible();
-
-    await userContext.close();
-    await adminContext.close();
+    await expect(userPage.getByText(/your pass is active until/i).first()).toBeVisible();
   });
 });

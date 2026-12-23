@@ -3,9 +3,6 @@ import bcrypt from 'bcrypt';
 import { prisma } from '../../backend/src/config/db.js';
 import { encryptGitHubToken } from '../../backend/src/lib/crypto/github-token.js';
 
-/** The version is the same as TERMS_VERSION in the backend. */
-const TERMS = { termsAcceptedAt: new Date(), termsVersion: '2026-11-01' };
-
 export interface SeededUser {
   id: string;
   email: string;
@@ -15,6 +12,7 @@ export interface SeededUser {
 }
 
 const DEFAULT_PASSWORD = 'Password123!';
+const TERMS = { termsAcceptedAt: new Date(), termsVersion: '2026-11-01' };
 
 /**
  * Seed an admin user for RBAC browser journeys (TC-160).
@@ -94,6 +92,61 @@ export async function seedVerifiedUser(email = `verified-${randomUUID().slice(0,
   };
 }
 
+/** A user from the time before the Terms (FR-107). */
+export async function seedUserWithoutTerms(): Promise<SeededUser> {
+  const user = await seedVerifiedUser();
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { termsAcceptedAt: null, termsVersion: null },
+  });
+  return user;
+}
+
+/** An account made with Google: no password, and the Terms are not accepted yet. */
+export async function seedSocialUser(): Promise<Omit<SeededUser, 'password'>> {
+  const id = randomUUID();
+  const user = await prisma.user.create({
+    data: {
+      email: `google-${id.slice(0, 8)}@example.com`,
+      name: 'Google Tester',
+      emailVerifiedAt: new Date(),
+      socialAccounts: { create: { provider: 'google', providerUserId: id } },
+    },
+  });
+  return { id: user.id, email: user.email, name: user.name ?? '', role: user.role };
+}
+
+/** Three finished tickets and no pass, so the next ticket needs a payment (TC-157, TC-158). */
+export async function seedUserWithoutFreeTickets(): Promise<SeededUser> {
+  const user = await seedVerifiedUser();
+  await prisma.subscription.deleteMany({ where: { userId: user.id } });
+  // Yesterday: only 3 tickets can be finished in one day.
+  const yesterday = new Date(Date.now() - 26 * 60 * 60 * 1000);
+  for (const templateKey of ['old/ticket-1', 'old/ticket-2', 'old/ticket-3']) {
+    await prisma.ticket.create({
+      data: {
+        userId: user.id,
+        templateKey,
+        status: 'done',
+        createdAt: yesterday,
+        updatedAt: yesterday,
+        content: {
+          title: templateKey,
+          scenario: 'An old ticket.',
+          category: 'frontend',
+          difficulty: 'beginner',
+          tier: 1,
+          concepts: [],
+          touchedFiles: ['src/App.tsx'],
+          acceptanceCriteria: ['It works'],
+          testChecklist: ['Run the tests'],
+        },
+      },
+    });
+  }
+  return user;
+}
+
 /**
  * Seed a user who has completed 5 tickets with final passing evaluation (average >= 60.00)
  * Eligible for claiming a certificate (TC-159, Doc 17 §17.8, §17.10).
@@ -112,13 +165,22 @@ export async function seedFiveCompletedTicketsUser(
     'accessibility-a11y',
   ];
 
+  const templates = [
+    'react-add-button',
+    'react-add-navigation-page',
+    'react-dashboard-card',
+    'react-search-list',
+    'react-fix-stale-state',
+  ];
+
   for (let i = 1; i <= 5; i++) {
     const ticket = await prisma.ticket.create({
       data: {
         userId: user.id,
         starterRepoId: repo.id,
-        templateKey: `react/react-ticket-${i}`,
+        templateKey: templates[i - 1],
         status: 'done',
+        completedAt: new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000),
         content: {
           title: `Task ${i}: Implement feature ${i}`,
           scenario: `Scenario for task ${i}`,
@@ -136,7 +198,7 @@ export async function seedFiveCompletedTicketsUser(
     const submission = await prisma.submission.create({
       data: {
         ticketId: ticket.id,
-        attempt: 1,
+        attempt: 2, // Only attempt 2 has a score.
         prNumber: 100 + i,
         headSha: `sha-${randomUUID()}`,
         diff: 'diff --git a/src/App.tsx b/src/App.tsx',
@@ -158,5 +220,29 @@ export async function seedFiveCompletedTicketsUser(
     });
   }
 
+  return user;
+}
+
+/** Five finished tickets and one open ticket, so every page has something to show. */
+export async function seedUserWithEverything(): Promise<SeededUser> {
+  const user = await seedFiveCompletedTicketsUser();
+  await prisma.ticket.create({
+    data: {
+      userId: user.id,
+      templateKey: 'react-optimistic-like',
+      status: 'assigned',
+      content: {
+        title: 'A ticket to work on',
+        scenario: 'A clinic needs this feature.',
+        category: 'frontend',
+        difficulty: 'advanced',
+        tier: 3,
+        concepts: ['react-state-management'],
+        touchedFiles: ['src/App.tsx'],
+        acceptanceCriteria: ['It works'],
+        testChecklist: ['Run the tests'],
+      },
+    },
+  });
   return user;
 }
