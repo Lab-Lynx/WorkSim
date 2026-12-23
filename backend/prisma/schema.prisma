@@ -66,6 +66,8 @@ model User {
   emailVerifiedAt DateTime?
   termsAcceptedAt DateTime?
   termsVersion    String?   @db.VarChar(20)
+  disabledAt      DateTime?
+  disabledReason  String?   @db.VarChar(500)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -78,6 +80,7 @@ model User {
   subscriptions           Subscription[]
   payments                Payment[]
   tickets                 Ticket[]
+  certificate             Certificate?
 }
 
 model GitHubOAuthState {
@@ -280,4 +283,71 @@ model AiUsageLog {
 
   @@index([createdAt])
   @@index([provider, createdAt])
+}
+
+/// Append-only record of admin writes (DR-16). actorId is not a relation, so rows outlive the actor.
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String   @db.VarChar(60)
+  targetType String   @db.VarChar(40)
+  targetId   String   @db.VarChar(64)
+  note       String?  @db.VarChar(500)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+/// One certificate per user (DR-17). Restrict keeps a certified user from being deleted by accident.
+model Certificate {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  publicId       String    @unique @db.VarChar(32)
+  displayName    String    @db.VarChar(80)
+  issuedAt       DateTime  @default(now())
+  taskCount      Int
+  averageScore   Decimal   @db.Decimal(5, 2)
+  rubricAverages Json
+  stacks         String[]
+  concepts       String[]
+  taskSummaries  Json
+  policyVersion  Int       @default(1)
+  revokedAt      DateTime?
+  revokedReason  String?   @db.VarChar(500)
+}
+
+enum EmailType {
+  verification
+  password_reset
+  payment_result
+  renewal_reminder
+  other
+}
+
+/// One row per email attempt (DR-18). Never stores the body, subject or token.
+model EmailLog {
+  id                String    @id @default(uuid())
+  userId            String?
+  type              EmailType
+  provider          String    @db.VarChar(20)
+  status            String    @db.VarChar(10)
+  providerMessageId String?   @db.VarChar(80)
+  errorCode         String?   @db.VarChar(60)
+  createdAt         DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([type, createdAt])
+}
+
+model FeedbackMessage {
+  id        String   @id @default(uuid())
+  userId    String?
+  page      String?  @db.VarChar(120)
+  message   String   @db.VarChar(2000)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
