@@ -160,8 +160,12 @@ export const setEmailProvider = (newProvider: EmailProvider): void => {
   emailProvider.send = newProvider.send;
 };
 
+/** For accounts without a real address. The name `.invalid` can never exist (RFC 2606). */
+export const NO_MAIL_DOMAIN = 'replaced.invalid';
+
 /** A refused email is an error for every caller, also when the provider itself did not throw. */
 const deliver = async (payload: EmailPayload): Promise<void> => {
+  if (payload.to.endsWith(`@${NO_MAIL_DOMAIN}`)) return;
   const result = await emailProvider.send(payload);
   if (result?.delivered === false) throw new Error('The email provider did not deliver the email');
 };

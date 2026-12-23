@@ -6,7 +6,7 @@ const stateUpdateMany = vi.fn();
 const stateFindUniqueOrThrow = vi.fn();
 const connectionUpsert = vi.fn();
 const exchangeOAuthCode = vi.fn();
-const starterRepoFindUnique = vi.fn();
+const starterRepoFindFirst = vi.fn();
 const getRepoOwnerId = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
@@ -17,7 +17,7 @@ vi.mock('../../src/config/db.js', () => ({
       findUniqueOrThrow: stateFindUniqueOrThrow,
     },
     gitHubConnection: { upsert: connectionUpsert },
-    starterRepo: { findUnique: starterRepoFindUnique },
+    starterRepo: { findFirst: starterRepoFindFirst },
   },
 }));
 vi.mock('../../src/integrations/github.js', async () => {
@@ -41,7 +41,7 @@ describe('github OAuth service', () => {
     stateUpdateMany.mockResolvedValue({ count: 1 });
     stateFindUniqueOrThrow.mockResolvedValue({ userId: 'user-1' });
     connectionUpsert.mockResolvedValue({});
-    starterRepoFindUnique.mockResolvedValue(null);
+    starterRepoFindFirst.mockResolvedValue(null);
   });
 
   it('says when the user pressed Cancel on GitHub', async () => {
@@ -56,7 +56,7 @@ describe('github OAuth service', () => {
 
   describe('when the user already has a starter repository', () => {
     beforeEach(() => {
-      starterRepoFindUnique.mockResolvedValue({ fullName: 'OctoCat/starter', githubRepoId: '55' });
+      starterRepoFindFirst.mockResolvedValue({ fullName: 'OctoCat/starter', githubRepoId: '55' });
       exchangeOAuthCode.mockResolvedValue({
         accessToken: 'gho_secret',
         scope: 'repo',
@@ -71,14 +71,14 @@ describe('github OAuth service', () => {
     });
 
     it('accepts the owner after they changed their GitHub name', async () => {
-      starterRepoFindUnique.mockResolvedValue({ fullName: 'old-name/starter', githubRepoId: '55' });
+      starterRepoFindFirst.mockResolvedValue({ fullName: 'old-name/starter', githubRepoId: '55' });
       getRepoOwnerId.mockResolvedValue('123');
       await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain('github=connected');
       expect(getRepoOwnerId).toHaveBeenCalledWith('55', 'gho_secret');
     });
 
     it.each(['999', null])('refuses another account and saves nothing (owner %s)', async (owner) => {
-      starterRepoFindUnique.mockResolvedValue({ fullName: 'ada/starter', githubRepoId: '55' });
+      starterRepoFindFirst.mockResolvedValue({ fullName: 'ada/starter', githubRepoId: '55' });
       getRepoOwnerId.mockResolvedValue(owner);
       await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain('reason=account_mismatch');
       expect(connectionUpsert).not.toHaveBeenCalled();

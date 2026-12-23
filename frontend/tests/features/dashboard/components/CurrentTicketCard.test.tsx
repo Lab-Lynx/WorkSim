@@ -25,6 +25,7 @@ const ticket: Ticket = {
 const defaultProps = {
   query: { status: 'success' as const, ticket: null, error: null, refetch: vi.fn() },
   canGetTicket: true,
+  tracks: ['react' as const],
   getBlockedReason: null,
   isGetting: false,
   getError: null,

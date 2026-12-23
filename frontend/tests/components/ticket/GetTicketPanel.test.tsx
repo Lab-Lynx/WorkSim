@@ -11,6 +11,18 @@ vi.mock('@/hooks/tickets/useAssignTicket', () => ({
   useAssignTicket: () => ({ mutateAsync, isPending: false }),
 }));
 
+const repo = (starterTemplate: string) => ({
+  fullName: `ada/${starterTemplate}`,
+  starterTemplate,
+  defaultBranch: 'main',
+});
+let repos = [repo('react')];
+vi.mock('@/hooks/github/useGitHubConnection', () => ({
+  useGitHubConnection: () => ({
+    data: { connected: true, githubLogin: 'ada', repo: repos[0], repos },
+  }),
+}));
+
 const renderPanel = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -26,6 +38,7 @@ const renderPanel = () =>
 describe('GetTicketPanel', () => {
   beforeEach(() => {
     mutateAsync.mockReset();
+    repos = [repo('react')];
   });
 
   it('assigns a ticket and opens it', async () => {
@@ -47,5 +60,21 @@ describe('GetTicketPanel', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Free tickets used');
     expect(screen.getByRole('link', { name: 'Go to billing' })).toHaveAttribute('href', '/billing');
+  });
+
+  it('shows no track choice with one repository', () => {
+    renderPanel();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('asks for a ticket of the chosen track', async () => {
+    repos = [repo('react'), repo('node_express')];
+    mutateAsync.mockResolvedValue({ id: 'ticket-1' });
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Node.js' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get your next ticket' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith('node_express'));
   });
 });

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
-import LoginPage, { LOGIN_NOTICE_MESSAGES } from '@/pages/auth/LoginPage';
+import LoginPage, { LOGIN_NOTICE_MESSAGES, SOCIAL_ERROR_MESSAGES } from '@/pages/auth/LoginPage';
 import * as apiClient from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
@@ -60,12 +60,26 @@ describe('FE-068 · LoginPage (doc 10 §10.22 PG-02; doc 6 PG-02; doc 11 §11.2.
                 mutations: { retry: false },
             },
         });
+        // The Google and GitHub buttons have their own test.
+        queryClient.setQueryData(queryKeys.signInProviders, []);
         apiRequestSpy = vi.spyOn(apiClient, 'apiRequest');
     });
 
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    describe('After Google or GitHub', () => {
+        it.each(Object.entries(SOCIAL_ERROR_MESSAGES))('explains the reason %s', (reason, text) => {
+            renderLoginPage(queryClient, [`/login?social=${reason}`]);
+            expect(screen.getByRole('alert')).toHaveTextContent(text);
+        });
+
+        it('never shows a text from the address', () => {
+            renderLoginPage(queryClient, ['/login?social=call+this+number']);
+            expect(screen.getByRole('alert')).toHaveTextContent(SOCIAL_ERROR_MESSAGES.failed);
+        });
     });
 
     describe('Notice mapping', () => {

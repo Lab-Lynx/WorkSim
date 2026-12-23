@@ -58,7 +58,7 @@ export const processGitHubWebhook = async (
   const submission = await prisma.submission.findFirst({
     where: {
       headSha: run.head_sha,
-      ticket: { user: { starterRepo: { fullName } } },
+      ticket: { starterRepo: { fullName } },
       status: { in: [SubmissionStatus.awaiting_ci, SubmissionStatus.evaluating] },
     },
     select: { id: true },

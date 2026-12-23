@@ -316,6 +316,9 @@ All write routes keep the CSRF origin check.
 | EP-57 | GET | /admin/feedback | Admin | UC-48 | FR-106 |
 | EP-58 | POST | /internal/jobs/cleanup | Job | none | NFR data retention |
 | EP-59 | POST | /users/me/accept-terms | Required | UC-28 | FR-107 |
+| EP-61 | GET | /auth/providers | Public | see [social-sign-in.md](social-sign-in.md) | none |
+| EP-62 | GET | /auth/social/:provider | Public (redirect) | same | none |
+| EP-63 | GET | /auth/social/:provider/callback | Public (redirect) | same | none |
 | EP-65 | POST | /public/contact | Public | none | Contact form |
 
 ---

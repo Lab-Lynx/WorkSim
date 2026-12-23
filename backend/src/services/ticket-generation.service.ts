@@ -5,7 +5,7 @@ import type {
   TicketTemplate,
   TicketTemplateSelection,
 } from '../types/domain.js';
-import { TicketStatus } from '@prisma/client';
+import { TicketStatus, type StarterTemplate } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
@@ -20,6 +20,7 @@ import {
 
 export type TicketTemplateSelectionStrategy = (
   userId: string,
+  starterTemplate: StarterTemplate,
 ) => Promise<TicketTemplateSelection> | TicketTemplateSelection;
 
 /** Load a team-authored template; unknown keys fail loudly (Doc 8). */
@@ -27,33 +28,28 @@ export const loadTicketTemplate = (templateKey: string): TicketTemplate => {
   return lookupTemplate(templateKey);
 };
 
-const STARTER_TO_STACK: Record<string, TemplateStack> = {
+const STARTER_TO_STACK: Record<StarterTemplate, TemplateStack> = {
   react: 'react',
   node_express: 'node-express',
   django: 'django',
 };
 
 /**
- * Doc 15 §15.4 / FR-83: Deterministic selection rule based on user stack, completed count,
+ * Doc 15 §15.4 / FR-83: Deterministic selection rule based on the chosen track, completed count,
  * and abandoned count.
  */
 const defaultSelectionStrategy: TicketTemplateSelectionStrategy = async (
   userId: string,
+  starterTemplate: StarterTemplate,
 ): Promise<TicketTemplateSelection> => {
   const allTemplatesV2 = getAllTicketTemplatesV2();
   if (allTemplatesV2.length === 0) {
     throw new ApiError(HTTP_STATUS.INTERNAL_SERVER_ERROR, 'No ticket templates configured');
   }
 
-  const repo = await prisma.starterRepo.findUnique({
-    where: { userId },
-    select: { starterTemplate: true },
-  });
-
-  const userStack = repo?.starterTemplate ? STARTER_TO_STACK[repo.starterTemplate] : undefined;
-  const stackTemplates = userStack
-    ? allTemplatesV2.filter((t) => t.stack === userStack)
-    : allTemplatesV2;
+  const stackTemplates = allTemplatesV2.filter(
+    (t) => t.stack === STARTER_TO_STACK[starterTemplate],
+  );
   const candidates = stackTemplates.length > 0 ? stackTemplates : allTemplatesV2;
 
   // Retrieve user tickets
@@ -189,8 +185,9 @@ export const resetTicketTemplateSelectionStrategy = (): void => {
  */
 export const selectNextTicketTemplate = async (
   userId: string,
+  starterTemplate: StarterTemplate,
 ): Promise<TicketTemplateSelection> => {
-  return await currentSelectionStrategy(userId);
+  return await currentSelectionStrategy(userId, starterTemplate);
 };
 
 const isStringArray = (value: unknown): value is string[] =>

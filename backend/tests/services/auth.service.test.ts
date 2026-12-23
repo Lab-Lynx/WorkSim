@@ -8,7 +8,7 @@ import { hashToken } from '../../src/lib/crypto/token-hash.js';
 // Mocks
 const userFindUnique = vi.fn();
 const userCreate = vi.fn();
-const userUpdate = vi.fn();
+const userUpdate = vi.fn().mockResolvedValue({ count: 1 });
 
 const emailTokenFindUnique = vi.fn();
 const emailTokenFindMany = vi.fn();
@@ -35,7 +35,7 @@ vi.mock('../../src/config/db.js', () => ({
     user: {
       findUnique: userFindUnique,
       create: userCreate,
-      update: userUpdate,
+      updateMany: userUpdate,
     },
     emailVerificationToken: {
       findUnique: emailTokenFindUnique,
@@ -125,7 +125,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
     transaction.mockImplementation(async (arg: unknown) => {
       if (typeof arg === 'function') {
         const tx = {
-          user: { create: userCreate, update: userUpdate, findUnique: userFindUnique },
+          user: { create: userCreate, updateMany: userUpdate, findUnique: userFindUnique },
           emailVerificationToken: {
             create: emailTokenCreate,
             update: emailTokenUpdate,
@@ -465,13 +465,13 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
 
       emailTokenUpdateMany.mockResolvedValue({ count: 1 });
-      userUpdate.mockResolvedValue({ id: 'user-123' });
+      userUpdate.mockResolvedValue({ count: 1 });
 
       const result = await verifyEmail(rawToken);
 
       expect(emailTokenFindUnique).toHaveBeenCalledWith({
         where: { tokenHash: hashed },
-        include: { user: { select: { id: true, emailVerifiedAt: true } } },
+        include: { user: { select: { id: true, emailVerifiedAt: true, disabledAt: true } } },
       });
 
       expect(transaction).toHaveBeenCalled();
@@ -483,7 +483,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       );
       expect(userUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'user-123' },
+          where: { id: 'user-123', disabledAt: null },
           data: { emailVerifiedAt: expect.any(Date) },
         }),
       );
@@ -822,7 +822,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       );
       expect(userUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'user-123' },
+          where: { id: 'user-123', disabledAt: null },
           data: { passwordHash: 'bcrypt-hashed-newpass' },
         }),
       );
@@ -965,7 +965,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       expect(userFindUnique).toHaveBeenCalledWith({ where: { id: 'user-123' } });
       expect(compareSpy).toHaveBeenCalledWith('oldpassword1', baseUserRow.passwordHash);
       expect(userUpdate).toHaveBeenCalledWith({
-        where: { id: 'user-123' },
+        where: { id: 'user-123', disabledAt: null },
         data: { passwordHash: 'new-hash-xyz' },
       });
 
@@ -996,7 +996,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
       userUpdate.mockImplementation(async () => {
         order.push('update');
-        return baseUserRow;
+        return { count: 1 };
       });
 
       await changePassword('user-123', 'oldpassword1', 'newpassword1');
