@@ -448,4 +448,19 @@ describe('useAssignTicket hook (doc 10 §10.9; EP-23; doc 11 §11.2.7, §11.7 & 
     const invalidations = invalidateQueriesSpy.mock.calls.map((c) => c[0]?.queryKey);
     expect(invalidations).not.toContainEqual(['ticket']);
   });
+
+  it('sends the chosen track', async () => {
+    apiRequestSpy.mockResolvedValueOnce({
+      statusCode: 201,
+      message: 'Ticket assigned',
+      data: { ticket: mockAssignedTicket },
+    });
+    const { result } = renderHook(() => useAssignTicket(), { wrapper: createWrapper(queryClient) });
+
+    await act(() => result.current.mutateAsync('django'));
+
+    expect(apiRequestSpy).toHaveBeenCalledWith('POST', '/tickets', {
+      body: { starterTemplate: 'django' },
+    });
+  });
 });

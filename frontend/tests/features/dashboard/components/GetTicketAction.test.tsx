@@ -10,6 +10,7 @@ describe('GetTicketAction', () => {
     render(
       <GetTicketAction
         label="Get your first ticket"
+        tracks={['react']}
         isGetting={false}
         error={mapApiError(new ApiError(402, 'Free tickets used', 'api'))}
         errorLink={{ to: '/billing', label: 'Go to billing' }}
