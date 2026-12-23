@@ -54,6 +54,14 @@ vi.mock('../../src/config/db.js', () => ({
   },
 }));
 
+// This suite has no database. The jobs themselves are tested in jobs.integration.test.ts.
+vi.mock('../../src/services/subscription-renewal.service.js', () => ({
+  sendRenewalReminders: vi.fn().mockResolvedValue({ sent: 0, skipped: 0, failed: 0 }),
+}));
+vi.mock('../../src/services/cleanup.service.js', () => ({
+  runRetentionCleanup: vi.fn().mockResolvedValue({ deleted: {} }),
+}));
+
 const { default: app } = await import('../../src/app.js');
 const { env } = await import('../../src/config/env.js');
 

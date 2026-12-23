@@ -14,7 +14,7 @@ import adminRouter from './admin.routes.js';
 import certificateRouter from './certificate.routes.js';
 import publicCertificateRouter from './public-certificate.routes.js';
 import feedbackRouter from './feedback.routes.js';
-import jobRouter from './job.routes.js';
+import internalRouter from './internal.routes.js';
 
 const router = Router();
 
@@ -36,6 +36,6 @@ router.use('/admin', adminRouter);
 router.use('/certificates', certificateRouter);
 router.use('/public/certificates', publicCertificateRouter);
 router.use('/feedback', feedbackRouter);
-router.use('/internal/jobs', jobRouter);
+router.use('/internal', internalRouter);
 
 export default router;

@@ -46,8 +46,13 @@ export interface EmailPayload {
   userId?: string | null;
 }
 
+/** `delivered: false` means the provider refused the email but did not throw. */
+export interface EmailSendResult {
+  delivered: boolean;
+}
+
 export interface EmailProvider {
-  send(payload: EmailPayload): Promise<void>;
+  send(payload: EmailPayload): Promise<void | EmailSendResult>;
 }
 
 /**
@@ -56,7 +61,7 @@ export interface EmailProvider {
  * Defaults to logging dispatch in development/test/console.
  */
 export const emailProvider: EmailProvider = {
-  send: async (payload: EmailPayload): Promise<void> => {
+  send: async (payload: EmailPayload): Promise<void | EmailSendResult> => {
     const emailType: EmailType = payload.type ?? 'verification';
 
     if (env.EMAIL_PROVIDER === 'mailjet') {
@@ -75,7 +80,7 @@ export const emailProvider: EmailProvider = {
           providerMessageId: result.messageId,
           errorCode: result.errorCode,
         });
-        return;
+        return { delivered: result.success };
       }
       if (env.NODE_ENV === 'production') {
         logger.warn(
@@ -90,7 +95,7 @@ export const emailProvider: EmailProvider = {
         status: 'failed',
         errorCode: 'MISSING_CREDENTIALS',
       });
-      return;
+      return { delivered: false };
     } else if (env.EMAIL_PROVIDER === 'resend') {
       if (env.RESEND_API_KEY) {
         try {
@@ -126,7 +131,7 @@ export const emailProvider: EmailProvider = {
         status: 'failed',
         errorCode: 'MISSING_API_KEY',
       });
-      return;
+      return { delivered: false };
     }
 
     logger.debug({ to: payload.to, subject: payload.subject }, 'Email logged by console provider');
@@ -227,25 +232,33 @@ export const sendPaymentFailureEmail = async (
 };
 
 /**
- * Send a transactional reminder 7 days before subscription renewal.
- * Doc 8 §8.4 / Doc 9 §9.2.3 / DR-11.
+ * Remind a user that their pass ends soon. The pass does not renew by itself (D-P04).
+ * It throws when the email was not delivered, so the job knows it must try again.
+ * Doc 14 §14.8 EP-56 / FR-72.
  */
 export const sendRenewalReminderEmail = async (
   to: string,
   currentPeriodEnd: Date,
+  options: { userId?: string; daysRemaining?: number } = {},
 ): Promise<void> => {
   const baseUrl = env.CLIENT_URL.replace(/\/+$/, '');
   const billingUrl = `${baseUrl}/billing`;
-  const rendered = renderRenewalReminderEmail({ currentPeriodEnd, billingUrl });
+  const rendered = renderRenewalReminderEmail({
+    currentPeriodEnd,
+    billingUrl,
+    daysRemaining: options.daysRemaining ?? env.RENEWAL_REMINDER_DAYS,
+  });
 
   try {
-    await emailProvider.send({
+    const result = await emailProvider.send({
       to,
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
       type: 'renewal_reminder',
+      userId: options.userId,
     });
+    if (result?.delivered === false) throw new Error('The email provider did not deliver the email');
     logger.info({ to, kind: 'renewal_reminder' }, 'Renewal reminder email dispatched');
   } catch (error) {
     logger.error({ to, kind: 'renewal_reminder', err: error }, 'Failed to dispatch renewal reminder email');
