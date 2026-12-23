@@ -286,7 +286,11 @@ describe('Voxide Assistant integration (Assistant.tsx)', () => {
       data: {
         connected: true,
         githubLogin: 'octocat',
-        repo: { fullName: 'octocat/repo', defaultBranch: 'main' },
+        repo: { fullName: 'octocat/a', starterTemplate: 'react', defaultBranch: 'main' },
+        repos: [
+          { fullName: 'octocat/a', starterTemplate: 'react', defaultBranch: 'main' },
+          { fullName: 'octocat/b', starterTemplate: 'django', defaultBranch: 'main' },
+        ],
       },
     });
 
@@ -297,6 +301,10 @@ describe('Voxide Assistant integration (Assistant.tsx)', () => {
     expect(result.status).toBe('ok');
     expect(result.connected).toBe(true);
     expect(result.githubLogin).toBe('octocat');
+    expect(result.repos).toEqual([
+      { track: 'react', fullName: 'octocat/a', defaultBranch: 'main' },
+      { track: 'django', fullName: 'octocat/b', defaultBranch: 'main' },
+    ]);
   });
 
   it('getExperienceProfile returns completed simulation history', async () => {

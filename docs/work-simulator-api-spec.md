@@ -744,6 +744,7 @@ This relies on the browser sending the login cookie on this cross-site redirect,
 | 403 | GitHub rejected the stored token (the connection row is deleted, FR-29) | "Your GitHub connection is no longer valid. Reconnect GitHub to continue" |
 | 409 | User already has a repo for this track | "You already have a repository for this track" |
 | 409 | The same repo is being created by another request | "Your repository for this track is already being created" |
+| 409 | The repo of another track has this name | "Another track already uses a repository named '<repoName>'. Choose another name" |
 | 409 | A repo with that name already exists in the user's GitHub account (FR-28) | "A repository named '<repoName>' already exists in your GitHub account. Choose another name or delete it, then try again" |
 | 502 | GitHub API error creating the repo or registering the webhook (FR-28) | "GitHub could not create the repository, please try again" |
 
