@@ -202,7 +202,7 @@ describe('useMe hook (doc 10 §10.6; EP-11; doc 11 §11.2.4)', () => {
   });
 
   it('fills the user store, which is empty after a page reload', async () => {
-    useAuthStore.getState().setUser(null);
+    useAuthStore.setState({ user: null });
     apiRequestSpy.mockResolvedValue({ statusCode: 200, message: '', data: { user: mockUser } });
     renderHook(() => useMe(), { wrapper: createWrapper(queryClient) });
     await waitFor(() => expect(useAuthStore.getState().user).toEqual(mockUser));
