@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getApiUrl } from '@/lib/api/client';
+import { getSafeRedirectPath } from '@/lib/navigation';
 import { useSignInProviders, type SignInProvider } from '../hooks/useSignInProviders';
 
 const PROVIDERS: Record<SignInProvider, { label: string; icon: ReactNode }> = {
@@ -39,7 +41,11 @@ const PROVIDERS: Record<SignInProvider, { label: string; icon: ReactNode }> = {
 /** Links, not requests: the browser itself must go to Google or GitHub and come back. */
 export function SocialSignIn() {
   const { data } = useSignInProviders();
-  const providers = data?.filter((provider) => provider in PROVIDERS) ?? [];
+  const [searchParams] = useSearchParams();
+  // The page that the user wanted before the login. The server brings them back there.
+  const from = getSafeRedirectPath(searchParams.get('from'), '');
+  const query = from ? `?from=${encodeURIComponent(from)}` : '';
+  const providers = data?.filter((provider) => Object.hasOwn(PROVIDERS, provider)) ?? [];
   if (providers.length === 0) return null;
 
   return (
@@ -47,7 +53,7 @@ export function SocialSignIn() {
       {providers.map((provider) => (
         <a
           key={provider}
-          href={getApiUrl(`/auth/social/${provider}`)}
+          href={getApiUrl(`/auth/social/${provider}${query}`)}
           aria-label={`Continue with ${PROVIDERS[provider].label}`}
           className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >

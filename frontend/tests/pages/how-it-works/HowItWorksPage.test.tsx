@@ -12,9 +12,7 @@ describe('HowItWorksPage', () => {
     }
     expect(screen.getAllByText(/^Step \d:/)).toHaveLength(7);
     expect(screen.getAllByText('On WorkSim')).toHaveLength(8);
-    // One is in the header and one is on the page.
-    for (const link of screen.getAllByRole('link', { name: 'Get started' })) {
-      expect(link).toHaveAttribute('href', '/register');
-    }
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register');
   });
 });

@@ -157,6 +157,10 @@ describe('createStarterRepository', () => {
       'https://api.github.com/repos/octocat/work-simulator/hooks',
       expect.objectContaining({ method: 'POST' }),
     );
+    // Every call stops by itself, so the user does not wait forever.
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+    }
   });
 
   it('says what to do, without the raw GitHub text, when repository creation is refused', async () => {
