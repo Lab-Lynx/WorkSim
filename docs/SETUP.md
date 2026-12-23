@@ -42,7 +42,7 @@ Full details: [`backend/README.md`](../backend/README.md).
 Set these backend variables in EthioDeploy. Never print secret values in deployment logs.
 
 ```text
-NODE_ENV, PORT, DATABASE_URL
+NODE_ENV, PORT, TRUST_PROXY_HOPS, DATABASE_URL
 ACCESS_TOKEN_SECRET, ACCESS_TOKEN_EXPIRES_IN
 REFRESH_TOKEN_SECRET, REFRESH_TOKEN_EXPIRES_IN
 BCRYPT_SALT_ROUNDS, CLIENT_URL, COOKIE_DOMAIN
@@ -67,6 +67,8 @@ RENEWAL_REMINDER_DAYS, JOB_SECRET
 CERT_MIN_TASKS, CERT_MIN_AVERAGE, ADMIN_METRICS_CACHE_SECONDS
 SUPPORT_EMAIL, TERMS_VERSION
 ```
+
+`TRUST_PROXY_HOPS` is the number of proxies in front of the app (Render has 1, a local run has 0). If it is too low, all users share one rate limit. If it is too high, a user can send a false IP address. After the first deploy, send two requests from two networks and check that the `RateLimit-Remaining` header counts them apart.
 
 Values still marked pending in `backend/.env.example` must be decided before enabling their features.
 

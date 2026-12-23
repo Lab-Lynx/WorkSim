@@ -12,32 +12,36 @@ When you fix one, change its status in the same PR.
 | # | Problem | Effect | Where | Found by | Status |
 |---|---|---|---|---|---|
 | 1 | The sign-up form does not send `acceptTerms: true`, but the backend requires it | Nobody can create an account in the browser. Journey TC-156 fails | Frontend register form. Related: #552, #582 | test | open |
-| 2 | `trust proxy` is never set. The docs (A-100) say it is done | Behind the host's proxy all visitors share one IP address, so they share one rate limit. One busy user can block login for everyone | `backend/src/app.ts` | reading | open |
+| 2 | `trust proxy` is never set. The docs (A-100) say it is done | Behind the host's proxy all visitors share one IP address, so they share one rate limit. One busy user can block login for everyone | `backend/src/app.ts` | reading | fixed in #699 |
 | 9 | The billing page only offers Chapa, and Chapa is off by default. The new CBE and Telebirr screens do not exist yet | The subscribe button gets a 404, so nobody can pay in the browser | Frontend billing page | reading | open |
 
 ## Should be fixed
 
 | # | Problem | Effect | Where | Found by | Status |
 |---|---|---|---|---|---|
-| 3 | Resending the verification email answers 429 only for accounts that exist and are not verified | A stranger can find out if an email has an account. #399 asks for one answer for all cases | Resend verification in `auth.service.ts` | reading | open |
-| 4 | The migration that limits `User.role` fails if a user has another role | The deploy stops. Check first: `SELECT role, count(*) FROM "User" GROUP BY role;` | `20261223090200_product_phase_core` | reading | open |
+| 3 | Resending the verification email answers 429 only for accounts that exist and are not verified | A stranger can find out if an email has an account. #399 asks for one answer for all cases | Resend verification in `auth.service.ts` | reading | fixed in #699 |
+| 4 | The migration that limits `User.role` fails if a user has another role | The deploy stops. Check first: `SELECT role, count(*) FROM "User" GROUP BY role;` | `20261223090200_product_phase_core` | reading | fixed in #699 |
 | 5 | 4 npm advisories are left in the backend, all from the Prisma command line tool | The only fix npm offers is Prisma 8, a major upgrade | `backend/package.json` | test | open |
-| 10 | Paying by Chapa again after a pass has ended fails. The old subscription keeps the status `active`, and the database allows only one such row per user | The user paid but gets no pass. Only matters when Chapa is switched on. The new CBE and Telebirr code handles this: `startOrExtendPass` in `subscription.service.ts` | `payment-settlement.service.ts` | reading (a test showed it in the new code) | open |
-| 11 | When Mailjet refuses an email, `emailProvider.send` does not throw. Only the reminder job checks the new `delivered: false` answer | After a failed sign-up, reset or payment email, the app logs it as sent and tells the user it was sent. The `EmailLog` row is right | The other send functions in `email.service.ts` | reading | open |
-| 12 | The Mailjet call has no timeout | If Mailjet hangs, the request that sends the email hangs too, for example a payment check | `integrations/mailjet.ts` | reading | open |
-| 13 | The ticket `react-fix-stale-state` asks to repair a failing test, but the starter has no such component and no failing test. A failing test in the starter would also break CI for every other ticket | The student cannot do the ticket as written | `react-fix-stale-state.template.ts` | reading | open |
-| 14 | The ticket `node-error-middleware` asks for a central error handler, but the Express starter already has one | Most of the ticket is done before the student starts | `node-error-middleware.template.ts`, `starterMustNotContain` | reading | open |
-| 15 | Some new tickets point to folders that the starters do not have: `src/middlewares/` (it is `src/middleware/`) and `app/` in Django (it is `core/`) | The student looks for files in the wrong place | `touchedFilesHint` in the tier 2 and 3 templates | reading | open |
-| 16 | The React starter has no server, but some tickets ask to load data from an API | The student can test with a fake `fetch`, but sees no data in the browser | React starter | reading | open |
-| 17 | When GitHub refuses to create a repository or branch, its own error text is shown to the user | Confusing text. Rate limits are already fixed | `createStarterRepository`, `createTicketBranch` | reading | open |
+| 10 | Paying by Chapa again after a pass has ended fails. The old subscription keeps the status `active`, and the database allows only one such row per user | The user paid but gets no pass. Only matters when Chapa is switched on. The new CBE and Telebirr code handles this: `startOrExtendPass` in `subscription.service.ts` | `payment-settlement.service.ts` | reading (a test showed it in the new code) | fixed in #699 |
+| 11 | When Mailjet refuses an email, `emailProvider.send` does not throw. Only the reminder job checks the new `delivered: false` answer | After a failed sign-up, reset or payment email, the app logs it as sent and tells the user it was sent. The `EmailLog` row is right | The other send functions in `email.service.ts` | reading | fixed in #699 |
+| 12 | The Mailjet call has no timeout | If Mailjet hangs, the request that sends the email hangs too, for example a payment check | `integrations/mailjet.ts` | reading | fixed in #699 |
+| 13 | The ticket `react-fix-stale-state` asks to repair a failing test, but the starter has no such component and no failing test. A failing test in the starter would also break CI for every other ticket | The student cannot do the ticket as written | `react-fix-stale-state.template.ts` | reading | fixed in #699 |
+| 14 | The ticket `node-error-middleware` asks for a central error handler, but the Express starter already has one | Most of the ticket is done before the student starts | `node-error-middleware.template.ts`, `starterMustNotContain` | reading | fixed in #699 |
+| 15 | Some new tickets point to folders that the starters do not have: `src/middlewares/` (it is `src/middleware/`) and `app/` in Django (it is `core/`) | The student looks for files in the wrong place | `touchedFilesHint` in the tier 2 and 3 templates | reading | fixed in #699 |
+| 16 | The React starter has no server, but some tickets ask to load data from an API | The student can test with a fake `fetch`, but sees no data in the browser | React starter | reading | fixed in #699 |
+| 17 | When GitHub refuses to create a repository or branch, its own error text is shown to the user | Confusing text. Rate limits are already fixed | `createStarterRepository`, `createTicketBranch` | reading | fixed in #699 |
 | 18 | When a student retries after failed CI, the new code is judged with the pull request text from the first try. This follows decision D-6 | A student who improves the description before the retry gets no credit for it | `retrySubmission` | reading | open, needs a decision |
+| 19 | Starting a Chapa checkout did not need a verified email. The docs say it does | Only matters when Chapa is switched on | `subscription.routes.ts` | reading | fixed in #699 |
+| 20 | Request logs kept the full address, with the GitHub login code and the text of an admin's user search | Private data in the logs | `app.ts` | reading | fixed in #699 |
+| 21 | A null character in the reason or note of a payment review gave a 500 | An admin sees "Internal server error" | `payment.validators.ts` | test | fixed in #699 |
+| 22 | Paying by Chapa during a live pass took the money but added no time | The user paid for nothing. Only matters when Chapa is switched on | `payment-settlement.service.ts` | test | fixed in #699 |
 
 ## Small
 
 | # | Problem | Effect | Where | Found by | Status |
 |---|---|---|---|---|---|
-| 6 | `Evaluation.promptVersion` is a number. The doc says text, up to 20 characters | Versions like `v2-short` cannot be stored | `schema.prisma` | reading | open |
-| 7 | Concept names are made from their IDs | Some read badly, for example `views urls` | `ticket-templates/concepts.ts` | reading | open |
+| 6 | `Evaluation.promptVersion` is a number. The doc says text, up to 20 characters | Versions like `v2-short` cannot be stored | `schema.prisma` | reading | fixed in #699 |
+| 7 | Concept names are made from their IDs | Some read badly, for example `views urls` | `ticket-templates/concepts.ts` | reading | fixed in #699 |
 | 8 | The frontend has no `/admin` page | The page half of journey TC-160 is marked `fixme` | Frontend | test | open |
 
 ## Setup notes (not bugs)

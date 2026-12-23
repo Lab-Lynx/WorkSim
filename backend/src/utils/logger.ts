@@ -28,6 +28,13 @@ export const LOG_REDACT_PATHS = [
 
 export const LOG_REDACT_CENSOR = '[Redacted]';
 
+/** A query can hold a GitHub login code or an email address, so only the path goes to the logs. */
+export const withoutQuery = (req: { url?: string; query?: unknown }) => ({
+  ...req,
+  url: req.url?.split('?')[0],
+  query: undefined,
+});
+
 const logger = pino({
   level: env.NODE_ENV === 'production' ? 'info' : 'debug',
   redact: { paths: LOG_REDACT_PATHS, censor: LOG_REDACT_CENSOR },
