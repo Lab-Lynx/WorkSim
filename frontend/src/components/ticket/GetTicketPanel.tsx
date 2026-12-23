@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import SubmitButton from '@/components/common/SubmitButton';
+import { VerifiedGate } from '@/features/layout/components/VerifiedGate';
 import { useAssignTicket } from '@/hooks/tickets/useAssignTicket';
 import { mapApiError, type UiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
@@ -64,14 +65,19 @@ export default function GetTicketPanel(): React.JSX.Element {
         Get your next ticket to receive a task, a working branch on your starter repository, and
         your mentor.
       </p>
-      <SubmitButton
-        type="button"
-        isPending={assignTicket.isPending}
-        pendingLabel="Getting your ticket…"
-        onClick={handleGetTicket}
-      >
-        Get your next ticket
-      </SubmitButton>
+      <VerifiedGate>
+        {(isBlocked) => (
+          <SubmitButton
+            type="button"
+            disabled={isBlocked}
+            isPending={assignTicket.isPending}
+            pendingLabel="Getting your ticket…"
+            onClick={handleGetTicket}
+          >
+            Get your next ticket
+          </SubmitButton>
+        )}
+      </VerifiedGate>
 
       {error && (
         <div

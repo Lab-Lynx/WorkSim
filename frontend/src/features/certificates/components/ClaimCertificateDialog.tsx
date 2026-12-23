@@ -3,6 +3,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { VerifiedGate } from '@/features/layout/components/VerifiedGate';
 import { useMe } from '@/hooks/auth/useMe';
 import { friendlyMessage } from '@/lib/api/friendly-error';
 import { claimCertificateSchema } from '@/schemas/certificate.schemas';
@@ -37,9 +38,13 @@ export default function ClaimCertificateDialog(): React.JSX.Element {
 
   return (
     <>
-      <Button type="button" onClick={() => handleOpenChange(true)}>
-        Claim your certificate
-      </Button>
+      <VerifiedGate>
+        {(isBlocked) => (
+          <Button type="button" disabled={isBlocked} onClick={() => handleOpenChange(true)}>
+            Claim your certificate
+          </Button>
+        )}
+      </VerifiedGate>
       <ConfirmDialog
         open={open}
         onOpenChange={handleOpenChange}

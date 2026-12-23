@@ -9,6 +9,11 @@ vi.mock('@/hooks/auth/useResetPassword');
 
 const mockMutateAsync = vi.fn();
 
+function fillPasswords(password: string, confirm = password) {
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: confirm } });
+}
+
 describe('ResetPasswordPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -44,18 +49,28 @@ describe('ResetPasswordPage', () => {
     it('renders the password reset form when token query parameter is present', () => {
         renderComponent();
 
-        expect(screen.getByRole('heading', { name: /reset password/i })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /set (a )?new password/i })).toBeInTheDocument();
         expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /reset password/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /set (a )?new password/i })).toBeInTheDocument();
     });
 
     it('validates password requirements', async () => {
         renderComponent();
 
-        fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'short' } });
-        fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+        fillPasswords('short');
+        fireEvent.click(screen.getByRole('button', { name: /set (a )?new password/i }));
 
         expect(await screen.findByText(/password must be at least 8 characters/i)).toBeInTheDocument();
+        expect(mockMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('asks for the same password two times', async () => {
+        renderComponent();
+
+        fillPasswords('newPassword123', 'newPassword124');
+        fireEvent.click(screen.getByRole('button', { name: /set new password/i }));
+
+        expect(await screen.findByText('The passwords are not the same')).toBeInTheDocument();
         expect(mockMutateAsync).not.toHaveBeenCalled();
     });
 
@@ -63,8 +78,8 @@ describe('ResetPasswordPage', () => {
         mockMutateAsync.mockResolvedValueOnce({});
         renderComponent();
 
-        fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'newPassword123' } });
-        fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+        fillPasswords('newPassword123');
+        fireEvent.click(screen.getByRole('button', { name: /set (a )?new password/i }));
 
         await waitFor(() => {
             expect(mockMutateAsync).toHaveBeenCalledWith({
@@ -82,8 +97,8 @@ describe('ResetPasswordPage', () => {
 
         renderComponent();
 
-        fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'newPassword123' } });
-        fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+        fillPasswords('newPassword123');
+        fireEvent.click(screen.getByRole('button', { name: /set (a )?new password/i }));
 
         expect(await screen.findByRole('heading', { name: /invalid or expired link/i })).toBeInTheDocument();
     });
@@ -94,8 +109,8 @@ describe('ResetPasswordPage', () => {
 
         renderComponent();
 
-        fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'newPassword123' } });
-        fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
+        fillPasswords('newPassword123');
+        fireEvent.click(screen.getByRole('button', { name: /set (a )?new password/i }));
 
         expect(await screen.findByRole('heading', { name: /invalid or expired link/i })).toBeInTheDocument();
         expect(screen.getByText(/this password reset link is invalid or has expired/i)).toBeInTheDocument();

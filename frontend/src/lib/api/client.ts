@@ -114,6 +114,11 @@ function buildRequestUrl(baseUrl: string, path: string, query?: RequestOptions['
   return url;
 }
 
+/** For the few links that the browser itself opens on the API. Everything else uses apiRequest. */
+export function getApiUrl(path: string): string {
+  return buildRequestUrl(clientConfig?.baseUrl ?? '', path);
+}
+
 export async function refreshSessionOnce(): Promise<void> {
   if (sessionExpiredGuard) {
     throw new ApiError(401, 'Session expired', 'api');
