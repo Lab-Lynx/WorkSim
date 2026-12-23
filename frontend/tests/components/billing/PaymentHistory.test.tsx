@@ -47,7 +47,7 @@ describe('PaymentHistory Component', () => {
     it('renders table and cards from the supplied data without sorting', () => {
         render(<PaymentHistory payments={mockPayments} />);
 
-        expect(screen.getAllByText('100.00 ETB')).toHaveLength(4);
+        expect(screen.getAllByText('100 ETB')).toHaveLength(4);
         expect(screen.getAllByText('Succeeded')).toHaveLength(2);
     });
 

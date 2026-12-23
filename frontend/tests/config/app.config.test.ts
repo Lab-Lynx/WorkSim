@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADMIN_OVERVIEW_REFRESH_MS,
   API_BASE_PATH,
   CHECKOUT_POLL_INTERVAL_MS,
   CHECKOUT_POLL_MAX_MS,
   COPY_FEEDBACK_MS,
+  FREE_TICKETS_TOTAL_FALLBACK,
+  INTENT_COUNTDOWN_TICK_MS,
   ME_STALE_TIME_MS,
   MENTOR_MESSAGE_MAX_CHARS,
+  PAYMENT_VERIFY_MAX_WAIT_MS,
   REQUEST_TIMEOUT_DEFAULT_MS,
   REQUEST_TIMEOUT_LONG_MS,
   RESEND_COOLDOWN_MS,
@@ -36,6 +40,13 @@ describe('app configuration', () => {
     expect(TICKET_DONE_SYNC_MAX_ATTEMPTS).toBe(3);
     expect(ME_STALE_TIME_MS).toBe(300_000);
     expect(COPY_FEEDBACK_MS).toBe(2_000);
+  });
+
+  it('matches the product-phase values from doc 16', () => {
+    expect(PAYMENT_VERIFY_MAX_WAIT_MS).toBe(10_000);
+    expect(ADMIN_OVERVIEW_REFRESH_MS).toBe(30_000);
+    expect(INTENT_COUNTDOWN_TICK_MS).toBe(1_000);
+    expect(FREE_TICKETS_TOTAL_FALLBACK).toBe(3);
   });
 
   it('keeps the unanswered mentor limit unset', () => {

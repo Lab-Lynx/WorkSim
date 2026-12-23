@@ -17,6 +17,17 @@ export const ROUTES = {
   TERMS: '/terms',
   PRIVACY: '/privacy',
   CONTACT: '/contact',
+  HOW_IT_WORKS: '/how-it-works',
+  PRICING: '/pricing',
+  CERTIFICATE: '/certificate',
+  VERIFY_CERTIFICATE: '/verify/:publicId',
+  ADMIN: '/admin',
+  ADMIN_PAYMENTS: '/admin/payments',
+  ADMIN_PAYMENT: '/admin/payments/:paymentId',
+  ADMIN_USERS: '/admin/users',
+  ADMIN_USER: '/admin/users/:userId',
+  ADMIN_AUDIT: '/admin/audit',
+  ADMIN_FEEDBACK: '/admin/feedback',
 } as const;
 
 export const QUERY_KEYS = {
