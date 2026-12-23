@@ -437,6 +437,34 @@ describe('payments (pass)', () => {
       expect(await passes(user.id)).toEqual([]);
     });
 
+    it('one transfer with two numbers gives only one pass', async () => {
+      const [first, second] = [await createUser(), await createUser()];
+      const verified = {
+        outcome: 'verified' as const,
+        amount: '450.00',
+        paidAt: new Date(Date.now() + 1000),
+        references: ['FT26055ABCDE', 'fHCxyExampleRcpt1'],
+      };
+      verifier.setResult(verified);
+      const paid = await openIntent(first);
+      expect((await verify(first, paid.id, 'fHCxyExampleRcpt1')).status).toBe(200);
+      expect((await stored(paid.id)).externalRef).toBe('FT26055ABCDE');
+
+      const intent = await openIntent(second);
+      for (const reference of ['ft26055abcde', 'fHCxyExampleRcpt1']) {
+        const { status, json } = await verify(second, intent.id, reference);
+        expect([status, json.code]).toEqual([409, 'REFERENCE_ALREADY_USED']);
+      }
+      expect(verifier.records).toHaveLength(1);
+
+      // A link or another spelling that only the provider can connect to the first payment.
+      const { status, json } = await verify(second, intent.id, 'otherSpelling1');
+      expect([status, json.code]).toEqual([409, 'REFERENCE_ALREADY_USED']);
+      expect(await outcomes(second.id)).toEqual(Array(3).fill('already_claimed'));
+      expect(await passes(second.id)).toEqual([]);
+      expect((await stored(intent.id)).status).toBe('pending');
+    });
+
     it('TC-41: a bad format answers 400 and is not counted', async () => {
       const user = await createUser();
       const { status, json } = await verify(user, (await openIntent(user)).id, 'ab-1');

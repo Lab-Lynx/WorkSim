@@ -135,12 +135,20 @@ const activate = async (
   result: Extract<VerifyResult, { outcome: 'verified' }>,
 ): Promise<{ payment: Payment; subscription: Subscription }> =>
   prisma.$transaction(async (tx) => {
+    // One CBE transfer has a Receipt ID and an FT reference. Both must count as the same payment,
+    // or a user could get two passes for it. We save the provider's main number.
+    const known = (result.references ?? [])
+      .map((ref) => normalizeReference(ref, payment.provider))
+      .filter(isValidReference);
+    if (await findPaymentHoldingReference(payment.provider, [...known, reference], tx)) {
+      throw referenceUsed();
+    }
     const extra = new Prisma.Decimal(result.amount).minus(payment.amount);
     const claimed = await tx.payment.updateMany({
       where: { id: payment.id, status: { in: CLOSABLE_STATUSES } },
       data: {
         status: PaymentStatus.succeeded,
-        externalRef: reference,
+        externalRef: known[0] ?? reference,
         verifiedAt: new Date(),
         paidAt: result.paidAt,
         payerName: result.payerName?.slice(0, PAYER_NAME_MAX) ?? null,
@@ -192,7 +200,7 @@ export const verifyIntent = async (
     );
   }
 
-  const reference = normalizeReference(rawReference);
+  const reference = normalizeReference(rawReference, payment.provider);
   if (!isValidReference(reference)) {
     throw new ApiError(
       HTTP_STATUS.BAD_REQUEST,
@@ -234,8 +242,11 @@ export const verifyIntent = async (
       return { state: 'under_review', payment: underReview };
     }
   } catch (error) {
-    // Another user claimed the same reference while we were waiting for the provider.
-    if (isUniqueViolation(error, PAYMENT_INDEX.referenceClaimedOnce)) {
+    // The same transfer was claimed while we were waiting, or before with its other number.
+    if (
+      isUniqueViolation(error, PAYMENT_INDEX.referenceClaimedOnce) ||
+      (error instanceof ApiError && error.code === API_ERROR_CODES.REFERENCE_ALREADY_USED)
+    ) {
       await setOutcome(attemptId, PaymentAttemptOutcome.already_claimed);
       throw referenceUsed();
     }

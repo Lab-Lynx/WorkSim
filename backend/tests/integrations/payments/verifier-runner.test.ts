@@ -9,6 +9,7 @@ import {
   verifyManualPayment,
 } from '../../../src/integrations/payments/verifier-runner.js';
 import type { VerifyInput } from '../../../src/integrations/payments/manual-verifier.js';
+import { verifyEtVerifier } from '../../../src/integrations/verify-et.js';
 import { FakeManualPaymentVerifier } from '../../helpers/fake-verifier.js';
 
 const input: VerifyInput = {
@@ -82,6 +83,21 @@ describe('verifyManualPayment (FR-68)', () => {
     setManualVerifier(null);
     expect(getManualVerifier()).toBe(manualOnlyVerifier);
     await expect(verifyManualPayment(input)).resolves.toEqual(unavailable);
+  });
+
+  it.each([
+    ['verify_et', 'key', verifyEtVerifier],
+    ['verify_et', undefined, manualOnlyVerifier],
+    ['manual_only', 'key', manualOnlyVerifier],
+  ] as const)('PAYMENT_VERIFIER=%s with key %s picks the right verifier', (mode, key, expected) => {
+    setManualVerifier(null);
+    const before = { PAYMENT_VERIFIER: env.PAYMENT_VERIFIER, VERIFY_ET_API_KEY: env.VERIFY_ET_API_KEY };
+    Object.assign(env, { PAYMENT_VERIFIER: mode, VERIFY_ET_API_KEY: key });
+    try {
+      expect(getManualVerifier()).toBe(expected);
+    } finally {
+      Object.assign(env, before);
+    }
   });
 
   it('masks a reference', () => {

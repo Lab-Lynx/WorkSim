@@ -123,7 +123,7 @@ D-P15 and D-P16 are not used in this set.
 
 | ID | Assumption |
 |---|---|
-| A-79 | Verify.ET returns status, amount, receiver and transaction time for CBE and Telebirr transactions. To confirm (Q-21). |
+| A-79 | Verify.ET returns status, amount, receiver and transaction time for CBE and Telebirr transactions. Their docs confirm it ([verify-et.md](./verify-et.md)); a real transfer must still prove it (TC-72). |
 | A-80 | An overpayment is accepted and not refunded. The extra amount is noted on the payment. |
 | A-81 | A payment intent expires 48 hours after creation. The transaction time must not be before the intent was created. |
 | A-82 | Verification attempts are limited to 5 per hour and 20 per day per user, counted from attempt rows. |
@@ -158,7 +158,7 @@ Q-29, Q-30 and Q-31 are not used in this set.
 
 | ID | Question |
 |---|---|
-| Q-21 | Verify.ET: exact request and response fields, price per check, quotas, supported CBE and Telebirr receipt types, uptime. |
+| Q-21 | Verify.ET: exact request and response fields, price per check, quotas, supported CBE and Telebirr receipt types, uptime. **Mostly answered** in [verify-et.md](./verify-et.md). Open: rate limits and uptime promise. |
 | Q-22 | Receipt screenshot fallback needs private file storage. Which provider, or drop the fallback? |
 | Q-23 | Testimonials: written permission from each person, correct attribution for "frosty", the full Miheretab Samson quote, the event name. |
 | Q-24 | Official proof (link) for "2nd place out of 76 projects". |
