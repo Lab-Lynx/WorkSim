@@ -20,12 +20,12 @@ import ErrorPage from '@/components/common/ErrorPage';
 import ErrorState from '@/components/common/ErrorState';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Button } from '@/components/ui/button';
-import TicketHeader from '@/components/ticket/TicketHeader';
-import TicketActionBar from '@/components/ticket/TicketActionBar';
-import TicketDetails from '@/components/ticket/TicketDetails';
-import BranchInstructions from '@/components/ticket/BranchInstructions';
-import MentorPanel from '@/components/ticket/MentorPanel';
-import SubmissionsPanel from '@/components/ticket/SubmissionsPanel';
+import TicketHeader from '@/features/tickets/components/TicketHeader';
+import TicketActionBar from '@/features/tickets/components/TicketActionBar';
+import TicketDetails from '@/features/tickets/components/TicketDetails';
+import BranchInstructions from '@/features/tickets/components/BranchInstructions';
+import MentorCard from '@/features/tickets/components/MentorCard';
+import SubmissionsPanel from '@/features/tickets/components/SubmissionsPanel';
 
 const tabs: TicketTab[] = ['ticket', 'mentor', 'submissions'];
 
@@ -240,7 +240,7 @@ export default function TicketPage(): React.JSX.Element {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
         <TicketHeader ticket={ticket} phase={phase} />
         <TicketActionBar
           phase={phase}
@@ -257,7 +257,7 @@ export default function TicketPage(): React.JSX.Element {
         </div>
       )}
 
-      <div role="tablist" aria-label="Ticket workspace" className="flex gap-1 border-b border-border">
+      <div role="tablist" aria-label="Ticket workspace" className="flex gap-6">
         {tabs.map((tab) => (
           <button
             key={tab}
@@ -265,9 +265,9 @@ export default function TicketPage(): React.JSX.Element {
             role="tab"
             aria-selected={activeTab === tab}
             onClick={() => setTab(tab)}
-            className={`border-b-2 px-3 py-2 text-sm capitalize transition-colors ${
+            className={`rounded-t-sm border-b-2 pt-1 pb-2 text-sm capitalize transition-colors ${
               activeTab === tab
-                ? 'border-primary text-foreground'
+                ? 'border-foreground font-medium text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -277,8 +277,8 @@ export default function TicketPage(): React.JSX.Element {
       </div>
 
       {activeTab === 'ticket' && (
-        <div className="grid flex-1 grid-cols-1 gap-6 lg:grid-cols-5">
-          <div className="flex flex-col gap-6 rounded-xl bg-card p-4 ring-1 ring-foreground/10 lg:col-span-3">
+        <div className="grid flex-1 grid-cols-1 items-start gap-6 lg:grid-cols-5">
+          <div className="flex flex-col min-w-0 gap-6 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-3">
             <TicketDetails ticket={ticket} />
             {ticket.repo?.fullName && ticket.branchName && (
               <BranchInstructions repoFullName={ticket.repo.fullName} branchName={ticket.branchName} />
@@ -295,30 +295,11 @@ export default function TicketPage(): React.JSX.Element {
               </div>
             )}
           </div>
-          <div className="flex h-[600px] flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 lg:col-span-2">
-            <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-4">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">Mentor</span>
-                <span className="text-xs text-muted-foreground">Ask for direction, not the answer</span>
-              </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">
-                <span className="size-1.5 rounded-full bg-primary" />
-                Online
-              </span>
-            </div>
-            <div className="min-h-0 flex-1 p-4">
-              <MentorPanel ticketId={ticket.id} mentor={phase.mentor} />
-            </div>
-          </div>
+          <MentorCard ticketId={ticket.id} mentor={phase.mentor} className="lg:sticky lg:top-0 lg:col-span-2" />
         </div>
       )}
-      {activeTab === 'mentor' && (
-        <div className="h-[600px] rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <MentorPanel ticketId={ticket.id} mentor={phase.mentor} />
-        </div>
-      )}
+      {activeTab === 'mentor' && <MentorCard ticketId={ticket.id} mentor={phase.mentor} />}
       {activeTab === 'submissions' && (
-        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <SubmissionsPanel
             ticketId={ticket.id}
             submissions={submissions}
@@ -328,7 +309,6 @@ export default function TicketPage(): React.JSX.Element {
             onRetry={() => void handleAction('retry')}
             onSettled={handleSettled}
           />
-        </div>
       )}
 
       <ConfirmDialog
