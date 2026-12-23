@@ -22,7 +22,7 @@ import { defaultLimiter } from './middlewares/rateLimiter.middleware.js';
 import csrfMiddleware from './middlewares/csrf.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 import router from './routes/index.js';
-import publicCertificateRouter from './routes/public-certificate.routes.js';
+import publicCertificateRouter from './routes/public/certificate.routes.js';
 import { httpMetricsMiddleware, metricsHandler } from './lib/observability/metrics.js';
 
 const app = express();

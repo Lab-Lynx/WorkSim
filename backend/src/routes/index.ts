@@ -12,7 +12,7 @@ import githubRouter from './github.routes.js';
 import webhookRouter from './webhook.routes.js';
 import adminRouter from './admin.routes.js';
 import certificateRouter from './certificate.routes.js';
-import publicCertificateRouter from './public-certificate.routes.js';
+import publicCertificateRouter from './public/certificate.routes.js';
 import feedbackRouter from './feedback.routes.js';
 import internalRouter from './internal.routes.js';
 
