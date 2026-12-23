@@ -464,17 +464,20 @@ frontend/src/components/dashboard/
 ### 7.3.7 Ticket Components
 
 ```text
-frontend/src/components/ticket/
+frontend/src/features/tickets/components/
 ├── TicketHeader.tsx
 ├── TicketActionBar.tsx
 ├── TicketDetails.tsx
 ├── BranchInstructions.tsx
+├── MentorCard.tsx
 ├── MentorPanel.tsx
 ├── MentorMessageList.tsx
 ├── MentorComposer.tsx
 ├── SubmissionsPanel.tsx
 ├── SubmissionCard.tsx
+├── SubmissionStatusLine.tsx
 ├── EvaluationView.tsx
+├── CommunicationPanel.tsx
 ├── ScoreBreakdown.tsx
 └── DiffViewer.tsx
 ```
