@@ -82,28 +82,21 @@ describe('SubmissionsPage', () => {
     expect(refetch).toHaveBeenCalledOnce();
   });
 
-  it('renders submissions with score and feedback', () => {
+  it('shows the last attempt of each ticket and opens its details', () => {
+    mockQuery({ data: [{ ...base, id: 'second', attempt: 2 }, base] });
+    renderPage();
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', `/submissions/${base.ticket.id}`);
+    expect(links[0]).toHaveTextContent('Bug fix');
+    expect(links[0]).toHaveTextContent('Attempt 2 of 2');
+    expect(screen.getByText('82')).toBeInTheDocument();
+  });
+
+  it('never shows a score for the first attempt', () => {
     mockQuery({ data: [base] });
     renderPage();
-    expect(screen.getByText('Bug fix')).toBeInTheDocument();
-    expect(screen.getByText('82')).toBeInTheDocument();
-    expect(screen.getByText('Clean fix with good tests.')).toBeInTheDocument();
-  });
-
-  it('shows the failure reason and pending feedback for a failed submission', () => {
-    mockQuery({
-      data: [{ ...base, status: 'failed', ciPassed: false, failureReason: 'Tests failed', evaluation: null }],
-    });
-    renderPage();
-    expect(screen.getByText('Tests failed')).toBeInTheDocument();
-    expect(screen.getByText('Feedback will appear once evaluation finishes.')).toBeInTheDocument();
-  });
-
-  it('explains hidden scores', () => {
-    mockQuery({
-      data: [{ ...base, evaluation: { ...base.evaluation!, scores: null } }],
-    });
-    renderPage();
-    expect(screen.getByText('Scores hidden')).toBeInTheDocument();
+    expect(screen.queryByText('82')).not.toBeInTheDocument();
+    expect(screen.getByText('Feedback only')).toBeInTheDocument();
   });
 });

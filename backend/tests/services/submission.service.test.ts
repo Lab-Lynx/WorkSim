@@ -35,17 +35,15 @@ vi.mock('../../src/services/subscription.service.js', () => ({
 }));
 
 const assertGitHubConnected = vi.fn();
-const assertStarterRepo = vi.fn();
 const getBranchSubmissionState = vi.fn();
 const getPullRequestEvidence = vi.fn();
-const getStarterRepoSummary = vi.fn();
+const getTicketRepo = vi.fn();
 const getCommitCiState = vi.fn();
 vi.mock('../../src/services/github.service.js', () => ({
   assertGitHubConnected,
-  assertStarterRepo,
   getBranchSubmissionState,
   getPullRequestEvidence,
-  getStarterRepoSummary,
+  getTicketRepo,
   getCommitCiState,
 }));
 
@@ -89,10 +87,9 @@ describe('submission.service (doc 9 §9.2.11)', () => {
     vi.clearAllMocks();
     hasPaidAccess.mockResolvedValue(true);
     assertGitHubConnected.mockResolvedValue(undefined);
-    assertStarterRepo.mockResolvedValue({ fullName: 'ada/starter', defaultBranch: 'main' });
     getBranchSubmissionState.mockResolvedValue(branchState);
     getPullRequestEvidence.mockResolvedValue({ title: 'T', description: 'D', commits: [], attemptDiff: null });
-    getStarterRepoSummary.mockResolvedValue({
+    getTicketRepo.mockResolvedValue({
       fullName: 'ada/starter',
       defaultBranch: 'main',
     });
@@ -150,7 +147,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
 
       const result = await submitWork(userId, ticketId);
 
-      expect(getBranchSubmissionState).toHaveBeenCalledWith(userId, 'ticket/x');
+      expect(getBranchSubmissionState).toHaveBeenCalledWith(userId, ticketId, 'ticket/x');
       expect(ticketUpdateMany).toHaveBeenCalledWith({
         where: { id: ticketId, userId, status: TicketStatus.in_progress },
         data: { status: TicketStatus.submitted_v1 },
@@ -167,7 +164,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
       });
       expect(result.attempt).toBe(1);
       expect(result.diff).toBe(branchState.diff);
-      await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(userId, 'deadbeef'));
+      await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(userId, ticketId, 'deadbeef'));
       expect(applyCiResult).not.toHaveBeenCalled();
     });
 
@@ -525,7 +522,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
         await Promise.all([poll(), poll()]);
         await poll();
         expect(getCommitCiState).toHaveBeenCalledTimes(1);
-        expect(getCommitCiState).toHaveBeenCalledWith(userId, 'deadbeef');
+        expect(getCommitCiState).toHaveBeenCalledWith(userId, ticketId, 'deadbeef');
         expect(applyCiResult).toHaveBeenCalledWith(id, { passed: true, runUrl: 'run' });
         expect(submissionUpdateMany).not.toHaveBeenCalled();
       });
@@ -610,7 +607,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
       await submitWork(userId, ticketId);
 
       expect(getPullRequestEvidence).toHaveBeenCalledTimes(1);
-      expect(getPullRequestEvidence).toHaveBeenCalledWith(userId, {
+      expect(getPullRequestEvidence).toHaveBeenCalledWith(userId, ticketId, {
         prNumber: 7,
         headSha: 'deadbeef',
         previousHeadSha: undefined,
@@ -638,6 +635,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
 
       expect(getPullRequestEvidence).toHaveBeenCalledWith(
         userId,
+        ticketId,
         expect.objectContaining({ previousHeadSha: 'first-head' }),
       );
       expect(saved().attemptDiff).toHaveLength(200_000);
@@ -683,7 +681,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
 
       const result = await retrySubmission(userId, ticketId, 1);
 
-      expect(getBranchSubmissionState).toHaveBeenCalledWith(userId, 'ticket/x');
+      expect(getBranchSubmissionState).toHaveBeenCalledWith(userId, ticketId, 'ticket/x');
       expect(submissionUpdateMany).toHaveBeenCalledWith({
         where: { id: 'sub-1', status: SubmissionStatus.failed },
         data: expect.objectContaining({
@@ -696,7 +694,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
       });
       expect(result.id).toBe('sub-1');
       expect(result.attempt).toBe(1);
-      await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(userId, 'deadbeef'));
+      await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(userId, ticketId, 'deadbeef'));
       expect(startSubmissionPipeline).not.toHaveBeenCalled();
       expect(submissionCreate).not.toHaveBeenCalled();
     });
@@ -716,7 +714,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
 
       await retrySubmission(userId, ticketId, 2);
 
-      expect(getPullRequestEvidence).toHaveBeenCalledWith(userId, {
+      expect(getPullRequestEvidence).toHaveBeenCalledWith(userId, ticketId, {
         prNumber: 7,
         headSha: 'deadbeef',
         previousHeadSha: 'first-head',
@@ -797,7 +795,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
 describe('listSubmissions (EP-35)', () => {
   beforeEach(() => {
     submissionFindMany.mockReset();
-    getStarterRepoSummary.mockReset();
+    getTicketRepo.mockReset();
   });
 
   const row = {
@@ -815,14 +813,14 @@ describe('listSubmissions (EP-35)', () => {
       id: ticketId,
       branchName: 'fix/cart-race',
       content: { title: 'Fix cart race', category: 'Bug Fix' },
+      starterRepo: { fullName: 'octo/starter', defaultBranch: 'main' },
     },
   };
 
-  it('returns an empty list without looking up the repo when there are no submissions', async () => {
+  it('returns an empty list when there are no submissions', async () => {
     submissionFindMany.mockResolvedValue([]);
 
     await expect(listSubmissions(userId)).resolves.toEqual([]);
-    expect(getStarterRepoSummary).not.toHaveBeenCalled();
   });
 
   it('scopes the query to the user and orders newest first', async () => {
@@ -840,7 +838,6 @@ describe('listSubmissions (EP-35)', () => {
 
   it('maps rows to submissions with ticket info, PR url and base branch, without a diff', async () => {
     submissionFindMany.mockResolvedValue([row]);
-    getStarterRepoSummary.mockResolvedValue({ fullName: 'octo/starter', defaultBranch: 'main' });
 
     const [item] = await listSubmissions(userId);
 
@@ -856,8 +853,9 @@ describe('listSubmissions (EP-35)', () => {
   });
 
   it('falls back to safe defaults when ticket content or the repo is missing', async () => {
-    submissionFindMany.mockResolvedValue([{ ...row, ticket: { ...row.ticket, content: null } }]);
-    getStarterRepoSummary.mockResolvedValue(null);
+    submissionFindMany.mockResolvedValue([
+      { ...row, ticket: { ...row.ticket, content: null, starterRepo: null } },
+    ]);
 
     const [item] = await listSubmissions(userId);
 

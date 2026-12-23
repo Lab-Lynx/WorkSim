@@ -3,7 +3,14 @@ import { useMe } from '@/hooks/auth/useMe';
 import { useSubscription } from '@/hooks/billing/useSubscription';
 import { useGitHubConnection } from '@/hooks/github/useGitHubConnection';
 import { useCurrentTicket } from '@/hooks/tickets/useCurrentTicket';
-import type { GitHubConnectionSummary, SubscriptionStatusResponse, Ticket, User } from '@/types';
+import { userRepos } from '@/lib/tracks';
+import type {
+  GitHubConnectionSummary,
+  StarterTemplate,
+  SubscriptionStatusResponse,
+  Ticket,
+  User,
+} from '@/types';
 
 export type SetupStepKey = 'verify_email' | 'connect_github' | 'create_repo' | 'get_ticket';
 export type SetupStepStatus = 'done' | 'todo' | 'loading' | 'error';
@@ -26,6 +33,8 @@ export interface SetupProgress {
   canGetTicket: boolean;
   /** The free tickets are used and there is no active pass. */
   needsPass: boolean;
+  /** The tracks with a repository, the oldest first. */
+  tracks: StarterTemplate[];
 }
 
 export interface QueryStateInput<T> {
@@ -99,6 +108,7 @@ export function getSetupProgress({
       currentTicket.status === 'success' &&
       currentTicket.data === null,
     needsPass,
+    tracks: userRepos(connection.data).map((repo) => repo.starterTemplate),
   };
 }
 

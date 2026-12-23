@@ -3,7 +3,7 @@ import { HTTP_STATUS } from '../../src/constants/index.js';
 
 const hasPaidAccess = vi.fn();
 const gitHubConnectionFindUnique = vi.fn();
-const starterRepoFindUnique = vi.fn();
+const starterRepoFindFirst = vi.fn();
 
 vi.mock('../../src/services/subscription.service.js', () => ({
   hasPaidAccess,
@@ -12,7 +12,7 @@ vi.mock('../../src/services/subscription.service.js', () => ({
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
     gitHubConnection: { findUnique: gitHubConnectionFindUnique },
-    starterRepo: { findUnique: starterRepoFindUnique },
+    starterRepo: { findFirst: starterRepoFindFirst },
   },
 }));
 
@@ -64,7 +64,7 @@ describe('access.middleware', () => {
   });
 
   it('requireStarterRepo returns 409 when missing', async () => {
-    starterRepoFindUnique.mockResolvedValue(null);
+    starterRepoFindFirst.mockResolvedValue(null);
     const next = vi.fn();
     await requireStarterRepo(
       { user: { id: 'u1', role: 'user' } } as never,

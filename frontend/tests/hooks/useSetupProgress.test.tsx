@@ -55,6 +55,14 @@ describe('getSetupProgress', () => {
     });
   });
 
+  it('gives the tracks with a repository', () => {
+    const django: Repo = { ...repo, starterTemplate: 'django' };
+    expect(progress().tracks).toEqual(['react']);
+    expect(
+      progress({ connection: success({ ...connection, repos: [repo, django] }) }).tracks
+    ).toEqual(['react', 'django']);
+  });
+
   it('lets a new user take a free ticket without a pass', () => {
     expect(progress()).toMatchObject({
       nextStep: 'get_ticket',

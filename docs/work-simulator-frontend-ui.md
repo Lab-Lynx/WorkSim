@@ -443,14 +443,14 @@ The composer is **Enabled** during `submitted_v1` (feedback ready / first review
 | Component | Source | Notes |
 |---|---|---|
 | Card, Tabs, Button, Badge, Skeleton, Alert, Textarea, Progress | `src/components/ui/` | shadcn primitives, unmodified |
-| TicketHeader | `src/components/ticket/` | title, phase badge, category, difficulty |
-| TicketActionBar | `src/components/ticket/` | phase message + primary button |
-| TicketDetails | `src/components/ticket/` | scenario, touched files, criteria, checklist |
-| BranchInstructions | `src/components/ticket/` | repo/branch links, git commands |
-| MentorPanel (with MentorMessageList, MentorComposer) | `src/components/ticket/` | mentor tab |
-| SubmissionsPanel (with SubmissionCard) | `src/components/ticket/` | submissions tab |
-| EvaluationView, ScoreBreakdown | `src/components/ticket/` | feedback text; four category scores + total |
-| DiffViewer | `src/components/ticket/` | plain-text diff with +/- line styling (A-46) |
+| TicketHeader | `src/features/tickets/components/` | title, phase badge, category, difficulty |
+| TicketActionBar | `src/features/tickets/components/` | phase message + primary button |
+| TicketDetails | `src/features/tickets/components/` | scenario, touched files, criteria, checklist |
+| BranchInstructions | `src/features/tickets/components/` | repo/branch links, git commands |
+| MentorPanel (with MentorMessageList, MentorComposer) | `src/features/tickets/components/` | mentor tab |
+| SubmissionsPanel (with SubmissionCard) | `src/features/tickets/components/` | submissions tab |
+| EvaluationView, ScoreBreakdown | `src/features/tickets/components/` | feedback text; four category scores + total |
+| DiffViewer | `src/features/tickets/components/` | plain-text diff with +/- line styling (A-46) |
 | ConfirmDialog, ExternalLink, CopyButton, StatusBadge, ErrorState, SubmitButton | `src/components/common/` | — |
 
 **Data needed:**
@@ -519,7 +519,7 @@ Attempt 1 has `scores: null` and shows the feedback text only, under the label "
 | Card, Badge, Skeleton, Button | `src/components/ui/` | shadcn primitives, unmodified |
 | PracticeRecordNotice | `src/components/profile/` | the FR-51 label; always rendered above the list, including the empty state |
 | ExperienceItem | `src/components/profile/` | one completed ticket |
-| ScoreBreakdown | `src/components/ticket/` | shared with PG-10 |
+| ScoreBreakdown | `src/features/tickets/components/` | shared with PG-10 |
 | EmptyState, ErrorState | `src/components/common/` | — |
 
 **Data needed:**
