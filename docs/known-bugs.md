@@ -11,7 +11,7 @@ When you fix one, change its status in the same PR.
 
 | # | Problem | Effect | Where | Found by | Status |
 |---|---|---|---|---|---|
-| 1 | The sign-up form does not send `acceptTerms: true`, but the backend requires it | Nobody can create an account in the browser. Journey TC-156 fails | Frontend register form. Related: #552, #582 | test | open |
+| 1 | The sign-up form does not send `acceptTerms: true`, but the backend requires it | Nobody can create an account in the browser. Journey TC-156 fails | Frontend register form. Related: #552, #582 | test | fixed in #700 |
 | 2 | `trust proxy` is never set. The docs (A-100) say it is done | Behind the host's proxy all visitors share one IP address, so they share one rate limit. One busy user can block login for everyone | `backend/src/app.ts` | reading | fixed in #699 |
 | 9 | The billing page only offers Chapa, and Chapa is off by default. The new CBE and Telebirr screens do not exist yet | The subscribe button gets a 404, so nobody can pay in the browser | Frontend billing page | reading | open |
 

@@ -18,10 +18,7 @@ test.describe('TC-156: Complete Registration & Onboarding Journey', () => {
     await page.fill('input[name="email"], input[type="email"]', testEmail);
     await page.fill('input[name="password"], input[type="password"]', testPassword);
 
-    const termsCheckbox = page.locator('input[type="checkbox"][name*="terms"], input#terms');
-    if (await termsCheckbox.isVisible()) {
-      await termsCheckbox.check();
-    }
+    await page.check('input[name="acceptTerms"]');
 
     await page.click('button[type="submit"]');
 
