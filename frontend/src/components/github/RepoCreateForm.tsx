@@ -20,7 +20,15 @@ export interface RepoCreateFormProps {
     taken?: StarterTemplate[];
 }
 
-export default function RepoCreateForm({
+/**
+ * A request can time out here and still work on the server. Then a track becomes taken while the
+ * form is open, so the form starts again without the old choice.
+ */
+export default function RepoCreateForm(props: RepoCreateFormProps): React.JSX.Element {
+    return <TrackForm key={props.taken?.join()} {...props} />;
+}
+
+function TrackForm({
     onSubmit,
     isPending,
     error,

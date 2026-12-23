@@ -5,6 +5,7 @@ import { VoxideClient, VoxideWidget } from '@voxide/react';
 import { apiRequest } from '@/lib/api/client';
 import { queryClient } from '@/lib/queryClient';
 import { queryKeys } from '@/lib/query-keys';
+import { userRepos } from '@/lib/tracks';
 import { useAuthStore } from '@/store/auth.store';
 import router from '@/routes';
 import { ROUTES } from '@/constants';
@@ -405,12 +406,11 @@ ai.register({
           status: 'ok',
           connected: response.data.connected,
           githubLogin: response.data.githubLogin,
-          repo: response.data.repo
-            ? {
-                fullName: response.data.repo.fullName,
-                defaultBranch: response.data.repo.defaultBranch,
-              }
-            : null,
+          repos: userRepos(response.data).map(({ fullName, starterTemplate, defaultBranch }) => ({
+            track: starterTemplate,
+            fullName,
+            defaultBranch,
+          })),
         };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Failed to get GitHub status';

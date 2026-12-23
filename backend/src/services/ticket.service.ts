@@ -254,7 +254,7 @@ export const getTicketById = async (
           }
         : null,
     })),
-    repo: row.starterRepo,
+    repo: row.starterRepo ?? (await githubService.getTicketRepo(row.id)),
   };
 };
 
@@ -283,10 +283,7 @@ export const abandonTicket = async (
 ): Promise<{ abandonedTicketId: string; newTicket: TicketRecord | null }> => {
   await githubService.assertGitHubConnected(userId);
 
-  const existing = await prisma.ticket.findFirst({
-    where: { id: ticketId, userId },
-    include: { starterRepo: { select: { starterTemplate: true } } },
-  });
+  const existing = await prisma.ticket.findFirst({ where: { id: ticketId, userId } });
   if (!existing) {
     throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Ticket not found');
   }
@@ -321,7 +318,8 @@ export const abandonTicket = async (
   let newTicket: TicketRecord | null = null;
   try {
     // The next ticket stays on the same track.
-    newTicket = await assignNextTicket(userId, existing.starterRepo?.starterTemplate);
+    const repo = await githubService.getTicketRepo(ticketId);
+    newTicket = await assignNextTicket(userId, repo?.starterTemplate);
   } catch {
     // Abandon stands even if replacement fails (Doc 5 A-31 / EP-27).
     newTicket = null;

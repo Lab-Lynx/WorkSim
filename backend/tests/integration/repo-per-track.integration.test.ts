@@ -280,6 +280,45 @@ describeDb('one repository for each track', () => {
     expect(applyCiResult).toHaveBeenCalledTimes(1);
   });
 
+  it('12 slow creates do not block the rest of the API', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    github.createStarterRepository.mockImplementation(async () => {
+      await gate;
+      const id = randomUUID();
+      return { githubRepoId: id, fullName: `ada/${id}`, defaultBranch: 'main' };
+    });
+    const { createStarterRepo } = await import('../../src/services/github.service.js');
+    const users = await Promise.all(Array.from({ length: 12 }, () => createUser()));
+
+    const creates = users.map((user) => createStarterRepo(user.id, 'react'));
+    try {
+      await vi.waitFor(() => expect(github.createStarterRepository).toHaveBeenCalledTimes(12));
+      const started = Date.now();
+      await prisma.$queryRaw`SELECT 1`;
+      expect(Date.now() - started).toBeLessThan(1000);
+    } finally {
+      release();
+    }
+    await expect(Promise.all(creates)).resolves.toHaveLength(12);
+  });
+
+  it('a ticket from the old server gets the repository of its track, and can be submitted', async () => {
+    const user = await createUser('react', 'django');
+    const { data } = await api(user.id, 'POST', '/tickets', { starterTemplate: 'django' });
+    const id = data.ticket.id;
+    await api(user.id, 'POST', `/tickets/${id}/start`);
+    await prisma.ticket.update({ where: { id }, data: { starterRepoId: null } });
+
+    expect((await api(user.id, 'POST', `/tickets/${id}/submissions`)).status).toBe(202);
+
+    const saved = await prisma.ticket.findUniqueOrThrow({
+      where: { id },
+      include: { starterRepo: true },
+    });
+    expect(saved.starterRepo?.starterTemplate).toBe('django');
+  });
+
   it('the migration keeps old rows and links every ticket to the repository of its user', async () => {
     const sql = readFileSync(
       new URL('../../prisma/migrations/20261223120000_repo_per_track/migration.sql', import.meta.url),

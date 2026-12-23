@@ -51,7 +51,7 @@ EP-62 and EP-63 always answer with a redirect. After a problem they open `/login
 **An account whose email was never verified** is different. A stranger may have registered it with the email of another person, and may be logged in right now. So we never give that account to the owner:
 
 - The owner gets a **new** account with the email.
-- The old account is disabled. Its email becomes `replaced-<id>@replaced.invalid`, and we never send mail there. Its sessions, GitHub connection and email links are gone. Its repositories and tickets stay on it.
+- The old account is disabled. Its email becomes `replaced-<id>@replaced.invalid`, and we never send mail there. Its sessions, GitHub connection and email links are gone. Its repositories stay on it.
 - Everything that the stranger still does, also a request that is running at that moment, only reaches the old account and is refused.
 - An admin sees the old account as disabled, with the reason. Do not enable it.
 

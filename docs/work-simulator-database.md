@@ -173,7 +173,7 @@ Payment history (FR-23) is this table. No card numbers, tokens or other payment 
 |---|---|---|---|
 | id | String (UUID) | PK, default `uuid()` | |
 | userId | String | FK → User.id, required | |
-| starterRepoId | String? | FK → StarterRepo.id, nullable | The repo where the work happens. Empty only for old tickets of users without a repo |
+| starterRepoId | String? | FK → StarterRepo.id, nullable | The repo where the work happens. Empty only for old tickets of users without a repo. A ticket that an old server made during a deploy gets it on first use |
 | templateKey | String | required | Key of a team-authored template file in the codebase. Not a FK (A-10) |
 | status | TicketStatus | required, default `assigned` | Enum, not a free string |
 | content | Json | required | Snapshot of the ticket as shown to the user: title, scenario, acceptance criteria, test checklist, plus category/difficulty/touched files copied from the template at assignment. Exact shape belongs to doc 5 (A-10) |
