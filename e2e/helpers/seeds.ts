@@ -3,6 +3,9 @@ import bcrypt from 'bcrypt';
 import { prisma } from '../../backend/src/config/db.js';
 import { encryptGitHubToken } from '../../backend/src/lib/crypto/github-token.js';
 
+/** The version is the same as TERMS_VERSION in the backend. */
+const TERMS = { termsAcceptedAt: new Date(), termsVersion: '2026-11-01' };
+
 export interface SeededUser {
   id: string;
   email: string;
