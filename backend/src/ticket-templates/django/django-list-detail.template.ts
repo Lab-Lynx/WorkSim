@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const djangoListDetailTemplateV2: TicketTemplateV2 = {
   key: 'django-list-detail',
-  version: 2,
+  version: 3,
   stack: 'django',
   category: 'api-design',
   concepts: ['django.views-urls'],
@@ -11,7 +11,7 @@ export const djangoListDetailTemplateV2: TicketTemplateV2 = {
   whyItMatters: 'List and detail views mapped to standard URL routes provide restful access to application resources.',
   starterRequires: ['django.models', 'django.rest-framework', 'django.pytest'],
   starterMustNotContain: [],
-  touchedFilesHint: ['app/views.py', 'app/urls.py'],
+  touchedFilesHint: ['core/views.py', 'core/urls.py'],
   acceptanceCriteriaStructure: [
     'Define ViewSet or generic views for list and detail representation',
     'Register URL routes returning 200 OK with correct status codes',

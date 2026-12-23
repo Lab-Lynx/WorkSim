@@ -308,11 +308,20 @@ export function getConcept(id: string): Concept | undefined {
   return CONCEPT_MAP.get(id);
 }
 
+/** Names that read badly when they are made from the ID. */
+const SPECIAL_CONCEPT_NAMES: Partial<Record<string, string>> = {
+  'react.conditional-lists': 'conditional rendering and lists',
+  'node.sessions-security': 'sessions and security',
+  'django.views-urls': 'views and URLs',
+} satisfies Partial<Record<ConceptId, string>>;
+
 /**
  * Plain name shown to users: 'react.state-management' becomes 'state management' (Doc 14 §14.8).
  * Works for cross-stack tags too, and for IDs that were later removed from the catalog.
  */
 export function getConceptName(id: string): string {
+  const special = SPECIAL_CONCEPT_NAMES[id];
+  if (special) return special;
   return id.slice(id.indexOf('.') + 1).replace(/-/g, ' ');
 }
 

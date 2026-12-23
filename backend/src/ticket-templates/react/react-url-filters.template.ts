@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const reactUrlFiltersTemplateV2: TicketTemplateV2 = {
   key: 'react-url-filters',
-  version: 2,
+  version: 3,
   stack: 'react',
   category: 'routing',
   concepts: ['react.routing', 'react.data-fetching'],
@@ -13,6 +13,7 @@ export const reactUrlFiltersTemplateV2: TicketTemplateV2 = {
   starterMustNotContain: [],
   touchedFilesHint: ['src/components/filter-bar.tsx', 'src/pages/catalog.tsx'],
   acceptanceCriteriaStructure: [
+    'The starter has no server: put sample data behind an async function in src/features, so a real API can replace it later',
     'Synchronize category and sort filter selections with URL query search parameters',
     'Fetch catalog items based on current search parameters and handle browser back/forward buttons',
   ],

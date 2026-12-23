@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const djangoAtomicTransferTemplateV2: TicketTemplateV2 = {
   key: 'django-atomic-transfer',
-  version: 2,
+  version: 3,
   stack: 'django',
   category: 'data-integrity',
   concepts: ['django.transactions'],
@@ -11,7 +11,7 @@ export const djangoAtomicTransferTemplateV2: TicketTemplateV2 = {
   whyItMatters: 'Transaction atomicity ensures database updates across multiple models commit or rollback together.',
   starterRequires: ['django.models', 'django.rest-framework', 'django.pytest'],
   starterMustNotContain: [],
-  touchedFilesHint: ['app/services.py', 'app/views.py'],
+  touchedFilesHint: ['core/services.py', 'core/views.py'],
   acceptanceCriteriaStructure: [
     'Wrap multi-model balance or inventory transfer in transaction.atomic() context',
     'Ensure exceptions trigger automatic database rollback preventing partial writes',

@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const djangoObjectPermissionsTemplateV2: TicketTemplateV2 = {
   key: 'django-object-permissions',
-  version: 2,
+  version: 3,
   stack: 'django',
   category: 'auth-and-security',
   concepts: ['django.permissions'],
@@ -11,7 +11,7 @@ export const djangoObjectPermissionsTemplateV2: TicketTemplateV2 = {
   whyItMatters: 'Object-level permissions prevent IDOR vulnerabilities by verifying user ownership on every resource.',
   starterRequires: ['django.auth', 'django.related-models', 'django.rest-framework', 'django.pytest'],
   starterMustNotContain: [],
-  touchedFilesHint: ['app/permissions.py', 'app/views.py'],
+  touchedFilesHint: ['core/permissions.py', 'core/views.py'],
   acceptanceCriteriaStructure: [
     'Implement BasePermission class with has_object_permission checking object ownership',
     'Return 403 Forbidden when a user attempts to view or update another user\'s private object',
