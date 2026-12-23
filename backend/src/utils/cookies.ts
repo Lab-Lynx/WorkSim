@@ -1,4 +1,5 @@
 import type { Request, Response, CookieOptions } from 'express';
+import { safeReturnPath } from './return-path.js';
 import { env } from '../config/env.js';
 
 const isProd = env.NODE_ENV === 'production';
@@ -79,13 +80,19 @@ const socialFlowCookie = (provider: string) => ({
 export const setSocialFlowCookie = (
   res: Response,
   provider: string,
-  flow: { state: string; codeVerifier: string },
+  flow: { state: string; codeVerifier: string; returnTo: string | null },
 ): void => {
   const { name, options } = socialFlowCookie(provider);
-  res.cookie(name, `${flow.state}.${flow.codeVerifier}`, {
-    ...options,
-    maxAge: SOCIAL_FLOW_TTL_MS,
-  });
+  res.cookie(
+    name,
+    [flow.state, flow.codeVerifier, Buffer.from(flow.returnTo ?? '').toString('base64url')].join(
+      '.',
+    ),
+    {
+      ...options,
+      maxAge: SOCIAL_FLOW_TTL_MS,
+    },
+  );
 };
 
 /** Reads the cookie and removes it, so that each sign-in works once. */
@@ -93,9 +100,16 @@ export const takeSocialFlowCookie = (
   req: Request,
   res: Response,
   provider: string,
-): { state: string; codeVerifier: string } | null => {
+): { state: string; codeVerifier: string; returnTo: string | null } | null => {
   const { name, options } = socialFlowCookie(provider);
   res.clearCookie(name, options);
-  const [state, codeVerifier] = String(req.cookies?.[name] ?? '').split('.');
-  return state && codeVerifier ? { state, codeVerifier } : null;
+  const [state, codeVerifier, returnTo = ''] = String(req.cookies?.[name] ?? '').split('.');
+  return state && codeVerifier
+    ? {
+        state,
+        codeVerifier,
+        // Checked again: a cookie comes from the browser.
+        returnTo: safeReturnPath(Buffer.from(returnTo, 'base64url').toString()),
+      }
+    : null;
 };

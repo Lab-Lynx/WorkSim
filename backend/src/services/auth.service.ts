@@ -36,6 +36,9 @@ export type SafeUser = {
   termsVersion: string | null;
 };
 
+const accountDisabled = () =>
+  new ApiError(HTTP_STATUS.FORBIDDEN, 'Account is disabled', API_ERROR_CODES.ACCOUNT_DISABLED);
+
 const toSafeUser = (user: SafeUser): SafeUser => ({
   id: user.id,
   name: user.name,
@@ -146,13 +149,7 @@ export const validateCredentials = async (
   }
 
   // EP-02: checked after the password, so a stranger cannot learn that an account is disabled.
-  if (user.disabledAt) {
-    throw new ApiError(
-      HTTP_STATUS.FORBIDDEN,
-      'Account is disabled',
-      API_ERROR_CODES.ACCOUNT_DISABLED,
-    );
-  }
+  if (user.disabledAt) throw accountDisabled();
 
   return toSafeUser(user);
 };
@@ -213,8 +210,11 @@ export const rotateRefreshToken = async (rawRefreshToken: string): Promise<AuthT
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid or expired session');
   }
 
-  const user = await getUserById(payload.id);
-  return issueTokens(user);
+  // A login at the same moment as the block can leave a session behind. It ends here.
+  const user = await prisma.user.findUnique({ where: { id: payload.id } });
+  if (!user) throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'User no longer exists');
+  if (user.disabledAt) throw accountDisabled();
+  return issueTokens(toSafeUser(user));
 };
 
 export const revokeRefreshToken = async (rawRefreshToken: string): Promise<void> => {
@@ -245,12 +245,14 @@ export const verifyEmail = async (rawToken: string): Promise<VerifyEmailResult> 
   const tokenHash = hashToken(rawToken);
   const record = await prisma.emailVerificationToken.findUnique({
     where: { tokenHash },
-    include: { user: { select: { id: true, emailVerifiedAt: true } } },
+    include: { user: { select: { id: true, emailVerifiedAt: true, disabledAt: true } } },
   });
 
   if (!record) {
     throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Invalid verification link');
   }
+
+  if (record.user.disabledAt) throw accountDisabled();
 
   if (record.usedAt || record.user.emailVerifiedAt) {
     const emailVerifiedAt = record.user.emailVerifiedAt ?? record.usedAt ?? new Date();
@@ -272,16 +274,23 @@ export const verifyEmail = async (rawToken: string): Promise<VerifyEmailResult> 
       return false;
     }
 
-    await tx.user.update({
-      where: { id: record.userId },
+    const { count } = await tx.user.updateMany({
+      where: { id: record.userId, disabledAt: null },
       data: { emailVerifiedAt: verifiedAt },
     });
+    if (count === 0) throw accountDisabled();
     return true;
   });
 
   if (!consumed) {
+    // Used by another request, or removed because the owner signed in with Google or GitHub.
+    const current = await prisma.user.findUnique({
+      where: { id: record.userId },
+      select: { emailVerifiedAt: true, disabledAt: true },
+    });
+    if (current?.disabledAt) throw accountDisabled();
     return {
-      emailVerifiedAt: record.user.emailVerifiedAt ?? verifiedAt,
+      emailVerifiedAt: current?.emailVerifiedAt ?? verifiedAt,
       alreadyVerified: true,
     };
   }
@@ -292,7 +301,7 @@ export const verifyEmail = async (rawToken: string): Promise<VerifyEmailResult> 
 export const resendVerificationEmail = async (email: string): Promise<void> => {
   const normalizedEmail = normalizeEmail(email);
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-  if (!user || user.emailVerifiedAt) {
+  if (!user || user.emailVerifiedAt || user.disabledAt) {
     return;
   }
 
@@ -331,7 +340,7 @@ export const resendVerificationEmail = async (email: string): Promise<void> => {
 export const requestPasswordReset = async (email: string): Promise<void> => {
   const normalizedEmail = normalizeEmail(email);
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-  if (!user) {
+  if (!user || user.disabledAt) {
     return;
   }
 
@@ -385,10 +394,11 @@ export const resetPassword = async (rawToken: string, newPassword: string): Prom
       throw new ApiError(HTTP_STATUS.GONE, 'This reset link has already been used');
     }
 
-    await tx.user.update({
-      where: { id: record.userId },
+    const { count } = await tx.user.updateMany({
+      where: { id: record.userId, disabledAt: null },
       data: { passwordHash },
     });
+    if (count === 0) throw accountDisabled();
     await tx.refreshToken.updateMany({
       where: { userId: record.userId, revokedAt: null },
       data: { revokedAt: usedAt },
@@ -429,10 +439,11 @@ export const changePassword = async (
   }
 
   const passwordHash = await bcrypt.hash(newPassword, Number(env.BCRYPT_SALT_ROUNDS));
-  await prisma.user.update({
-    where: { id: userId },
+  const { count } = await prisma.user.updateMany({
+    where: { id: userId, disabledAt: null },
     data: { passwordHash },
   });
+  if (count === 0) throw accountDisabled();
 };
 
 // Aliases matching Doc 8 §8.2 specifications

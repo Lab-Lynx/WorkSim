@@ -8,7 +8,16 @@ process.env.GOOGLE_SIGNIN_CLIENT_SECRET = 'google-secret';
 process.env.GITHUB_SIGNIN_CLIENT_ID = 'github-id';
 process.env.GITHUB_SIGNIN_CLIENT_SECRET = 'github-secret';
 
-vi.mock('../../src/services/email.service.js', () => ({
+vi.mock('../../src/integrations/github.js', async (original) => ({
+  ...(await original<typeof import('../../src/integrations/github.js')>()),
+  createStarterRepository: vi.fn(async ({ repoName }: { repoName: string }) => ({
+    githubRepoId: `new-${repoName}`,
+    fullName: `abeba/${repoName}`,
+    defaultBranch: 'main',
+  })),
+}));
+vi.mock('../../src/services/email.service.js', async (original) => ({
+  ...(await original<typeof import('../../src/services/email.service.js')>()),
   sendVerificationEmail: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
 }));
@@ -16,6 +25,10 @@ vi.mock('../../src/services/email.service.js', () => ({
 const { default: app } = await import('../../src/app.js');
 const { prisma } = await import('../../src/config/db.js');
 const { env } = await import('../../src/config/env.js');
+const { hashToken } = await import('../../src/lib/crypto/token-hash.js');
+const { encryptGitHubToken } = await import('../../src/lib/crypto/github-token.js');
+const authService = await import('../../src/services/auth.service.js');
+const emailService = await import('../../src/services/email.service.js');
 const { authLimiter, defaultLimiter } = await import(
   '../../src/middlewares/rateLimiter.middleware.js'
 );
@@ -75,8 +88,13 @@ describe('social sign-in', () => {
     });
 
   /** The whole trip of the browser: to the provider and back. */
-  const signIn = async (name: 'google' | 'github', query: Record<string, string> = {}) => {
-    const start = await open(`/auth/social/${name}`);
+  const signIn = async (
+    name: 'google' | 'github',
+    query: Record<string, string> = {},
+    from?: string,
+  ) => {
+    const wanted = from === undefined ? '' : `?${new URLSearchParams({ from })}`;
+    const start = await open(`/auth/social/${name}${wanted}`);
     const authorize = new URL(start.headers.get('location')!);
     const search = new URLSearchParams({
       code: 'code-1',
@@ -196,38 +214,185 @@ describe('social sign-in', () => {
     expect(await findUser()).toMatchObject({ passwordHash, name: 'Abeba', termsVersion: '1' });
   });
 
-  it('locks out a stranger who registered the email first', async () => {
-    const stranger = await post('/auth/register', {
-      name: 'Stranger',
-      email: EMAIL,
-      password: 'known-password',
-      acceptTerms: true,
+  describe('when a stranger registered the email first and never verified it', () => {
+    const PASSWORD = 'known-password';
+    const connection = (userId: string) => ({
+      userId,
+      githubUserId: '1',
+      githubLogin: 'someone',
+      accessTokenEncrypted: encryptGitHubToken('token'),
+      scope: 'repo',
     });
-    expect(stranger.status).toBe(201);
-    const before = (await findUser())!;
-    await prisma.gitHubConnection.create({
-      data: {
-        userId: before.id,
-        githubUserId: '1',
-        githubLogin: 'stranger',
-        accessTokenEncrypted: 'x',
-        scope: 'repo',
-      },
+    const inOneHour = () => new Date(Date.now() + 3_600_000);
+
+    /** The stranger is logged in and has everything that an account can have. */
+    const strangerMovesIn = async () => {
+      const registered = await post('/auth/register', {
+        name: 'Stranger',
+        email: EMAIL,
+        password: PASSWORD,
+        acceptTerms: true,
+      });
+      expect(registered.status).toBe(201);
+      const { id } = (await findUser())!;
+      await prisma.gitHubConnection.create({ data: connection(id) });
+      await prisma.gitHubOAuthState.create({
+        data: { userId: id, stateHash: hashToken('old-state'), expiresAt: inOneHour() },
+      });
+      await prisma.passwordResetToken.create({
+        data: { userId: id, tokenHash: hashToken('old-reset'), expiresAt: inOneHour() },
+      });
+      const repo = await prisma.starterRepo.create({
+        data: {
+          userId: id,
+          starterTemplate: 'react',
+          githubRepoId: 'stranger-repo',
+          fullName: 'someone/work-simulator',
+          defaultBranch: 'main',
+        },
+      });
+      await prisma.ticket.create({
+        data: { userId: id, starterRepoId: repo.id, templateKey: 'card', content: {} },
+      });
+      return { id, cookies: cookiesOf(registered) };
+    };
+
+    it('gives the owner a new account and leaves nothing of the stranger in it', async () => {
+      const stranger = await strangerMovesIn();
+      const { location, cookies } = await signIn('google');
+      expect(location).toBe(`${env.CLIENT_URL}/dashboard`);
+
+      const owner = (await findUser())!;
+      expect(owner.id).not.toBe(stranger.id);
+      expect(owner).toMatchObject({ name: 'Abeba T', passwordHash: null, termsAcceptedAt: null });
+      expect(owner.emailVerifiedAt).toBeInstanceOf(Date);
+      for (const count of await Promise.all([
+        prisma.ticket.count({ where: { userId: owner.id } }),
+        prisma.starterRepo.count({ where: { userId: owner.id } }),
+        prisma.gitHubConnection.count(),
+        prisma.gitHubOAuthState.count(),
+        prisma.emailVerificationToken.count(),
+        prisma.passwordResetToken.count(),
+        prisma.refreshToken.count({ where: { userId: stranger.id, revokedAt: null } }),
+      ])) {
+        expect(count).toBe(0);
+      }
+
+      const old = await prisma.user.findUniqueOrThrow({ where: { id: stranger.id } });
+      expect(old.email).toBe(`replaced-${stranger.id}@replaced.invalid`);
+      expect(old.emailVerifiedAt).toBeNull();
+      expect(old.disabledAt).toBeInstanceOf(Date);
+      expect(old.disabledReason).toMatch(/^Replaced/);
+
+      // The access token of the stranger is still valid as a token.
+      expect((await open('/users/me', stranger.cookies)).status).toBe(403);
+      expect((await open('/github/connect', stranger.cookies)).status).toBe(403);
+      expect((await post('/auth/refresh', {}, stranger.cookies)).status).toBe(401);
+      expect((await post('/auth/login', { email: EMAIL, password: PASSWORD })).status).toBe(401);
+      const callback = await open('/github/callback?state=old-state&code=c');
+      expect(callback.headers.get('location')).toContain('reason=state_invalid');
+
+      // The owner can use the same track.
+      await prisma.gitHubConnection.create({ data: connection(owner.id) });
+      const repo = await post('/github/repo', { starterTemplate: 'react' }, cookies);
+      expect(repo.status).toBe(201);
+      expect(await prisma.starterRepo.count({ where: { userId: owner.id } })).toBe(1);
     });
 
-    await signIn('google');
+    it('refuses late writes of requests that started before', async () => {
+      const { id } = await strangerMovesIn();
+      const before = (await findUser())!;
+      await signIn('google');
+      const disabled = { statusCode: 403, code: 'ACCOUNT_DISABLED' };
 
-    expect(await findUser()).toMatchObject({
-      id: before.id,
-      name: 'Abeba T',
-      passwordHash: null,
-      termsAcceptedAt: null,
+      await expect(authService.changePassword(id, PASSWORD, 'other-password')).rejects.toMatchObject(
+        disabled,
+      );
+      const { refreshToken } = await authService.issueTokens(before);
+      await expect(authService.rotateRefreshToken(refreshToken)).rejects.toMatchObject(disabled);
+      const late = { userId: id, expiresAt: inOneHour() };
+      await prisma.passwordResetToken.create({ data: { ...late, tokenHash: hashToken('late') } });
+      await expect(authService.resetPassword('late', 'other-password')).rejects.toMatchObject(
+        disabled,
+      );
+      await prisma.emailVerificationToken.create({
+        data: { ...late, tokenHash: hashToken('late') },
+      });
+      await expect(authService.verifyEmail('late')).rejects.toMatchObject(disabled);
+
+      expect(await prisma.user.findUnique({ where: { id } })).toMatchObject({
+        passwordHash: before.passwordHash,
+        emailVerifiedAt: null,
+      });
+      expect((await findUser())!.passwordHash).toBeNull();
     });
-    expect(await prisma.gitHubConnection.count()).toBe(0);
-    const login = await post('/auth/login', { email: EMAIL, password: 'known-password' });
-    expect(login.status).toBe(401);
-    const refresh = await post('/auth/refresh', {}, cookiesOf(stranger));
-    expect(refresh.status).toBe(401);
+
+    it('keeps the new account clean when everything happens at the same moment', async () => {
+      const { id, cookies } = await strangerMovesIn();
+      await Promise.all([
+        signIn('google'),
+        signIn('github'),
+        post(
+          '/auth/change-password',
+          { currentPassword: PASSWORD, newPassword: 'other-password' },
+          cookies,
+        ),
+        post('/auth/refresh', {}, cookies),
+        post('/auth/login', { email: EMAIL, password: PASSWORD }),
+        authService.resetPassword('old-reset', 'other-password').catch(() => undefined),
+      ]);
+
+      const owner = (await findUser())!;
+      expect(owner.id).not.toBe(id);
+      expect(owner.passwordHash).toBeNull();
+      expect(await prisma.user.count()).toBe(2);
+      expect(await prisma.socialAccount.count({ where: { userId: owner.id } })).toBe(2);
+      // One for each sign-in of the owner.
+      expect(await prisma.refreshToken.count({ where: { userId: owner.id } })).toBe(2);
+    });
+
+    it('never sends an email to the old account', async () => {
+      const { id } = await strangerMovesIn();
+      await signIn('google');
+      const { email } = await prisma.user.findUniqueOrThrow({ where: { id } });
+      vi.mocked(emailService.sendPasswordResetEmail).mockClear();
+      vi.mocked(emailService.sendVerificationEmail).mockClear();
+
+      await authService.requestPasswordReset(email);
+      await authService.resendVerificationEmail(email);
+      expect(emailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+      expect(emailService.sendVerificationEmail).not.toHaveBeenCalled();
+
+      const send = vi.spyOn(emailService.emailProvider, 'send');
+      await emailService.sendPaymentResultEmail({ to: email, status: 'approved' });
+      expect(send).not.toHaveBeenCalled();
+    });
+  });
+
+  it('goes back to the page that the user wanted', async () => {
+    const wanted = '/tickets/1?tab=submissions';
+    expect((await signIn('google', {}, wanted)).location).toBe(`${env.CLIENT_URL}${wanted}`);
+
+    const cancelled = new URL((await signIn('google', { error: 'access_denied' }, wanted)).location!);
+    expect(cancelled.pathname).toBe('/login');
+    expect(Object.fromEntries(cancelled.searchParams)).toEqual({
+      social: 'cancelled',
+      from: wanted,
+    });
+  });
+
+  it('never goes to another website, also when the cookie was changed', async () => {
+    for (const from of ['//evil.example', 'https://evil.example', '/\\evil.example']) {
+      expect((await signIn('google', {}, from)).location).toBe(`${env.CLIENT_URL}/dashboard`);
+    }
+
+    const start = await open('/auth/social/google');
+    const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
+    const evil = Buffer.from('//evil.example').toString('base64url');
+    const back = await open(`/auth/social/google/callback?code=c&state=${state}`, {
+      socialFlow_google: `${state}.verifier.${evil}`,
+    });
+    expect(back.headers.get('location')).toBe(`${env.CLIENT_URL}/dashboard`);
   });
 
   it('does not trust an email that the provider did not verify', async () => {

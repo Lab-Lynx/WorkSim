@@ -28,9 +28,9 @@ Google also asks for a consent screen. Set it to "In production", or only the te
 |---|---|---|---|
 | EP-61 | GET | `/auth/providers` | `{ "providers": ["google", "github"] }`, only the providers that have keys |
 | EP-62 | GET | `/auth/social/:provider` | Sends the browser to the provider |
-| EP-63 | GET | `/auth/social/:provider/callback` | Signs the user in and sends the browser to `/dashboard` |
+| EP-63 | GET | `/auth/social/:provider/callback` | Signs the user in and sends the browser to `from` or `/dashboard` |
 
-EP-62 and EP-63 always answer with a redirect. After a problem they open `/login?social=<reason>`:
+EP-62 and EP-63 always answer with a redirect. After a problem they open `/login?social=<reason>`, with the same `from`:
 
 | Reason | Meaning |
 |---|---|
@@ -44,19 +44,30 @@ EP-62 and EP-63 always answer with a redirect. After a problem they open `/login
 ## Which account opens
 
 1. The Google or GitHub account was used here before → that account, even if the email changed.
-2. The provider verified the email and we have an account with it → we link them. The password still works.
+2. The provider verified the email and we have a **verified** account with it → we link them. The password still works.
 3. We have no account with this email → a new account. The email counts as verified. The app asks for the Terms.
 4. The provider did not verify the email → no sign-in.
 
-**An account whose email was never verified** gets special care in case 2. A stranger may have registered it with the email of another person and may know the password. So the password, the open sessions, the GitHub connection and the accepted Terms are removed before the owner gets the account.
+**An account whose email was never verified** is different. A stranger may have registered it with the email of another person, and may be logged in right now. So we never give that account to the owner:
+
+- The owner gets a **new** account with the email.
+- The old account is disabled. Its email becomes `replaced-<id>@replaced.invalid`, and we never send mail there. Its sessions, GitHub connection and email links are gone. Its repositories and tickets stay on it.
+- Everything that the stranger still does, also a request that is running at that moment, only reaches the old account and is refused.
+- An admin sees the old account as disabled, with the reason. Do not enable it.
+
+Often it is the same person, who registered first and forgot the email. They start again with the new account. If they made a repository before, GitHub says that the name exists, so they must choose another name or delete the old repository.
+
+An old account cannot have a payment, a pass, a ticket or a certificate from our API, because all of them need a verified email. If a very old one has a payment, it stays on the old account for support to look at.
 
 ## Accounts without a password
 
 - Login with a password gives the normal message "Invalid email or password".
 - "Forgot password" sends the normal email. The new password then works next to Google or GitHub.
 - "Change password" in Settings says to use "Forgot password".
+- A disabled account gets no email, and its links for a new password or for the email do not work.
 
 ## Safety
 
 - `state` and PKCE protect the flow. Both are in an httpOnly cookie for 10 minutes and work once.
+- `?from=/tickets/1` on EP-62 is the page that the user wanted. It goes back there after the sign-in. The server only accepts a path of our own app, and checks it again when it reads the cookie. Without it the user lands on `/dashboard`.
 - We do not keep any token of the provider.
