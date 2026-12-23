@@ -9,7 +9,7 @@ export const djangoFixNPlusOneTemplateV2: TicketTemplateV2 = {
   tier: 3,
   scenarioDomains: ['library', 'inventory', 'event-tickets', 'food-ordering'],
   whyItMatters: 'Optimizing N+1 query patterns with select_related and prefetch_related drastically reduces database latency.',
-  starterRequires: ['django.models', 'django.rest-framework', 'django.pytest'],
+  starterRequires: ['django.models', 'django.related-models', 'django.rest-framework', 'django.pytest'],
   starterMustNotContain: [],
   touchedFilesHint: ['app/views.py', 'tests/test_performance.py'],
   acceptanceCriteriaStructure: [

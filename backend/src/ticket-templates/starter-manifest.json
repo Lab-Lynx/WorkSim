@@ -16,13 +16,16 @@
     "node.zod",
     "node.auth-middleware",
     "node.jwt",
+    "node.user-model",
     "node.service-layer",
     "node.vitest",
     "node.supertest",
-    "node.postgres"
+    "node.sqlite",
+    "node.error-middleware"
   ],
   "django": [
     "django.models",
+    "django.related-models",
     "django.rest-framework",
     "django.auth",
     "django.sqlite",

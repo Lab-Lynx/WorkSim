@@ -9,7 +9,7 @@ export const nodeRoleAuthorizationTemplateV2: TicketTemplateV2 = {
   tier: 3,
   scenarioDomains: ['school-portal', 'clinic-booking', 'wallet-payments', 'event-tickets'],
   whyItMatters: 'Server-side authorization ensures sensitive operations and resources are strictly confined to permitted roles.',
-  starterRequires: ['node.express', 'node.auth-middleware', 'node.jwt'],
+  starterRequires: ['node.express', 'node.auth-middleware', 'node.jwt', 'node.user-model'],
   starterMustNotContain: [],
   touchedFilesHint: ['src/middlewares/auth.middleware.ts', 'src/routes/admin.routes.ts'],
   acceptanceCriteriaStructure: [

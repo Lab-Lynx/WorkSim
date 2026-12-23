@@ -317,6 +317,9 @@ export const createTicketBranch = async (
         'Your GitHub connection is no longer valid. Reconnect GitHub to continue',
       );
     }
+    if (err instanceof githubIntegration.GitHubRateLimitError) {
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, githubIntegration.GITHUB_RATE_LIMITED_MESSAGE);
+    }
     if (err instanceof githubIntegration.GitHubProviderError) {
       throw new ApiError(HTTP_STATUS.BAD_GATEWAY, `${BRANCH_CREATE_FAILED}. ${err.message}`);
     }
@@ -344,13 +347,23 @@ export const getCommitCiState = async (
   });
 };
 
+const GITHUB_RECONNECT = 'Your GitHub connection is no longer valid. Reconnect GitHub to continue';
+const GITHUB_ACCESS_DENIED =
+  'GitHub did not let us read your repository. Check that it still exists and that WorkSim has access, then try again';
+
 /**
- * Read branch/PR/diff for submitWork (Doc 8 getBranchSubmissionState).
+ * Run a GitHub read for a user. Typed GitHub errors become messages the user can act on. All of
+ * them can be tried again (502), except a revoked token: then the user must connect again (403).
  */
-export const getBranchSubmissionState = async (
+const readUserRepo = async <T>(
   userId: string,
-  branchName: string,
-): Promise<GitHubSubmissionState> => {
+  read: (access: {
+    owner: string;
+    repo: string;
+    defaultBranch: string;
+    accessToken: string;
+  }) => Promise<T>,
+): Promise<T> => {
   const connection = await prisma.gitHubConnection.findUnique({ where: { userId } });
   if (!connection) {
     throw new ApiError(HTTP_STATUS.FORBIDDEN, GITHUB_NOT_CONNECTED);
@@ -370,33 +383,60 @@ export const getBranchSubmissionState = async (
   }
 
   const accessToken = decryptGitHubToken(connection.accessTokenEncrypted);
-  let prResult;
   try {
-    prResult = await githubIntegration.getPullRequestAndDiff({
+    return await read({ owner, repo: repoName, defaultBranch: repo.defaultBranch, accessToken });
+  } catch (err: unknown) {
+    if (err instanceof ApiError) throw err;
+    if (err instanceof githubIntegration.GitHubTokenInvalidError) {
+      await prisma.gitHubConnection.delete({ where: { userId } }).catch(() => {});
+      throw new ApiError(HTTP_STATUS.FORBIDDEN, GITHUB_RECONNECT);
+    }
+    if (err instanceof githubIntegration.GitHubRateLimitError) {
+      logger.warn({ userId, retryAfterSeconds: err.retryAfterSeconds }, 'GitHub rate limit reached');
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, githubIntegration.GITHUB_RATE_LIMITED_MESSAGE);
+    }
+    if (err instanceof githubIntegration.GitHubAccessDeniedError) {
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, GITHUB_ACCESS_DENIED);
+    }
+    logger.error({ userId, err }, 'GitHub read failed');
+    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, PR_READ_FAILED);
+  }
+};
+
+/**
+ * Read branch/PR/diff for submitWork (Doc 8 getBranchSubmissionState).
+ */
+export const getBranchSubmissionState = (
+  userId: string,
+  branchName: string,
+): Promise<GitHubSubmissionState> =>
+  readUserRepo(userId, async ({ owner, repo, defaultBranch, accessToken }) => {
+    const pr = await githubIntegration.getPullRequestAndDiff({
       owner,
-      repo: repoName,
+      repo,
       branchName,
-      defaultBranch: repo.defaultBranch,
+      defaultBranch,
       accessToken,
     });
-  } catch (err: unknown) {
-    if (err instanceof ApiError && err.statusCode === HTTP_STATUS.FORBIDDEN) {
-      await prisma.gitHubConnection.delete({ where: { userId } }).catch(() => {});
-      throw new ApiError(
-        HTTP_STATUS.FORBIDDEN,
-        'Your GitHub connection is no longer valid. Reconnect GitHub to continue',
-      );
-    }
-    throw err;
-  }
+    return {
+      fullName: `${owner}/${repo}`,
+      branchName,
+      defaultBranch,
+      prNumber: pr.prNumber,
+      prUrl: pr.prUrl,
+      headSha: pr.headSha,
+      diff: pr.diff,
+    };
+  });
 
-  return {
-    fullName: repo.fullName,
-    branchName,
-    defaultBranch: repo.defaultBranch,
-    prNumber: prResult.prNumber,
-    prUrl: prResult.prUrl,
-    headSha: prResult.headSha,
-    diff: prResult.diff,
-  };
-};
+/**
+ * PR title, description, commits and, on attempt 2, what changed since attempt 1. The submission
+ * calls this once and saves the answer, so a retry judges the same text (D-6, FR-86).
+ */
+export const getPullRequestEvidence = (
+  userId: string,
+  input: { prNumber: number; headSha: string; previousHeadSha?: string },
+): Promise<githubIntegration.PullRequestEvidence> =>
+  readUserRepo(userId, ({ owner, repo, accessToken }) =>
+    githubIntegration.getPullRequestEvidence({ owner, repo, accessToken, ...input }),
+  );

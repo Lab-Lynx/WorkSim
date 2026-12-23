@@ -9,7 +9,7 @@ export const nodeLoginHashingTemplateV2: TicketTemplateV2 = {
   tier: 2,
   scenarioDomains: ['school-portal', 'wallet-payments', 'clinic-booking', 'delivery-tracking'],
   whyItMatters: 'Secure password hashing with strong salt factors prevents credential exposure during database breaches.',
-  starterRequires: ['node.express', 'node.prisma', 'node.jwt'],
+  starterRequires: ['node.express', 'node.prisma', 'node.jwt', 'node.user-model'],
   starterMustNotContain: [],
   touchedFilesHint: ['src/services/auth.service.ts', 'src/utils/passwords.ts'],
   acceptanceCriteriaStructure: [

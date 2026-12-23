@@ -25,6 +25,11 @@ When you fix one, change its status in the same PR.
 | 10 | Paying by Chapa again after a pass has ended fails. The old subscription keeps the status `active`, and the database allows only one such row per user | The user paid but gets no pass. Only matters when Chapa is switched on. The new CBE and Telebirr code handles this: `startOrExtendPass` in `subscription.service.ts` | `payment-settlement.service.ts` | reading (a test showed it in the new code) | open |
 | 11 | When Mailjet refuses an email, `emailProvider.send` does not throw. Only the reminder job checks the new `delivered: false` answer | After a failed sign-up, reset or payment email, the app logs it as sent and tells the user it was sent. The `EmailLog` row is right | The other send functions in `email.service.ts` | reading | open |
 | 12 | The Mailjet call has no timeout | If Mailjet hangs, the request that sends the email hangs too, for example a payment check | `integrations/mailjet.ts` | reading | open |
+| 13 | The ticket `react-fix-stale-state` asks to repair a failing test, but the starter has no such component and no failing test. A failing test in the starter would also break CI for every other ticket | The student cannot do the ticket as written | `react-fix-stale-state.template.ts` | reading | open |
+| 14 | The ticket `node-error-middleware` asks for a central error handler, but the Express starter already has one | Most of the ticket is done before the student starts | `node-error-middleware.template.ts`, `starterMustNotContain` | reading | open |
+| 15 | Some new tickets point to folders that the starters do not have: `src/middlewares/` (it is `src/middleware/`) and `app/` in Django (it is `core/`) | The student looks for files in the wrong place | `touchedFilesHint` in the tier 2 and 3 templates | reading | open |
+| 16 | The React starter has no server, but some tickets ask to load data from an API | The student can test with a fake `fetch`, but sees no data in the browser | React starter | reading | open |
+| 17 | When GitHub refuses to create a repository or branch, its own error text is shown to the user | Confusing text. Rate limits are already fixed | `createStarterRepository`, `createTicketBranch` | reading | open |
 
 ## Small
 
@@ -38,5 +43,6 @@ When you fix one, change its status in the same PR.
 
 - Production does not start without `JOB_SECRET`, the Mailjet keys and `VERIFY_ET_API_KEY`. `VERIFY_ET_API_KEY` is not needed when `PAYMENT_VERIFIER=manual_only`.
 - The daily jobs workflow needs the repository secrets `API_BASE_URL` and `JOB_SECRET`. Without them it fails every day once it is on `main`.
+- Repositories that students created before the starter changes (#462, #463, #464) keep the old starter. Tickets that need the new parts do not fit them.
 - If `PAYMENT_CHAPA_ENABLED` is off, Chapa webhooks get 404 too. Do not switch it off while Chapa payments are still open.
 - The Vercel check fails on #673 and #674 because of a limit of the Hobby plan, not because of the code.
