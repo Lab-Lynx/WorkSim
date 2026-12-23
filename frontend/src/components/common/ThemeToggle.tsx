@@ -56,8 +56,8 @@ export default function ThemeToggle({
       variant="ghost"
       size={collapsed ? 'icon' : 'default'}
       className={cn(
-        'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-        !collapsed && 'w-full justify-start gap-3 rounded-2xl px-3',
+        'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+        !collapsed && 'w-full justify-start gap-3 px-3 font-normal',
         collapsed && 'size-8',
         className,
       )}
@@ -70,7 +70,7 @@ export default function ThemeToggle({
       ) : (
         <Moon className="size-4 shrink-0" aria-hidden="true" />
       )}
-      {!collapsed && <span className="text-sm font-medium">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>}
+      {!collapsed && <span className="text-sm">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>}
     </Button>
   );
 }

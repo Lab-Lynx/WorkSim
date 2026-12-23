@@ -31,6 +31,7 @@ import { mapApiError, type UiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
 import { PLAN, ROUTES } from '@/constants';
 import type { GitHubConnectionSummary, Ticket } from '@/types';
+import PageHeading from '@/components/common/PageHeading';
 
 function StatCard({
   icon: Icon,
@@ -173,9 +174,9 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
-      <h1 className="font-heading text-3xl font-medium tracking-tight text-balance md:text-4xl">
+      <PageHeading>
         Welcome back, {firstName}
-      </h1>
+      </PageHeading>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard

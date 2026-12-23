@@ -35,6 +35,7 @@ import PasswordInput from '@/components/common/PasswordInput';
 import SubmitButton from '@/components/common/SubmitButton';
 import FormRootError from '@/components/common/FormRootError';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import PageHeading from '@/components/common/PageHeading';
 
 function initials(name?: string) {
   if (!name) return 'WS';
@@ -117,12 +118,9 @@ export default function SettingsPage(): React.JSX.Element {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6">
-      <h1
-        tabIndex={-1}
-        className="font-heading text-2xl font-medium tracking-tight text-foreground outline-none"
-      >
+      <PageHeading>
         Settings
-      </h1>
+      </PageHeading>
 
       {meQuery.isPending && (
         <div role="status" aria-label="Loading account details" className="flex items-center space-x-4 animate-pulse">

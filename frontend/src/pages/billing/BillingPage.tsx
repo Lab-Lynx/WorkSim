@@ -19,6 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import PageHeading from '@/components/common/PageHeading';
 
 const planFeatures = [
   'Unlimited assigned tickets each month',
@@ -72,7 +73,7 @@ export function BillingPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6">
-      <h1 className="font-heading text-2xl font-medium tracking-tight">Billing</h1>
+      <PageHeading>Billing</PageHeading>
 
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-4">
