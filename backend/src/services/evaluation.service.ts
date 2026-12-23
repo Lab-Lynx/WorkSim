@@ -23,6 +23,9 @@ import type {
   TicketContent,
 } from '../types/domain.js';
 
+/** Stored with every evaluation. Change it when the evaluator prompt changes. */
+const EVALUATION_PROMPT_VERSION = '1';
+
 export function calculateWeightedScore(scores: RubricScores): number {
   return calculateRubricWeightedScore(scores);
 }
@@ -304,7 +307,7 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
         totalScore,
         communicationBreakdown: communicationBreakdown as unknown as Prisma.InputJsonValue,
         model: env.GROQ_MODEL,
-        promptVersion: 1,
+        promptVersion: EVALUATION_PROMPT_VERSION,
       },
     });
   } catch (err: unknown) {

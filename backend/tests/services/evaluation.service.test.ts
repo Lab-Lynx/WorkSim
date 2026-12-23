@@ -756,7 +756,7 @@ describe('evaluation.service (Doc 8 §8.10, Doc 9 §9.2.12)', () => {
           tips: ['Great communication throughout'],
         } as unknown as Prisma.JsonValue,
         model: 'llama-3.3-70b-versatile',
-        promptVersion: 1,
+        promptVersion: '1',
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -771,7 +771,7 @@ describe('evaluation.service (Doc 8 §8.10, Doc 9 §9.2.12)', () => {
           data: expect.objectContaining({
             submissionId: submissionWithEvidence.id,
             model: expect.any(String),
-            promptVersion: 1,
+            promptVersion: '1',
             communicationBreakdown: expect.objectContaining({
               mentorQuestions: 85,
               prAndCommits: 80,

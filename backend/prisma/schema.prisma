@@ -315,7 +315,7 @@ model Evaluation {
   totalScore             Decimal?   @db.Decimal(5, 2)
   communicationBreakdown Json?
   model                  String?    @db.VarChar(60)
-  promptVersion          Int?       @default(1)
+  promptVersion          String?    @default("1") @db.VarChar(20)
   createdAt              DateTime   @default(now())
 }
 
