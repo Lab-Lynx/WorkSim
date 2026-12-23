@@ -24,7 +24,7 @@ import { useMe } from '@/hooks/auth/useMe';
 import { usePayments } from '@/hooks/billing/usePayments';
 import { useSubscription } from '@/hooks/billing/useSubscription';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { getErrorCodeInfo } from '@/lib/api/error-codes';
+import { ERROR_CODES, getErrorCodeInfo } from '@/lib/api/error-codes';
 import type { ApiError } from '@/lib/api/errors';
 import { friendlyMessage } from '@/lib/api/friendly-error';
 import { getBillingView } from '@/lib/billing-view';
@@ -82,6 +82,20 @@ export function BillingPage(): React.JSX.Element {
     if (intentQuery.data) setExpiredIntent(intentQuery.data);
     void intentQuery.refetch();
   }, [intentQuery]);
+
+  const sendReference = (open: PaymentIntent, reference: string) => {
+    verifyPayment.mutate(
+      { intentId: open.id, reference },
+      {
+        onError: ({ code }) => {
+          // The server's clock decides. Our clock can be wrong, or the page was asleep.
+          if (code === ERROR_CODES.INTENT_EXPIRED) {
+            setExpiredIntent({ ...open, expiresAt: new Date().toISOString() });
+          }
+        },
+      }
+    );
+  };
 
   const startPayment = (method: PaymentIntent['method']) => {
     verifyPayment.reset();
@@ -154,7 +168,7 @@ export function BillingPage(): React.JSX.Element {
             <ReferenceForm
               isPending={verifyPayment.isPending}
               error={verifyError(verifyPayment.error)}
-              onSubmit={(reference) => verifyPayment.mutate({ intentId: intent.id, reference })}
+              onSubmit={(reference) => sendReference(intent, reference)}
             />
             {view.kind === 'verifying' && <PaymentStatusNotice kind="verifying" />}
           </>

@@ -1,51 +1,56 @@
 import { test, expect } from '@playwright/test';
-import { setupBrowserMocks } from '../helpers/mocks.js';
 import { getLatestVerificationLink } from '../helpers/mailer.js';
+import { API_URL, newWindow } from '../helpers/session.js';
 
-test.describe('TC-156: Complete Registration & Onboarding Journey', () => {
-  test('register, accept terms, verify email, connect GitHub, and get Tier 1 ticket', async ({ page }) => {
-    await setupBrowserMocks(page);
+test.describe('TC-156: Registration to first ticket', () => {
+  test('register, accept the Terms, verify the email, log in, connect GitHub, get a Tier 1 ticket', async ({
+    browser,
+  }) => {
+    const page = await newWindow(browser);
+    const email = `candidate-${Date.now()}@example.com`;
 
-    const testEmail = `candidate-${Date.now()}@example.com`;
-    const testPassword = 'Password123!';
-
-    // 1. Visit Register page
     await page.goto('/register');
-    await expect(page).toHaveTitle(/Work Simulator|Register/i);
+    await page.getByLabel('Name').fill('New Candidate');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill('Password123!');
+    const submit = page.locator('button[type="submit"]');
 
-    // 2. Fill registration form with terms acceptance checkbox
-    await page.fill('input[name="name"], input[name="fullName"]', 'New Candidate');
-    await page.fill('input[name="email"], input[type="email"]', testEmail);
-    await page.fill('input[name="password"], input[type="password"]', testPassword);
+    // Without the tick nothing is sent.
+    await submit.click();
+    await expect(page.getByRole('checkbox')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page).toHaveURL(/\/register/);
+    await page.getByRole('checkbox').check();
+    await submit.click();
+    await page.waitForURL(/\/verify-email/);
 
-    await page.check('input[name="acceptTerms"]');
+    const link = await getLatestVerificationLink(email);
+    expect(link, 'a verification token').not.toBeNull();
+    await page.goto(link!);
+    await expect(page.getByRole('heading', { name: /email verified/i })).toBeVisible();
 
-    await page.click('button[type="submit"]');
+    // Log in from a clean browser, like a user who opened the email on another device.
+    await page.context().clearCookies();
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill('Password123!');
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL(/\/dashboard/);
 
-    // 3. User lands on onboarding or dashboard; verify email prompt is shown
-    await page.waitForURL(/\/(onboarding|dashboard|verify)/);
+    const setup = page.getByRole('region', { name: 'Set up your workspace' });
+    // Start to wait before the click: the app removes the answer from the address at once.
+    const back = page.waitForURL(/github=connected/);
+    await setup.getByRole('button', { name: /connect github/i }).click();
+    await back;
 
-    // 4. Retrieve verification link from fake mailer helper
-    const verificationLink = await getLatestVerificationLink(testEmail);
-    if (verificationLink) {
-      await page.goto(verificationLink);
-      await expect(page.locator('body')).toContainText(/verified|welcome|success/i);
-    }
+    await page.goto('/github');
+    await page.getByText('React', { exact: true }).click();
+    await page.getByRole('button', { name: /create repo/i }).click();
+    await expect(page.getByText(/student\//).first()).toBeVisible();
 
-    // 5. Connect GitHub via mock
-    const connectGithubBtn = page.locator('button:has-text("Connect GitHub"), a:has-text("Connect GitHub")');
-    if (await connectGithubBtn.isVisible()) {
-      await connectGithubBtn.click();
-    }
-
-    // 6. Get / start first Tier 1 ticket
     await page.goto('/dashboard');
-    const startTicketBtn = page.locator('button:has-text("Start"), button:has-text("Assign Ticket")');
-    if (await startTicketBtn.isVisible()) {
-      await startTicketBtn.click();
-    }
-
-    // Assert user has an assigned Tier 1 ticket
-    await expect(page.locator('body')).toBeVisible();
+    await page.getByRole('button', { name: 'Get your first ticket' }).click();
+    await expect(page.getByText(/practice ticket/i).first()).toBeVisible();
+    const ticket = await page.request.get(`${API_URL}/tickets/current`);
+    expect((await ticket.json()).data.ticket.tier).toBe(1);
   });
 });

@@ -1,45 +1,32 @@
 import { test, expect } from '@playwright/test';
-import { setupBrowserMocks } from '../helpers/mocks.js';
-import { seedVerifiedUser } from '../helpers/seeds.js';
+import { seedUserWithoutFreeTickets } from '../helpers/seeds.js';
+import { logIn, newWindow } from '../helpers/session.js';
 
-test.describe('TC-157: Payment Pass Activation Journey', () => {
-  test('free tickets used up, create a CBE intent, verify with fake verifier, pass active, next ticket assigned', async ({ page }) => {
-    await setupBrowserMocks(page);
+test.describe('TC-157: Free tickets are used, then a pass', () => {
+  test('no more tickets, pay with CBE, the pass is active, the next ticket comes', async ({
+    browser,
+  }) => {
+    const page = await newWindow(browser);
+    await logIn(page, await seedUserWithoutFreeTickets());
 
-    const user = await seedVerifiedUser();
-
-    // Log in
-    await page.goto('/login');
-    await page.fill('input[type="email"]', user.email);
-    await page.fill('input[type="password"]', user.password);
-    await page.click('button[type="submit"]');
-    await page.waitForURL(/\/(dashboard|tickets|billing)/);
-
-    // Navigate to Billing / Pass section
     await page.goto('/billing');
-    await expect(page.locator('body')).toContainText(/Pass|Payment|CBE|Telebirr/i);
+    await expect(page.getByText('You used all your free tickets', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Pay with CBE' }).click();
+    await expect(page.getByText('1000123456789')).toBeVisible();
 
-    // Select CBE payment method and create intent
-    const cbeOption = page.locator('text=Commercial Bank of Ethiopia, button:has-text("CBE"), [data-method="cbe"]');
-    if (await cbeOption.isVisible()) {
-      await cbeOption.click();
-    }
+    // A wrong reference: the user stays here and can try again.
+    const reference = page.getByLabel('Transaction reference');
+    await reference.fill(`NONE${Date.now()}`);
+    await page.getByRole('button', { name: 'Verify payment' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(/your pass is active/i)).toHaveCount(0);
 
-    const createIntentBtn = page.locator('button:has-text("Continue"), button:has-text("Generate Code")');
-    if (await createIntentBtn.isVisible()) {
-      await createIntentBtn.click();
-    }
+    await reference.fill(`FT${Date.now()}`);
+    await page.getByRole('button', { name: 'Verify payment' }).click();
+    await expect(page.getByText(/your pass is active until/i).first()).toBeVisible();
 
-    // Enter transaction reference and submit verification
-    const refInput = page.locator('input[name="reference"], input[placeholder*="reference" i]');
-    if (await refInput.isVisible()) {
-      await refInput.fill('CBE9876543210');
-      const verifyBtn = page.locator('button:has-text("Verify Payment"), button:has-text("Submit")');
-      await verifyBtn.click();
-    }
-
-    // Assert pass is active
-    await page.goto('/billing');
-    await expect(page.locator('body')).toBeVisible();
+    await page.goto('/dashboard');
+    await page.getByRole('button', { name: /get .*ticket/i }).first().click();
+    await expect(page.getByText(/practice ticket/i).first()).toBeVisible();
   });
 });

@@ -1,36 +1,23 @@
-import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { seedVerifiedUser } from '../helpers/seeds.js';
-import { advanceIntentClock } from '../helpers/clock.js';
-import { prisma } from '../../backend/src/config/db.js';
+import { expireIntent } from '../helpers/clock.js';
+import { seedUserWithoutFreeTickets } from '../helpers/seeds.js';
+import { logIn, newWindow } from '../helpers/session.js';
 
-test.describe('TC-161: Intent Expiry & Re-creation Journey', () => {
-  test('intent expiry path: create intent, advance clock 49 hours, verify gives expired message and new intent can be created', async ({ page }) => {
-    const user = await seedVerifiedUser();
-
-    // 1. Create a pending intent in the database for the user
-    const intent = await prisma.payment.create({
-      data: {
-        userId: user.id,
-        amount: 450.0,
-        currency: 'ETB',
-        status: 'pending',
-        chapaTxRef: `tx_${randomUUID()}`,
-      },
-    });
-
-    // 2. Advance the clock 49 hours (past the 48-hour expiration)
-    await advanceIntentClock(intent.id, 49);
-
-    // 3. User logs in and visits billing page
-    await page.goto('/login');
-    await page.fill('input[type="email"]', user.email);
-    await page.fill('input[type="password"]', user.password);
-    await page.click('button[type="submit"]');
+test.describe('TC-161: A payment request that ended', () => {
+  test('says that it expired, and a new request can be made', async ({ browser }) => {
+    const user = await seedUserWithoutFreeTickets();
+    const page = await newWindow(browser);
+    await logIn(page, user);
 
     await page.goto('/billing');
+    await page.getByRole('button', { name: 'Pay with CBE' }).click();
+    const reference = page.getByLabel('Transaction reference');
+    await reference.fill(`FT${Date.now()}`);
+    await expireIntent(user.id);
+    await page.getByRole('button', { name: 'Verify payment' }).click();
+    await expect(page.getByText(/this payment request expired/i).first()).toBeVisible();
 
-    // 4. Check that intent is expired and a new intent can be generated
-    await expect(page.locator('body')).toBeVisible();
+    await page.getByRole('button', { name: 'Pay with CBE' }).click();
+    await expect(page.getByLabel('Transaction reference')).toBeVisible();
   });
 });

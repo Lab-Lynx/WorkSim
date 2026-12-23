@@ -1,18 +1,12 @@
 import { prisma } from '../../backend/src/config/db.js';
 
-/**
- * Clock advance helper for Playwright browser journeys (Doc 17 §17.1, §17.10 TC-161).
- * Moves the intent's creation time into the past (e.g. 49 hours ago).
- * Payment has no expiresAt column yet, so createdAt is the only clock to move.
- */
-export async function advanceIntentClock(intentId: string, hours = 49): Promise<void> {
-  const pastDate = new Date(Date.now() - hours * 60 * 60 * 1000);
-  await prisma.payment.update({
-    where: { id: intentId },
-    data: {
-      createdAt: pastDate,
-    },
+/** The open payment request of a user ended some hours ago (TC-161). */
+export async function expireIntent(userId: string, hoursAgo = 1): Promise<void> {
+  const { count } = await prisma.payment.updateMany({
+    where: { userId, status: 'pending' },
+    data: { expiresAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000) },
   });
+  if (count !== 1) throw new Error(`Expected one open payment request, found ${count}`);
 }
 
 /**

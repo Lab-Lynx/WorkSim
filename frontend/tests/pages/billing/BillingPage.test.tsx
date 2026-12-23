@@ -201,6 +201,18 @@ describe('BillingPage', () => {
     expect(calls.filter((call) => call === 'GET /payments/info')).toHaveLength(2);
   });
 
+  it('explains it when only the server knows that the request expired', async () => {
+    server.intent = openIntent();
+    server.verify = () => {
+      server.intent = null;
+      throw new ApiError(409, 'This payment code has expired.', 'api', undefined, 'INTENT_EXPIRED');
+    };
+    renderPage();
+    await sendReference();
+    expect(await screen.findByText(/this payment request expired/i)).toBeInTheDocument();
+    expect(await pay()).toBeEnabled();
+  });
+
   it('explains an expired request, and offers a new one', async () => {
     server.intent = { ...openIntent(), expiresAt: new Date(Date.now() - 1000).toISOString() };
     renderPage();
