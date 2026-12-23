@@ -557,4 +557,18 @@ describe('API client — frontend/src/lib/api/client.ts', () => {
       expect(allLoggedText).not.toContain(SECRET);
     });
   });
+
+  it('keeps the error code of the envelope', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      createMockResponse(
+        { ...createEnvelope(null, 409, 'Expired', false), code: 'INTENT_EXPIRED' },
+        409
+      )
+    );
+
+    await expect(apiRequest('POST', '/payments/intents/1/verify')).rejects.toMatchObject({
+      status: 409,
+      code: 'INTENT_EXPIRED',
+    });
+  });
 });

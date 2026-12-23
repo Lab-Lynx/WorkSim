@@ -22,6 +22,22 @@ describe('queryKeys', () => {
     ]);
   });
 
+  it('defines the product-phase keys and no guest key', () => {
+    expect(queryKeys).not.toHaveProperty('guestLogin');
+    expect(queryKeys.paymentInfo).toEqual(['payment-info']);
+    expect(queryKeys.currentIntent).toEqual(['payment-intent', 'current']);
+    expect(queryKeys.publicCertificate('abc')).toEqual(['public-certificate', 'abc']);
+    expect(queryKeys.admin.users('abeba')).toEqual(['admin', 'users', 'abeba']);
+    expect(queryKeys.admin.auditLog('')).toEqual(['admin', 'audit-log', '']);
+  });
+
+  it('refreshes all admin lists without refreshing every open detail page', () => {
+    const { admin } = queryKeys;
+    expect(admin.payments('under_review').slice(0, 2)).toEqual(admin.paymentLists);
+    expect(admin.payment('p1').slice(0, 2)).not.toEqual(admin.paymentLists);
+    expect(admin.user('u1').slice(0, 2)).not.toEqual(admin.userLists);
+  });
+
   it('does not define the bare ticket prefix as an invalidation key', () => {
     expect(queryKeys).not.toHaveProperty('ticketPrefix');
     expect(queryKeys.currentTicket).not.toEqual(['ticket']);
