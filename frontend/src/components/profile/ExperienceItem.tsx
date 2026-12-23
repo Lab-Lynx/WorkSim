@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProfileItem } from '@/types';
 import { formatDate } from '@/lib/format';
-import ScoreBreakdown from '@/components/ticket/ScoreBreakdown';
+import ScoreBreakdown from '@/features/tickets/components/ScoreBreakdown';
 
 export interface ExperienceItemProps {
   item: ProfileItem;

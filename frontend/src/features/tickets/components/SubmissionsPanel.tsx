@@ -1,7 +1,7 @@
 import type { Submission, SubmissionAttempt } from '@/types';
 import type { TicketPhaseInfo } from '@/lib/ticket-phase';
 import EmptyState from '@/components/common/EmptyState';
-import SubmissionCard from '@/components/ticket/SubmissionCard';
+import SubmissionCard from '@/features/tickets/components/SubmissionCard';
 
 export interface SubmissionsPanelProps {
 	ticketId: string;

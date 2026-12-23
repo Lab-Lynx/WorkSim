@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import TicketActionBar from '@/components/ticket/TicketActionBar';
+import TicketActionBar from '@/features/tickets/components/TicketActionBar';
 import type { TicketPhaseInfo } from '@/lib/ticket-phase';
 import type { UiError } from '@/lib/api/errors';
 

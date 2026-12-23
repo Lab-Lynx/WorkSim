@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import FormattedText from '@/components/common/FormattedText';
 import type { MentorMessage } from '@/types';
 import type { UiError } from '@/lib/api/errors';
 
@@ -28,18 +29,16 @@ function Bubble({ speaker, content, ariaLabel, children }: BubbleProps): React.J
 	return (
 		<article
 			aria-label={ariaLabel}
-			className={`flex max-w-[85%] flex-col gap-1 ${isUser ? 'items-end self-end' : 'items-start self-start'}`}
+			className={`flex min-w-0 flex-col gap-1 ${isUser ? 'max-w-[85%] items-end self-end' : 'max-w-full items-start self-start'}`}
 		>
 			<p className="px-1 text-xs font-medium text-muted-foreground">{speaker}</p>
-			<p
-				className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
-					isUser
-						? 'rounded-br-md bg-primary text-primary-foreground'
-						: 'rounded-bl-md bg-secondary text-secondary-foreground'
-				}`}
-			>
-				{content}
-			</p>
+			{isUser ? (
+				<p className="rounded-xl rounded-br-sm bg-primary px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap text-primary-foreground">
+					{content}
+				</p>
+			) : (
+				<FormattedText text={content} className="rounded-xl bg-muted px-4 py-3" />
+			)}
 			{children}
 		</article>
 	);
@@ -51,20 +50,26 @@ export default function MentorMessageList({
 	canRetry,
 	onRetry,
 }: MentorMessageListProps): React.JSX.Element {
-	const endRef = useRef<HTMLDivElement>(null);
+	const logRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		const end = endRef.current;
-		if (!end || typeof end.scrollIntoView !== 'function') return;
+		const log = logRef.current;
+		if (!log || typeof log.scrollTo !== 'function') return;
 
 		const prefersReducedMotion =
 			typeof window.matchMedia === 'function' &&
 			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		end.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'nearest' });
+		// Only the list scrolls. `scrollIntoView` also moved the whole page down on a phone.
+		log.scrollTo({ top: log.scrollHeight, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
 	}, [messages.length, pending]);
 
 	return (
-		<div role="log" aria-live="polite" className="scrollbar-thin flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+		<div
+			ref={logRef}
+			role="log"
+			aria-live="polite"
+			className="scrollbar-thin flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+		>
 			{messages.map((message) => (
 				<Bubble
 					key={message.id}
@@ -92,7 +97,6 @@ export default function MentorMessageList({
 					)}
 				</Bubble>
 			)}
-			<div ref={endRef} aria-hidden="true" />
 		</div>
 	);
 }

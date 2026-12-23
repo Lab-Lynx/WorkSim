@@ -43,15 +43,20 @@ export default function TicketActionBar({
 	const isPending = action !== null && pendingAction === action;
 
 	return (
-		<section aria-label="Ticket action" className="space-y-3 border-y border-border py-4">
+		<section aria-label="Ticket action" className="w-full shrink-0 space-y-3 md:max-w-80">
 			{phase.isProcessing ? (
 				<p role="status" className="text-sm text-muted-foreground">{phaseCopy[phase.key]}</p>
 			) : (
-				<p className="text-sm text-foreground">{phaseCopy[phase.key]}</p>
+				<p className="text-sm font-medium text-foreground">{phaseCopy[phase.key]}</p>
 			)}
 
 			{action && copy && (
-				<div className="flex flex-wrap items-center gap-3">
+				<div className="flex flex-col items-start gap-3">
+					{action === 'submit' && (
+						<p className="text-xs leading-relaxed text-muted-foreground">
+							Your first submission gets feedback only, no score. You can then revise and resubmit once for your final score.
+						</p>
+					)}
 					<SubmitButton
 						type="button"
 						isPending={isPending}
@@ -61,11 +66,6 @@ export default function TicketActionBar({
 					>
 						{copy.label}
 					</SubmitButton>
-					{action === 'submit' && (
-						<p className="basis-full text-xs text-muted-foreground">
-							Your first submission gets feedback only, no score. You can then revise and resubmit once for your final score.
-						</p>
-					)}
 				</div>
 			)}
 

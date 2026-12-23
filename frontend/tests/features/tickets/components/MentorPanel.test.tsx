@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import MentorPanel from '@/components/ticket/MentorPanel';
+import MentorPanel from '@/features/tickets/components/MentorPanel';
 
 const mocks = vi.hoisted(() => ({
   useMessages: vi.fn(),
