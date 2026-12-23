@@ -411,7 +411,7 @@ Default range: the last 30 days. Cached for 15 seconds.
 - `funnel` also has `conversion`: the share of each stage compared with the stage before it, from 0 to 1.
 - `dailySignups` and `revenue.byDay` have an entry for every day, also when it is zero.
 - `passes`, `processingOver15Min` and `email` are about now or today, not about the range.
-- Failure rates go from 0 to 1. `ci`: submissions with failed CI, of all with a CI result. `evaluation`: submissions that failed after CI passed, of all that finished after CI passed. `paymentVerification`: checks that did not end as verified, of all checks.
+- Failure rates go from 0 to 1. `ci`: submissions with failed CI, of all with a CI result. `evaluation`: submissions that failed after CI passed, of all that finished after CI passed. `paymentVerification`: checks that Verify.ET could not do, of all checks. A wrong reference or a low amount does not count (D-38).
 
 ### EP-41 GET /admin/payments?status=under_review&cursor=&limit=
 Cursor list, newest first, limit up to 50. Items: id, user (id, name, email), provider, amount, status, reference (full), createdAt.

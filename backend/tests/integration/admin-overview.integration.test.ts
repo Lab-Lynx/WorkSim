@@ -206,7 +206,7 @@ describe('admin overview (EP-40)', () => {
       WHERE "id" = ${ids[7]}`;
     const payment = await createPayment(id, {});
     await prisma.paymentAttempt.createMany({
-      data: (['verified', 'verified', 'verified', 'not_found'] as const).map((outcome) => ({
+      data: (['verified', 'not_found', 'amount_too_low', 'provider_unavailable'] as const).map((outcome) => ({
         paymentId: payment.id, userId: id, reference: 'FT123456', outcome, createdAt: at('2026-11-02'),
       })),
     });
@@ -216,6 +216,7 @@ describe('admin overview (EP-40)', () => {
       byStatus: { completed: 3, failed: 2, awaiting_ci: 2, evaluating: 1 },
       processingOver15Min: 2,
     });
+    // Only the check that our provider could not do counts. The user's own mistakes do not.
     expect(data.failureRates).toEqual({ evaluation: 0.25, ci: 0.1667, paymentVerification: 0.25 });
   });
 

@@ -81,7 +81,7 @@ Priority: Must, Should, Could.
 | FR-93 | Anyone can open `/verify/:publicId` without logging in. The page shows valid or revoked, name, issue date, task count, average, the four rubric averages, concepts practiced, stacks used, and the disclaimer (A-91, A-103). It shows no email and no repository links. | Must | UC-44 |
 | FR-94 | The user can copy the link, print the certificate page to PDF, and use an "Add to LinkedIn" link. | Should | UC-43 |
 | FR-95 | A revoked certificate stays at its address and shows "Revoked" with the date. | Should | UC-37, UC-44 |
-| FR-96 | One certificate per user. Only an admin can re-issue. | Must | UC-43 |
+| FR-96 | One certificate per user. A revoked certificate is not issued again (D-36). | Must | UC-43 |
 
 ### 13.1.7 Landing, guides and legal
 
