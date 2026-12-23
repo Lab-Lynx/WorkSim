@@ -1,5 +1,6 @@
 import { PaymentStatus, SubscriptionStatus } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { startOrExtendPass } from './subscription.service.js';
 
 export type PaymentOutcome = 'succeeded' | 'failed';
 
@@ -22,21 +23,7 @@ export const settleChapaPayment = async (
         where: { id: payment.id },
         data: { status: PaymentStatus.succeeded, paidAt },
       });
-      const current = await tx.subscription.findFirst({
-        where: { userId: payment.userId, currentPeriodEnd: { gt: paidAt } },
-      });
-      if (!current) {
-        const currentPeriodEnd = new Date(paidAt);
-        currentPeriodEnd.setMonth(currentPeriodEnd.getMonth() + 1);
-        await tx.subscription.create({
-          data: {
-            userId: payment.userId,
-            status: SubscriptionStatus.active,
-            currentPeriodEnd,
-            payments: { connect: { id: payment.id } },
-          },
-        });
-      }
+      await startOrExtendPass(tx, payment.userId, payment.id, paidAt);
     } else {
       await tx.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.failed } });
       await tx.subscription.updateMany({

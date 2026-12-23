@@ -46,6 +46,12 @@ describe('payment validators', () => {
     expect(rejectPaymentSchema.safeParse({ params: { paymentId: id }, body: { reason } }).success).toBe(ok);
   });
 
+  it('removes a null character from the reason and the note, because Postgres cannot store it', () => {
+    const params = { paymentId: id };
+    expect(rejectPaymentSchema.parse({ params, body: { reason: 'Wrong\u0000 amount' } }).body.reason).toBe('Wrong amount');
+    expect(approvePaymentSchema.parse({ params, body: { note: 'ok\u0000' } }).body.note).toBe('ok');
+  });
+
   it('list filters have defaults and limits', () => {
     expect(listAdminPaymentsSchema.parse({ query: {} }).query).toEqual({ status: 'under_review', limit: 20 });
     expect(listAdminPaymentsSchema.parse({ query: { limit: '50', status: 'rejected' } }).query).toEqual({
