@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+import { getAllTicketTemplatesV2 } from '../../src/ticket-templates/index.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ApiError from '../../src/utils/ApiError.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
@@ -9,8 +11,8 @@ const starterRepoFindMany = vi.fn();
 const ticketFindUnique = vi.fn();
 const ticketFindFirst = vi.fn();
 const starterRepoCreate = vi.fn();
-const tryLock = vi.fn(async () => [{ locked: true }]);
-
+const starterRepoFindUnique = vi.fn();
+const ticketUpdateMany = vi.fn();
 const createBranch = vi.fn();
 const createStarterRepository = vi.fn();
 const getPullRequestAndDiff = vi.fn();
@@ -18,13 +20,17 @@ const getPullRequestEvidenceFromGitHub = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
-    $transaction: (run: (tx: unknown) => unknown) => run({ $queryRaw: tryLock }),
     gitHubConnection: {
       findUnique: gitHubConnectionFindUnique,
       delete: gitHubConnectionDelete,
     },
-    ticket: { findUnique: ticketFindUnique, findFirst: ticketFindFirst },
+    ticket: {
+      findUnique: ticketFindUnique,
+      findFirst: ticketFindFirst,
+      updateMany: ticketUpdateMany,
+    },
     starterRepo: {
+      findUnique: starterRepoFindUnique,
       findMany: starterRepoFindMany,
       create: starterRepoCreate,
     },
@@ -174,11 +180,39 @@ describe('github.service', () => {
     });
   });
 
-  it('getTicketRepo gives the repository of the ticket, or null', async () => {
-    ticketFindUnique.mockResolvedValueOnce({ starterRepo });
-    await expect(getTicketRepo('t1')).resolves.toEqual(starterRepo);
-    ticketFindUnique.mockResolvedValueOnce({ starterRepo: null });
-    await expect(getTicketRepo('t1')).resolves.toBeNull();
+  describe('getTicketRepo', () => {
+    const saved = { ...starterRepo, starterTemplate: 'django' };
+    const noRepo = { userId: 'u1', templateKey: 'django-', starterRepo: null };
+
+    it('gives the repository of the ticket', async () => {
+      ticketFindUnique.mockResolvedValue({ ...noRepo, starterRepo: saved });
+      await expect(getTicketRepo('t1')).resolves.toEqual(saved);
+      expect(ticketUpdateMany).not.toHaveBeenCalled();
+    });
+
+    it('attaches the repository of the same track to a ticket without one', async () => {
+      const template = getAllTicketTemplatesV2().find((t) => t.stack === 'django')!;
+      ticketFindUnique.mockResolvedValue({ ...noRepo, templateKey: template.key });
+      starterRepoFindUnique.mockResolvedValue({ id: 'r2', ...saved });
+
+      await expect(getTicketRepo('t1')).resolves.toEqual(saved);
+
+      expect(starterRepoFindUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_starterTemplate: { userId: 'u1', starterTemplate: 'django' } },
+        }),
+      );
+      expect(ticketUpdateMany).toHaveBeenCalledWith({
+        where: { id: 't1', starterRepoId: null },
+        data: { starterRepoId: 'r2' },
+      });
+    });
+
+    it('gives null for an unknown template', async () => {
+      ticketFindUnique.mockResolvedValue({ ...noRepo, templateKey: 'gone' });
+      await expect(getTicketRepo('t1')).resolves.toBeNull();
+      expect(starterRepoFindUnique).not.toHaveBeenCalled();
+    });
   });
 
   describe('getGitHubConnection', () => {
@@ -244,7 +278,7 @@ describe('github.service', () => {
       gitHubConnectionFindUnique.mockResolvedValue({
         accessTokenEncrypted: encryptGitHubToken('token'),
       });
-      starterRepoFindMany.mockResolvedValue([{ starterTemplate: 'react' }]);
+      starterRepoFindMany.mockResolvedValue([{ starterTemplate: 'react', fullName: 'a/first' }]);
 
       await expect(createStarterRepo('u1', 'react')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.CONFLICT,
@@ -253,19 +287,54 @@ describe('github.service', () => {
       expect(createStarterRepository).not.toHaveBeenCalled();
     });
 
-    it('throws 409 while the same repository is being created', async () => {
-      tryLock.mockResolvedValueOnce([{ locked: false }]);
+    it('a second request while the first one runs gets 409, and a later one can try again', async () => {
+      gitHubConnectionFindUnique.mockResolvedValue({
+        accessTokenEncrypted: encryptGitHubToken('token'),
+      });
+      starterRepoFindMany.mockResolvedValue([]);
+      createStarterRepository.mockRejectedValue(new ApiError(502, 'down'));
+
+      const first = createStarterRepo('u1', 'react');
       await expect(createStarterRepo('u1', 'react')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.CONFLICT,
         message: 'Your repository for this track is already being created',
+      });
+      await expect(first).rejects.toMatchObject({ statusCode: 502 });
+      await expect(createStarterRepo('u1', 'react')).rejects.toMatchObject({ statusCode: 502 });
+    });
+
+    it('throws 409 when another server saved the repository first', async () => {
+      gitHubConnectionFindUnique.mockResolvedValue({
+        accessTokenEncrypted: encryptGitHubToken('token'),
+      });
+      starterRepoFindMany.mockResolvedValue([]);
+      createStarterRepository.mockResolvedValue({ githubRepoId: '1', fullName: 'a/b', defaultBranch: 'main' });
+      starterRepoCreate.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: '7' }),
+      );
+      await expect(createStarterRepo('u1', 'react')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.CONFLICT,
+        message: 'You already have a repository for this track',
+      });
+    });
+
+    it('throws 409 when another track already uses that repository name', async () => {
+      gitHubConnectionFindUnique.mockResolvedValue({
+        githubLogin: 'ada',
+        accessTokenEncrypted: encryptGitHubToken('token'),
+      });
+      starterRepoFindMany.mockResolvedValue([{ starterTemplate: 'react', fullName: 'Ada/app' }]);
+      await expect(createStarterRepo('u1', 'django', 'App')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.CONFLICT,
+        message: "Another track already uses a repository named 'App'. Choose another name",
       });
       expect(createStarterRepository).not.toHaveBeenCalled();
     });
 
     it.each([
       [[], undefined, 'work-simulator'],
-      [[{ starterTemplate: 'react' }], undefined, 'work-simulator-node-express'],
-      [[{ starterTemplate: 'react' }], 'my-api', 'my-api'],
+      [[{ starterTemplate: 'react', fullName: 'a/first' }], undefined, 'work-simulator-node-express'],
+      [[{ starterTemplate: 'react', fullName: 'a/first' }], 'my-api', 'my-api'],
     ])('picks a free name for the repository %#', async (existing, given, expected) => {
       gitHubConnectionFindUnique.mockResolvedValue({
         accessTokenEncrypted: encryptGitHubToken('token'),

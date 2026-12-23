@@ -1,3 +1,4 @@
+import type { StarterTemplate } from '@prisma/client';
 import { z } from 'zod';
 import type { TicketTemplate } from '../types/domain.js';
 import ApiError from '../utils/ApiError.js';
@@ -323,4 +324,18 @@ export const hasTicketTemplate = (templateKey: string): boolean => {
     return false;
   }
   return templateRegistry.has(templateKey) || templateV2Registry.has(templateKey);
+};
+
+export const STARTER_TO_STACK: Record<StarterTemplate, Stack> = {
+  react: 'react',
+  node_express: 'node-express',
+  django: 'django',
+};
+
+/** The track a template belongs to. Undefined for a key we no longer have. */
+export const trackOfTemplate = (templateKey: string): StarterTemplate | undefined => {
+  const stack = getAllTicketTemplatesV2().find((template) => template.key === templateKey)?.stack;
+  return (Object.keys(STARTER_TO_STACK) as StarterTemplate[]).find(
+    (track) => STARTER_TO_STACK[track] === stack,
+  );
 };

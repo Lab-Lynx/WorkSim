@@ -38,10 +38,12 @@ vi.mock('../../src/services/subscription.service.js', () => ({
 
 const assertGitHubConnected = vi.fn();
 const pickStarterRepo = vi.fn();
+const getTicketRepo = vi.fn();
 const createTicketBranch = vi.fn();
 vi.mock('../../src/services/github.service.js', () => ({
   assertGitHubConnected,
   pickStarterRepo,
+  getTicketRepo,
   createTicketBranch,
 }));
 
@@ -598,11 +600,11 @@ describe('ticket.service', () => {
         hasPaidAccess.mockResolvedValue(true);
         assertGitHubConnected.mockResolvedValue(undefined);
         pickStarterRepo.mockResolvedValue(repo);
+        getTicketRepo.mockResolvedValue({ starterTemplate: 'node_express' });
         ticketFindFirst
           .mockResolvedValueOnce({
             ...baseTicket,
             status,
-            starterRepo: { starterTemplate: 'node_express' },
           })
           .mockResolvedValueOnce(null);
         ticketUpdateMany.mockResolvedValue({ count: 1 });
