@@ -43,12 +43,15 @@ export default function LoginPage(): React.JSX.Element {
   const noticeKey = (location.state as { notice?: string } | null)?.notice;
   const noticeMessage = noticeKey ? LOGIN_NOTICE_MESSAGES[noticeKey] : null;
 
-  const socialReason = searchParams.get('social');
-  const socialError = socialReason
-    ? (SOCIAL_ERROR_MESSAGES[socialReason] ?? SOCIAL_ERROR_MESSAGES.failed)
-    : null;
-
   const login = useLogin();
+
+  // Only until the form is sent. Then the answer to the form is the news.
+  const socialReason = login.isIdle ? searchParams.get('social') : null;
+  const socialError =
+    socialReason &&
+    SOCIAL_ERROR_MESSAGES[
+      Object.hasOwn(SOCIAL_ERROR_MESSAGES, socialReason) ? socialReason : 'failed'
+    ];
 
   const {
     register,
