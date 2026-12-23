@@ -165,7 +165,7 @@ Q-29, Q-30 and Q-31 are not used in this set.
 | Q-25 | Landing page analytics: Plausible, Umami, or none. |
 | Q-26 | Scheduler for the reminder job: GitHub Actions cron or a Render cron job. |
 | Q-27 | Disable-user is a Should. Confirm it is in scope. |
-| Q-28 | GitHub OAuth App or GitHub App. |
+| Q-28 | GitHub OAuth App or GitHub App. **Closed:** OAuth App for this phase (D-35, [settings](./github-oauth-app.md)). |
 | Q-32 | Keep 450 ETB after user research? |
 | Q-33 | Stay on the free hosting plan after launch, or move to a paid one? |
 

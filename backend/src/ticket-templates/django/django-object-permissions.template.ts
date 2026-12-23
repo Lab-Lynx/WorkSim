@@ -9,7 +9,7 @@ export const djangoObjectPermissionsTemplateV2: TicketTemplateV2 = {
   tier: 3,
   scenarioDomains: ['school-portal', 'wallet-payments', 'clinic-booking', 'delivery-tracking'],
   whyItMatters: 'Object-level permissions prevent IDOR vulnerabilities by verifying user ownership on every resource.',
-  starterRequires: ['django.auth', 'django.rest-framework', 'django.pytest'],
+  starterRequires: ['django.auth', 'django.related-models', 'django.rest-framework', 'django.pytest'],
   starterMustNotContain: [],
   touchedFilesHint: ['app/permissions.py', 'app/views.py'],
   acceptanceCriteriaStructure: [

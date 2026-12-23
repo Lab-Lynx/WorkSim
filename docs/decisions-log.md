@@ -38,6 +38,7 @@ Not part of the numbered doc series (1–11). One row per team decision applied 
 | D-32 | Add `payment.controller.test.ts` (Doc 9) and individual auth-hook rows (Doc 11 §9.1) | 9, 11 |
 | D-33 | Doc 9 notes real Postgres required for integration tests; CI workflow gap flagged for team | 9 |
 | D-34 | Q-19/A-57 template audit: React Router data router is `frontend/src/routes/index.tsx`, App entry is `frontend/src/main.tsx` → `frontend/src/App.tsx`, QueryClient is `frontend/src/lib/queryClient.ts` provided by `App`, HTTP client is Axios in `frontend/src/lib/axios.ts`, API env is `VITE_API_URL` with `/api/v1` included, and only Button/Card shadcn primitives exist initially | 10, 11 |
+| D-35 | Keep the GitHub OAuth App for the product phase and look at a GitHub App later (closes Q-28; issue #461 calls this D-14, a number this log already uses). Reasons and settings: `docs/github-oauth-app.md` | 12, 17 |
 
 ## Q-19 / A-57 Template Setup Findings
 
