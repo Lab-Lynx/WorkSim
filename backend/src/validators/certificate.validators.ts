@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stripControlCharacters } from '../lib/ai/untrusted-text.js';
 
 /** Control characters, and the two Unicode characters that break a line without being one. */
 const CONTROL_OR_LINE_BREAK = /[\p{Cc}\p{Zl}\p{Zp}]/u;
@@ -29,7 +30,14 @@ export const publicCertificateSchema = z.object({
 export const revokeCertificateSchema = z.object({
   params: z.object({ certificateId: z.string().uuid('certificateId must be a valid UUID') }),
   body: z.object(
-    { reason: z.string({ message: 'reason is required' }).trim().min(5).max(500) },
+    {
+      reason: z
+        .string({ message: 'reason is required' })
+        .overwrite(stripControlCharacters)
+        .trim()
+        .min(5)
+        .max(500),
+    },
     { message: 'reason is required' },
   ),
 });

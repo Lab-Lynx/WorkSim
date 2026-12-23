@@ -432,7 +432,7 @@ Search by email or name (case-insensitive contains). Items: id, name, email, ver
 Summary: the fields above plus average score, tickets list (id, template key, tier, status, final score), payments, certificate. No tokens, no hashes.
 
 ### EP-47 and EP-48 POST /admin/users/:userId/disable and /enable
-Disable body `{ reason }`. Admin cannot disable themselves (400). Disable also revokes the user's refresh tokens. Audit rows `user.disable` and `user.enable`.
+Disable body `{ reason }`. Admin cannot disable themselves (400). Disable also revokes the user's refresh tokens. Audit rows `user.disable` and `user.enable`. Enable accepts an optional `{ reason }`, saved as the audit note. 409 `ALREADY_DECIDED` if there is nothing to change. Both reasons have 5 to 500 characters. All admin lists give 20 items by default and at most 50.
 
 ### EP-49 POST /admin/certificates/:certificateId/revoke
 Body `{ reason }`. 409 `ALREADY_DECIDED` if already revoked. Audit row `certificate.revoke`.
