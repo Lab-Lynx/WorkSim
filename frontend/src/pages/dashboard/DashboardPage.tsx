@@ -143,7 +143,9 @@ export default function DashboardPage() {
 
       if (uiError.status === 402) {
         setGetErrorLink({ to: '/billing', label: 'Go to billing' });
-      } else if (uiError.status === 403) {
+      } else if (uiError.action === 'verify_email') {
+        setGetErrorLink({ to: '/settings', label: 'Verify your email' });
+      } else if (uiError.action === 'reconnect_github') {
         setGetErrorLink({ to: '/github', label: 'Reconnect GitHub' });
       } else if (uiError.status === 409) {
         await Promise.all([
@@ -230,22 +232,15 @@ export default function DashboardPage() {
                 error: currentTicket.error ? mapApiError(currentTicket.error) : null,
                 refetch: () => void currentTicket.refetch(),
               }}
-              canGetTicket={
-                progress.canGetTicket ||
-                (progress.steps.find((s) => s.key === 'connect_github')?.status === 'done' &&
-                  progress.steps.find((s) => s.key === 'create_repo')?.status === 'done' &&
-                  currentTicket.data === null)
-              }
+              canGetTicket={progress.canGetTicket}
               getBlockedReason={
                 currentTicket.data
                   ? 'Complete or abandon your active ticket before requesting a new one.'
-                  : !progress.setupComplete &&
-                    progress.steps.find((s) => s.key === 'connect_github')?.status === 'done' &&
-                    progress.steps.find((s) => s.key === 'create_repo')?.status === 'done'
-                    ? null
-                    : progress.setupComplete
-                      ? null
-                      : 'Finish setup to get a ticket.'
+                  : !progress.setupComplete
+                    ? 'Finish setup to get a ticket.'
+                    : progress.needsPass
+                      ? 'You used your free tickets. Get a pass to continue.'
+                      : null
               }
               isGetting={assignTicket.isPending}
               getError={getError}

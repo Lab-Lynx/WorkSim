@@ -43,6 +43,15 @@ describe('StatusBadge', () => {
 
       rerender(<StatusBadge domain="payment" status="failed" />);
       expect(screen.getByText('Failed')).toBeInTheDocument();
+
+      rerender(<StatusBadge domain="payment" status="under_review" />);
+      expect(screen.getByText('Under review')).toBeInTheDocument();
+
+      rerender(<StatusBadge domain="payment" status="rejected" />);
+      expect(screen.getByText('Rejected')).toBeInTheDocument();
+
+      rerender(<StatusBadge domain="payment" status="expired" />);
+      expect(screen.getByText('Expired')).toBeInTheDocument();
     });
 
     it('renders raw text for unknown payment status', () => {

@@ -9,7 +9,7 @@ export interface SetupChecklistProps {
 }
 
 const stepActions: Partial<Record<SetupStep['key'], { to: string; label: string }>> = {
-  subscribe: { to: '/billing', label: 'Subscribe' },
+  verify_email: { to: '/settings', label: 'Resend the email' },
   connect_github: { to: '/github', label: 'Connect GitHub' },
   create_repo: { to: '/github', label: 'Create repository' },
 };
@@ -34,7 +34,7 @@ export default function SetupChecklist({
   if (progress.setupComplete) {
     return (
       <p className="border-y border-border py-4 text-sm font-medium text-foreground">
-        Setup complete: GitHub connected, repository ready, subscribed.
+        Setup complete: email verified, GitHub connected, repository ready.
       </p>
     );
   }

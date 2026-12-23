@@ -147,6 +147,25 @@ function getDetails(props: StatusBadgeProps): StatusDetails {
             Icon: CheckCircle2,
             variantClass: 'bg-primary/15 text-primary border-primary/20',
           };
+        case 'under_review':
+          return {
+            label: 'Under review',
+            Icon: Clock,
+            variantClass:
+              'bg-status-in-progress-bg text-status-in-progress-text border-transparent',
+          };
+        case 'rejected':
+          return {
+            label: 'Rejected',
+            Icon: XCircle,
+            variantClass: 'bg-destructive/10 text-destructive border-destructive/20',
+          };
+        case 'expired':
+          return {
+            label: 'Expired',
+            Icon: Ban,
+            variantClass: 'bg-muted text-muted-foreground border-border',
+          };
         case 'failed':
           return {
             label: 'Failed',

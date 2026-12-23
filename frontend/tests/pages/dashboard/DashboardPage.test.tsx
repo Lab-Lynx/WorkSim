@@ -50,14 +50,15 @@ const ticket: Ticket = {
 
 const incompleteProgress: SetupProgress = {
   steps: [
-    { key: 'subscribe', status: 'todo', label: 'Subscribe', detail: null },
+    { key: 'verify_email', status: 'todo', label: 'Verify your email', detail: null },
     { key: 'connect_github', status: 'todo', label: 'Connect GitHub', detail: null },
     { key: 'create_repo', status: 'todo', label: 'Create repository', detail: null },
     { key: 'get_ticket', status: 'todo', label: 'Get a ticket', detail: null },
   ],
-  nextStep: 'subscribe',
+  nextStep: 'verify_email',
   setupComplete: false,
   canGetTicket: false,
+  needsPass: false,
 };
 
 const readyProgress: SetupProgress = {
@@ -65,6 +66,7 @@ const readyProgress: SetupProgress = {
   nextStep: null,
   setupComplete: true,
   canGetTicket: true,
+  needsPass: false,
 };
 
 function renderDashboard(queryClient = new QueryClient()) {
@@ -135,6 +137,21 @@ describe('DashboardPage (FE-082)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Subscription required.');
     expect(screen.getByRole('link', { name: 'Go to billing' })).toHaveAttribute('href', '/billing');
+  });
+
+  it('explains that a pass is needed when the free tickets are used', () => {
+    mocks.useSetupProgress.mockReturnValue({
+      ...readyProgress,
+      canGetTicket: false,
+      needsPass: true,
+      retry: vi.fn(),
+    });
+    renderDashboard();
+
+    expect(
+      screen.getByText('You used your free tickets. Get a pass to continue.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /get.*ticket/i })).not.toBeInTheDocument();
   });
 
   it('resolves a 409 race by navigating to the ticket already assigned', async () => {
