@@ -13,6 +13,7 @@ import webhookRouter from './webhook.routes.js';
 import adminRouter from './admin.routes.js';
 import certificateRouter from './certificate.routes.js';
 import publicCertificateRouter from './public/certificate.routes.js';
+import contactRouter from './public/contact.routes.js';
 import feedbackRouter from './feedback.routes.js';
 import internalRouter from './internal.routes.js';
 
@@ -35,6 +36,7 @@ router.use('/webhooks', webhookRouter);
 router.use('/admin', adminRouter);
 router.use('/certificates', certificateRouter);
 router.use('/public/certificates', publicCertificateRouter);
+router.use('/public/contact', contactRouter);
 router.use('/feedback', feedbackRouter);
 router.use('/internal', internalRouter);
 

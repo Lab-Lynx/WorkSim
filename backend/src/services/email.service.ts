@@ -34,6 +34,8 @@ import {
   type PaymentResultStatus,
 } from '../emails/payment/payment-result-email.js';
 
+import { renderContactEmail, type ContactEmailProps } from '../emails/contact/contact-email.js';
+
 export type { PaymentResultStatus };
 
 export interface EmailPayload {
@@ -44,6 +46,8 @@ export interface EmailPayload {
   name?: string;
   type?: EmailType;
   userId?: string | null;
+  /** Where an answer goes. Without it, answers go to the sender address. */
+  replyTo?: string;
 }
 
 /** `delivered: false` means the provider refused the email but did not throw. */
@@ -314,4 +318,10 @@ export const sendPaymentResultEmail = async ({
     logger.error({ to, status, kind: 'payment_result', err: error }, 'Failed to dispatch payment result email');
     throw error;
   }
+};
+
+/** Tells the support team about a message from the contact form (EP-65). Throws when it fails. */
+export const sendContactEmail = async (to: string, message: ContactEmailProps): Promise<void> => {
+  await deliver({ to, ...renderContactEmail(message), type: 'other', replyTo: message.email });
+  logger.info({ kind: 'contact' }, 'Contact email dispatched');
 };
