@@ -15,6 +15,7 @@ import {
   changePasswordSchema,
 } from '../schemas/auth.schema.js';
 import * as authController from '../controllers/auth.controller.js';
+import * as socialSignInController from '../controllers/social-sign-in.controller.js';
 
 const router = Router();
 
@@ -54,5 +55,10 @@ router.post(
   validate(changePasswordSchema),
   authController.changePassword,
 );
+
+// EP-61 – EP-63: sign in with Google or GitHub. The browser opens the last two itself.
+router.get('/providers', socialSignInController.listProviders);
+router.get('/social/:provider', socialSignInController.start);
+router.get('/social/:provider/callback', socialSignInController.callback);
 
 export default router;

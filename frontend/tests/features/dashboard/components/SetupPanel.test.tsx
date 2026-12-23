@@ -28,6 +28,7 @@ function progressAt(key: SetupStepKey, status: SetupStepStatus = 'todo'): SetupP
     setupComplete: index === 3,
     canGetTicket: index === 3,
     needsPass: false,
+    tracks: [],
   };
 }
 
@@ -40,7 +41,7 @@ function renderPanel(progress: SetupProgress) {
         <SetupPanel
           progress={progress}
           onRetry={onRetry}
-          getTicket={{ isGetting: false, error: null, errorLink: null, onGetTicket }}
+          getTicket={{ tracks: [], isGetting: false, error: null, errorLink: null, onGetTicket }}
         />
       </MemoryRouter>
     </QueryClientProvider>

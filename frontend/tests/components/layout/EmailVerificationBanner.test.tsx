@@ -127,7 +127,7 @@ describe('EmailVerificationBanner', () => {
     expect(resendBtn).toHaveTextContent(/45/);
   });
 
-  it('is dismissible and contains a close control', () => {
+  it('has no close button, because it stays until the email is verified', () => {
     mockUseMe.mockReturnValue({
       data: { id: '1', email: 'unverified@example.com', emailVerifiedAt: null },
       isLoading: false,
@@ -135,11 +135,7 @@ describe('EmailVerificationBanner', () => {
 
     render(<EmailVerificationBanner />);
 
-    const closeBtn = screen.getByRole('button', { name: /close/i });
-    expect(closeBtn).toBeInTheDocument();
-    
-    fireEvent.click(closeBtn);
-    expect(screen.queryByRole('region', { name: /email verification/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
   it('displays error or success messages from useResendVerification', () => {

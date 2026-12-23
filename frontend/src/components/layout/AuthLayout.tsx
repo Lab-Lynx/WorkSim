@@ -1,9 +1,10 @@
 import React from 'react';
-import { Outlet } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
 import {
   ArrowUpRight,
   BookOpen,
   CircleArrowUp,
+  House,
   Map,
   Users,
 } from 'lucide-react';
@@ -13,6 +14,14 @@ import { ROUTES } from '@/constants';
 interface AuthLayoutProps {
   children?: React.ReactNode;
 }
+
+/** Dark at the top, orange at the bottom, with thin vertical lines like a curtain. */
+const PANEL_BACKGROUND = [
+  'linear-gradient(to bottom, #050505 38%, rgb(5 5 5 / 0.55) 60%, transparent 92%)',
+  'repeating-linear-gradient(90deg, rgb(0 0 0 / 0.45) 0 1px, transparent 3px 17px, rgb(0 0 0 / 0.3) 19px, transparent 24px 41px)',
+  'radial-gradient(60% 45% at 78% 72%, #f5b45c, transparent)',
+  'linear-gradient(to bottom, #7a2f12, #e8652b)',
+].join(', ');
 
 const resourceLinks = [
   {
@@ -45,48 +54,54 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   useFocusPageHeading();
 
   return (
-    <div className="flex h-svh flex-col items-center justify-center overflow-hidden bg-background px-4 py-5">
-      <div className="flex h-full max-h-[640px] w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(0,0,0,0.08)] animate-in fade-in zoom-in-95 duration-500">
-        {/* Form panel */}
-        <div className="flex w-full flex-col overflow-y-auto scrollbar-transparent bg-card p-5 sm:w-1/2 sm:p-7 md:p-8">
-          <div className="mb-6 flex justify-center">
+    <div className="flex min-h-svh flex-col items-center justify-center bg-background px-4 py-6">
+      <div className="flex w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-[0_12px_40px_rgba(0,0,0,0.08)] animate-in fade-in zoom-in-95 duration-500 md:min-h-[620px] md:max-w-4xl">
+        <div className="flex w-full flex-col p-6 sm:p-8 md:w-1/2 md:p-10">
+          <div className="mb-8 flex items-center justify-between gap-4">
             <img
               src="/logo.png"
               alt="WorkSim"
-              className="h-12 w-auto object-contain dark:invert sm:h-14"
+              className="-ml-1 h-11 w-auto object-contain dark:invert"
             />
+            <Link
+              to={ROUTES.HOME}
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground md:hidden"
+            >
+              <House className="size-4" aria-hidden />
+              Back to home
+            </Link>
           </div>
 
-          <div className="flex flex-1 flex-col justify-center">{children ?? <Outlet />}</div>
+          <div className="flex flex-1 flex-col justify-center [&_input:not([type=checkbox])]:h-11 [&_input:not([type=checkbox])]:bg-muted">
+            {children ?? <Outlet />}
+          </div>
 
-          <p className="mt-6 text-center text-xs text-muted-foreground">
+          <p className="mt-8 text-center text-xs text-muted-foreground">
             Real tickets. Real practice.
           </p>
         </div>
 
-        {/* Info panel */}
-        <div className="relative hidden w-1/2 flex-col justify-center overflow-hidden bg-neutral-950 px-7 py-8 text-white sm:flex md:px-8">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -left-16 -top-24 size-56 rounded-full bg-white/30 blur-3xl"
-          />
-          <nav aria-label="Helpful links" className="relative z-10">
+        <div
+          className="relative hidden w-1/2 flex-col justify-between bg-neutral-950 p-8 text-white md:flex"
+          style={{ backgroundImage: PANEL_BACKGROUND }}
+        >
+          <nav
+            aria-label="Helpful links"
+            className="mt-6 rounded-2xl bg-neutral-900/85 px-4 py-1 backdrop-blur"
+          >
             <ul className="divide-y divide-white/10">
               {resourceLinks.map(({ title, description, href, Icon }) => (
                 <li key={title}>
-                  <a
-                    href={href}
-                    className="group flex items-center gap-3.5 py-4 transition-colors hover:bg-white/[0.03]"
-                  >
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white/80">
+                  <a href={href} className="group flex items-center gap-3.5 py-4">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-black/50 text-white/80">
                       <Icon className="size-4" aria-hidden />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium text-white">{title}</span>
-                      <span className="mt-0.5 block text-xs text-white/50">{description}</span>
+                      <span className="mt-0.5 block text-xs text-white/65">{description}</span>
                     </span>
                     <ArrowUpRight
-                      className="size-4 shrink-0 text-white/40 transition-colors group-hover:text-white/80"
+                      className="size-4 shrink-0 text-white/50 transition-colors group-hover:text-white"
                       aria-hidden
                     />
                   </a>
@@ -94,6 +109,14 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               ))}
             </ul>
           </nav>
+
+          <Link
+            to={ROUTES.HOME}
+            className="flex items-center gap-2 self-end rounded-full bg-neutral-950/70 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-neutral-950"
+          >
+            <House className="size-4" aria-hidden />
+            Back to home
+          </Link>
         </div>
       </div>
     </div>

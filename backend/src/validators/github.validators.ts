@@ -10,13 +10,18 @@ const repoNameSchema = z
   })
   .optional();
 
+/** The track. */
+export const starterTemplateSchema = z.enum(['react', 'node_express', 'django'], {
+  message: 'starterTemplate must be one of: react, node_express, django',
+});
+
 export const createStarterRepoBodySchema = z.object({
-  starterTemplate: z.enum(['react', 'node_express', 'django'], {
-    message: 'starterTemplate must be one of: react, node_express, django',
-  }),
-  repoName: z
-    .preprocess((val) => (typeof val === 'string' ? val.trim() || undefined : val), repoNameSchema)
-    .default('work-simulator'),
+  starterTemplate: starterTemplateSchema,
+  // Without a name the service picks one that is still free.
+  repoName: z.preprocess(
+    (val) => (typeof val === 'string' ? val.trim() || undefined : val),
+    repoNameSchema,
+  ),
 });
 
 export const createStarterRepoSchema = z.object({

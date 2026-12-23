@@ -276,7 +276,7 @@ describe('GitHubSetupPage', () => {
             fireEvent.click(createRepoBtn);
         });
 
-        expect(screen.getByText(/current repository:/i)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /octocat\/work-simulator/ })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /create repository/i })).toBeInTheDocument();
 
         const cancelBtn = screen.getByRole('button', { name: /cancel/i });
@@ -284,8 +284,61 @@ describe('GitHubSetupPage', () => {
             fireEvent.click(cancelBtn);
         });
 
-        expect(screen.queryByText(/current repository:/i)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /create repository/i })).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /continue working/i })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /create repo/i })).toBeInTheDocument();
+    });
+
+    describe('one repository for each track', () => {
+        const repo = (starterTemplate: string) => ({
+            fullName: `octocat/${starterTemplate}`,
+            starterTemplate,
+            defaultBranch: 'main',
+        });
+        const withRepos = (...tracks: string[]) =>
+            vi.spyOn(useGitHubConnectionModule, 'useGitHubConnection').mockReturnValue({
+                data: {
+                    connected: true,
+                    githubLogin: 'octocat',
+                    repo: repo(tracks[0]!),
+                    repos: tracks.map(repo),
+                },
+                refetch: mockRefetchConnection,
+            } as never);
+
+        it('shows every repository, and no "Create repo" when all tracks have one', () => {
+            withRepos('react', 'node_express', 'django');
+            renderPage();
+
+            for (const name of ['react', 'node_express', 'django']) {
+                expect(screen.getByRole('link', { name: new RegExp(`octocat/${name}`) })).toHaveAttribute(
+                    'href',
+                    `https://github.com/octocat/${name}`
+                );
+            }
+            expect(screen.queryByRole('button', { name: /create repo/i })).not.toBeInTheDocument();
+            expect(screen.getByText('You have a repository for every track.')).toBeInTheDocument();
+        });
+
+        it('creates one for another track, then moves the focus to it', async () => {
+            withRepos('react');
+            mockCreateRepoMutateAsync.mockImplementationOnce(async () => {
+                withRepos('react', 'django');
+                return repo('django');
+            });
+            renderPage();
+
+            fireEvent.click(screen.getByRole('button', { name: /create repo/i }));
+            fireEvent.click(screen.getByRole('radio', { name: /django/i }));
+            fireEvent.click(screen.getByRole('button', { name: /create repository/i }));
+
+            await waitFor(() =>
+                expect(screen.getByRole('heading', { name: /octocat\/django/ })).toHaveFocus()
+            );
+            expect(mockCreateRepoMutateAsync).toHaveBeenCalledWith({
+                starterTemplate: 'django',
+                repoName: undefined,
+            });
+        });
     });
 });
