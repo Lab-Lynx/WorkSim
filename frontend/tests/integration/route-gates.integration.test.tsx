@@ -83,4 +83,19 @@ describe('Route gates integration', () => {
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to login' })).toHaveAttribute('href', '/login');
   });
+
+  it.each([
+    ['/how-it-works', '/how-it-works', /learn the workflow/i],
+    ['/guides/communication', '/guides/communication', 'Communication guide'],
+    ['/legal/refunds', '/legal/refunds', 'Refund Policy'],
+    ['/terms', '/legal/terms', 'Terms of Service'],
+    ['/privacy', '/legal/privacy', 'Privacy Policy'],
+  ])('opens %s for everybody, at %s', async (from, to, name) => {
+    mockFetch(null);
+    await act(async () => router.navigate(from));
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(to);
+  });
 });
