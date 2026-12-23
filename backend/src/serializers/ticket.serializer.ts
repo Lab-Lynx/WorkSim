@@ -1,5 +1,6 @@
 import type { TicketStatus, SubmissionStatus } from '@prisma/client';
 import type { TicketContent } from '../types/domain.js';
+import { getConceptName } from '../ticket-templates/concepts.js';
 import {
   serializeEvaluation,
   type SerializeEvaluationInput,
@@ -19,6 +20,9 @@ export type SerializedTicket = {
   touchedFiles: string[];
   acceptanceCriteria: string[];
   testChecklist: string[];
+  tier: 1 | 2 | 3 | null;
+  concepts: string[];
+  whyItMatters: string | null;
   branchName: string | null;
   repo: { fullName: string; defaultBranch: string } | null;
   createdAt: string;
@@ -42,7 +46,10 @@ export type SerializeRepoInput = {
   defaultBranch: string;
 } | null;
 
-/** Doc 5 Ticket object — flattens Ticket.content keys. */
+/**
+ * Doc 5 Ticket object plus the Doc 14 §14.9 concept fields — flattens Ticket.content keys.
+ * Tickets created before the concept catalog have no concept data, so those fields are empty.
+ */
 export const serializeTicket = (
   ticket: SerializeTicketInput,
   repo: SerializeRepoInput,
@@ -57,6 +64,9 @@ export const serializeTicket = (
   touchedFiles: [...ticket.content.touchedFiles],
   acceptanceCriteria: [...ticket.content.acceptanceCriteria],
   testChecklist: [...ticket.content.testChecklist],
+  tier: ticket.content.tier ?? null,
+  concepts: (ticket.content.concepts ?? []).map(getConceptName),
+  whyItMatters: ticket.content.whyItMatters ?? null,
   branchName: ticket.branchName,
   repo: repo
     ? { fullName: repo.fullName, defaultBranch: repo.defaultBranch }

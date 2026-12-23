@@ -308,6 +308,14 @@ export function getConcept(id: string): Concept | undefined {
   return CONCEPT_MAP.get(id);
 }
 
+/**
+ * Plain name shown to users: 'react.state-management' becomes 'state management' (Doc 14 §14.8).
+ * Works for cross-stack tags too, and for IDs that were later removed from the catalog.
+ */
+export function getConceptName(id: string): string {
+  return id.slice(id.indexOf('.') + 1).replace(/-/g, ' ');
+}
+
 export function hasConcept(id: string): boolean {
   return CONCEPT_MAP.has(id);
 }
