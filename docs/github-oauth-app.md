@@ -20,6 +20,8 @@ Look at this again after launch, or earlier if an organization or a user refuses
 
 ## Settings
 
+This app is only for the repository. "Sign in with GitHub" has its own app: [social-sign-in.md](social-sign-in.md).
+
 An OAuth App has only one callback URL, so make **one app for staging and one for production**. Never share a client secret between them.
 
 | Setting in GitHub | Value |

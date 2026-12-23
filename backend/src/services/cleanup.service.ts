@@ -9,7 +9,13 @@ const AI_USAGE_LOG_DAYS = 180;
 const TOKEN_DAYS_AFTER_EXPIRY = 7;
 
 export interface CleanupSummary {
-  deleted: { paymentAttempts: number; emailLogs: number; aiUsageLogs: number; tokens: number };
+  deleted: {
+    paymentAttempts: number;
+    emailLogs: number;
+    aiUsageLogs: number;
+    contactMessages: number;
+    tokens: number;
+  };
 }
 
 /**
@@ -42,6 +48,10 @@ export const runRetentionCleanup = async (now: Date = new Date()): Promise<Clean
     where: { createdAt: { lt: daysAgo(AI_USAGE_LOG_DAYS) } },
   });
 
+  const contactMessages = await prisma.contactMessage.deleteMany({
+    where: { createdAt: { lt: yearAgo } },
+  });
+
   // Used and revoked tokens wait for their expiry too. A revoked refresh token must stay until
   // then, because it is how we notice that a stolen one is used again.
   const tokenIsOld = { where: { expiresAt: { lt: daysAgo(TOKEN_DAYS_AFTER_EXPIRY) } } };
@@ -57,6 +67,7 @@ export const runRetentionCleanup = async (now: Date = new Date()): Promise<Clean
       paymentAttempts: paymentAttempts.count,
       emailLogs: emailLogs.count,
       aiUsageLogs: aiUsageLogs.count,
+      contactMessages: contactMessages.count,
       tokens: tokens.reduce((sum, result) => sum + result.count, 0),
     },
   };

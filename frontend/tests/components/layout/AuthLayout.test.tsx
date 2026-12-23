@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 
@@ -8,13 +10,12 @@ vi.mock('../../../src/hooks/useFocusPageHeading', () => ({
   useFocusPageHeading: () => mockUseFocusPageHeading(),
 }));
 
+const renderLayout = (children: ReactNode) =>
+  render(<AuthLayout>{children}</AuthLayout>, { wrapper: MemoryRouter });
+
 describe('AuthLayout', () => {
   it('renders its child content inside the centered layout card', () => {
-    render(
-      <AuthLayout>
-        <div data-testid="test-child">Auth Form Content</div>
-      </AuthLayout>
-    );
+    renderLayout(<div data-testid="test-child">Auth Form Content</div>);
 
     const child = screen.getByTestId('test-child');
     expect(child).toBeInTheDocument();
@@ -22,26 +23,26 @@ describe('AuthLayout', () => {
   });
 
   it('calls useFocusPageHeading on render', () => {
-    render(
-      <AuthLayout>
-        <h1>Log in</h1>
-      </AuthLayout>
-    );
+    renderLayout(<h1>Log in</h1>);
 
     expect(mockUseFocusPageHeading).toHaveBeenCalled();
   });
 
   it('uses the local brand logo and contains no third-party assets or external links', () => {
-    const { container } = render(
-      <AuthLayout>
-        <h1>Register</h1>
-      </AuthLayout>
-    );
+    const { container } = renderLayout(<h1>Register</h1>);
 
     expect(container.querySelectorAll('script')).toHaveLength(0);
     expect(container.querySelector('img')).toHaveAttribute('src', '/logo.png');
     expect(screen.getByAltText('WorkSim')).toBeInTheDocument();
     expect(container.querySelectorAll("img[src^='http']")).toHaveLength(0);
     expect(container.querySelectorAll("a[href^='http']")).toHaveLength(0);
+  });
+
+  it('leads back to the home page, on a phone too', () => {
+    renderLayout(<h1>Log in</h1>);
+
+    const links = screen.getAllByRole('link', { name: 'Back to home' });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/');
   });
 });

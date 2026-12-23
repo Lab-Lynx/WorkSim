@@ -32,11 +32,11 @@ export default function GitHubConnectionCard({
         oauthResult?.status === 'error' ? getGitHubOAuthErrorMessage(oauthResult.reason) : null;
 
     return (
-        <section className="flex flex-col gap-4 border-y border-border py-5">
+        <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-4">
                 <div>
-                    <h2 className="text-lg font-semibold text-foreground">1. Connect GitHub Account</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">{GITHUB_PERMISSIONS_TEXT}</p>
+                    <h2 className="text-sm font-semibold text-foreground">1. Connect GitHub Account</h2>
+                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">{GITHUB_PERMISSIONS_TEXT}</p>
                 </div>
 
                 {oauthResult?.status === 'connected' && (
@@ -83,7 +83,7 @@ export default function GitHubConnectionCard({
                                 'GitHub user'
                             )}
                         </p>
-                        <Button type="button" variant="outline" onClick={onDisconnectClick}>
+                        <Button type="button" variant="brand" onClick={onDisconnectClick}>
                             Disconnect GitHub
                         </Button>
                     </div>

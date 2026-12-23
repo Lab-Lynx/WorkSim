@@ -178,6 +178,8 @@ describe('internal jobs', () => {
       await prisma.emailLog.createMany({ data: [91, 89].map((d) => ({ ...email, createdAt: ago(d) })) });
       const usage = { provider: 'groq', purpose: 'mentor', model: 'm', latencyMs: 1, outcome: 'ok' };
       await prisma.aiUsageLog.createMany({ data: [181, 179].map((d) => ({ ...usage, createdAt: ago(d) })) });
+      const contact = { firstName: 'A', lastName: 'B', email: 'a@example.com', topic: 'bug', message: 'm' };
+      await prisma.contactMessage.createMany({ data: [370, 360].map((d) => ({ ...contact, createdAt: ago(d) })) });
       await prisma.auditLog.create({
         data: { action: 'user.disable', targetType: 'user', targetId: user.id, createdAt: ago(4000) },
       });
@@ -191,7 +193,7 @@ describe('internal jobs', () => {
 
       expect(await run('cleanup')).toEqual({
         status: 200,
-        data: { deleted: { paymentAttempts: 1, emailLogs: 1, aiUsageLogs: 1, tokens: 4 } },
+        data: { deleted: { paymentAttempts: 1, emailLogs: 1, aiUsageLogs: 1, contactMessages: 1, tokens: 4 } },
       });
 
       const statusOf = async (id: string) => (await prisma.payment.findUniqueOrThrow({ where: { id } })).status;
@@ -205,7 +207,7 @@ describe('internal jobs', () => {
       expect(await prisma.refreshToken.count()).toBe(2);
 
       expect((await run('cleanup')).data).toEqual({
-        deleted: { paymentAttempts: 0, emailLogs: 0, aiUsageLogs: 0, tokens: 0 },
+        deleted: { paymentAttempts: 0, emailLogs: 0, aiUsageLogs: 0, contactMessages: 0, tokens: 0 },
       });
     });
 

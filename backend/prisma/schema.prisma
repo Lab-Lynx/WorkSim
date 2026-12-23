@@ -80,7 +80,8 @@ enum WebhookProvider {
 model User {
   id              String    @id @default(uuid())
   email           String    @unique
-  passwordHash    String
+  /// Null for an account that was made with Google or GitHub and has no password yet.
+  passwordHash    String?
   role            String    @default("user")
   name            String?
   emailVerifiedAt DateTime?
@@ -92,11 +93,12 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   refreshTokens           RefreshToken[]
+  socialAccounts          SocialAccount[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   githubConnection        GitHubConnection?
   githubOAuthStates       GitHubOAuthState[]
-  starterRepo             StarterRepo?
+  starterRepos            StarterRepo[]
   subscriptions           Subscription[]
   payments                Payment[]
   tickets                 Ticket[]
@@ -116,6 +118,26 @@ model GitHubOAuthState {
 }
 
 /// One row per issued refresh token (as built — unchanged).
+enum SocialProvider {
+  google
+  github
+}
+
+/// Sign-in with Google or GitHub. It has no token, because we only read who the user is.
+/// GitHubConnection is something else: it is for the repository.
+model SocialAccount {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       SocialProvider
+  /// The ID at the provider. It never changes, but the email there can change.
+  providerUserId String         @db.VarChar(255)
+  createdAt      DateTime       @default(now())
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
 model RefreshToken {
   id        String    @id @default(uuid())
   tokenHash String    @unique
@@ -166,13 +188,18 @@ model GitHubConnection {
 
 model StarterRepo {
   id              String          @id @default(uuid())
-  userId          String          @unique
+  userId          String
   user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// The track. A user has at most one repository for each.
   starterTemplate StarterTemplate
   githubRepoId    String          @unique
   fullName        String
   defaultBranch   String
   createdAt       DateTime        @default(now())
+
+  tickets Ticket[]
+
+  @@unique([userId, starterTemplate])
 }
 
 model Subscription {
@@ -252,23 +279,27 @@ model WebhookEvent {
 }
 
 model Ticket {
-  id          String       @id @default(uuid())
-  userId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  templateKey String
-  status      TicketStatus @default(assigned)
-  content     Json
-  branchName  String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  completedAt DateTime?
-  abandonedAt DateTime?
+  id            String       @id @default(uuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Where the work happens. Empty only for old tickets of users who never made a repository.
+  starterRepoId String?
+  starterRepo   StarterRepo? @relation(fields: [starterRepoId], references: [id], onDelete: Restrict)
+  templateKey   String
+  status        TicketStatus @default(assigned)
+  content       Json
+  branchName    String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  completedAt   DateTime?
+  abandonedAt   DateTime?
 
   mentorMessages MentorMessage[]
   submissions    Submission[]
 
   @@unique([userId, branchName])
   @@index([userId, status])
+  @@index([starterRepoId])
 }
 
 model MentorMessage {
@@ -399,6 +430,21 @@ model FeedbackMessage {
   page      String?  @db.VarChar(120)
   message   String   @db.VarChar(2000)
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Messages from the public contact form. The sender may have no account.
+model ContactMessage {
+  id        String    @id @default(uuid())
+  firstName String    @db.VarChar(80)
+  lastName  String    @db.VarChar(80)
+  email     String    @db.VarChar(254)
+  topic     String    @db.VarChar(20)
+  message   String    @db.VarChar(2000)
+  /// Empty when the email to support was not sent. Then a person must read it here.
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([createdAt])
 }

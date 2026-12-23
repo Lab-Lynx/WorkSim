@@ -37,6 +37,14 @@ describe('sendResendEmail', () => {
     );
   });
 
+  it('sends the reply address when there is one', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ id: 'email-1' }) });
+    await sendResendEmail({ ...input, replyTo: 'visitor@example.com' }, config);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+      reply_to: 'visitor@example.com',
+    });
+  });
+
   it('throws a bad gateway error when Resend rejects the message', async () => {
     fetchMock.mockResolvedValue({
       ok: false,

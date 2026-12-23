@@ -2,7 +2,12 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
 
-export type EmailType = 'verification' | 'password_reset' | 'payment_result' | 'renewal_reminder';
+export type EmailType =
+  | 'verification'
+  | 'password_reset'
+  | 'payment_result'
+  | 'renewal_reminder'
+  | 'other';
 
 export interface RecordEmailLogInput {
   userId?: string | null;

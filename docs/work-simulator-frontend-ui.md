@@ -443,14 +443,14 @@ The composer is **Enabled** during `submitted_v1` (feedback ready / first review
 | Component | Source | Notes |
 |---|---|---|
 | Card, Tabs, Button, Badge, Skeleton, Alert, Textarea, Progress | `src/components/ui/` | shadcn primitives, unmodified |
-| TicketHeader | `src/components/ticket/` | title, phase badge, category, difficulty |
-| TicketActionBar | `src/components/ticket/` | phase message + primary button |
-| TicketDetails | `src/components/ticket/` | scenario, touched files, criteria, checklist |
-| BranchInstructions | `src/components/ticket/` | repo/branch links, git commands |
-| MentorPanel (with MentorMessageList, MentorComposer) | `src/components/ticket/` | mentor tab |
-| SubmissionsPanel (with SubmissionCard) | `src/components/ticket/` | submissions tab |
-| EvaluationView, ScoreBreakdown | `src/components/ticket/` | feedback text; four category scores + total |
-| DiffViewer | `src/components/ticket/` | plain-text diff with +/- line styling (A-46) |
+| TicketHeader | `src/features/tickets/components/` | title, phase badge, category, difficulty |
+| TicketActionBar | `src/features/tickets/components/` | phase message + primary button |
+| TicketDetails | `src/features/tickets/components/` | scenario, touched files, criteria, checklist |
+| BranchInstructions | `src/features/tickets/components/` | repo/branch links, git commands |
+| MentorPanel (with MentorMessageList, MentorComposer) | `src/features/tickets/components/` | mentor tab |
+| SubmissionsPanel (with SubmissionCard) | `src/features/tickets/components/` | submissions tab |
+| EvaluationView, ScoreBreakdown | `src/features/tickets/components/` | feedback text; four category scores + total |
+| DiffViewer | `src/features/tickets/components/` | plain-text diff with +/- line styling (A-46) |
 | ConfirmDialog, ExternalLink, CopyButton, StatusBadge, ErrorState, SubmitButton | `src/components/common/` | — |
 
 **Data needed:**
@@ -519,7 +519,7 @@ Attempt 1 has `scores: null` and shows the feedback text only, under the label "
 | Card, Badge, Skeleton, Button | `src/components/ui/` | shadcn primitives, unmodified |
 | PracticeRecordNotice | `src/components/profile/` | the FR-51 label; always rendered above the list, including the empty state |
 | ExperienceItem | `src/components/profile/` | one completed ticket |
-| ScoreBreakdown | `src/components/ticket/` | shared with PG-10 |
+| ScoreBreakdown | `src/features/tickets/components/` | shared with PG-10 |
 | EmptyState, ErrorState | `src/components/common/` | — |
 
 **Data needed:**
@@ -864,7 +864,7 @@ The supplied 42-topic frontend checklist, checked against what docs 2 and 5 actu
 | Maintenance page, a dedicated permission-denied page, offline mode | Not built. Permission problems show as per-action 402/403 handling (6.5.3). Network failures show the generic error |
 | Navigation, redirects, deep links, 404 | 6.5.1 |
 | Auth UX: login, register, logout, logout-all, forgot and reset password, change password, email verification and resend, session expiry, token refresh, session restore | In: PG-01 – PG-05, PG-12, 6.5.2 |
-| Auth UX: MFA and recovery, account locked or disabled screens, remember me, OAuth login | Not in V1 (doc 2, 2.3). GitHub OAuth is for repo access only. OAuth cancellation as its own state: Q-16 |
+| Auth UX: MFA and recovery, account locked or disabled screens, remember me | Not in V1 (doc 2, 2.3). Sign-in with Google and GitHub is built, see [social-sign-in.md](social-sign-in.md). OAuth cancellation as its own state: Q-16 |
 | Forms, validation, unsaved changes | 6.5.6 |
 | Button and action states | Pending state through `SubmitButton`; per-action states are listed in each page block |
 | Confirmation and destructive actions | 6.5.10 |

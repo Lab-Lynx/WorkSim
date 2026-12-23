@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { resetPasswordSchema, type ResetPasswordInput } from '@/schemas/auth.schemas';
 import { useResetPassword } from '@/hooks/auth/useResetPassword';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -10,7 +10,12 @@ import { ROUTES } from '@/constants';
 import { Label } from '@/components/ui/label';
 import PasswordInput from '@/components/common/PasswordInput';
 import FormRootError from '@/components/common/FormRootError';
-import SubmitButton from '@/components/common/SubmitButton';
+import {
+    AuthHeading,
+    AuthPrimaryLink,
+    AuthSubmitButton,
+    AuthSwitch,
+} from '@/features/auth/components/AuthParts';
 
 export default function ResetPasswordPage(): React.JSX.Element {
     useDocumentTitle('Reset password');
@@ -64,36 +69,18 @@ export default function ResetPasswordPage(): React.JSX.Element {
 
     if (isTokenInvalid || !token) {
         return (
-            <div className="flex flex-col text-center">
-                <h1
-                    tabIndex={-1}
-                    className="text-xl font-semibold tracking-tight text-foreground outline-none mb-2"
-                >
-                    Invalid or expired link
-                </h1>
-                <p className="text-sm text-muted-foreground mb-6">
+            <div className="flex flex-col">
+                <AuthHeading title="Invalid or expired link">
                     This password reset link is invalid or has expired. Please request a new one.
-                </p>
-                <div>
-                    <Link
-                        to="/forgot-password"
-                        className="text-sm text-primary underline underline-offset-4 hover:text-primary/90"
-                    >
-                        Request a new link
-                    </Link>
-                </div>
+                </AuthHeading>
+                <AuthPrimaryLink to={ROUTES.FORGOT_PASSWORD}>Request a new link</AuthPrimaryLink>
             </div>
         );
     }
 
     return (
         <div className="flex flex-col">
-            <h1
-                tabIndex={-1}
-                className="text-xl font-semibold tracking-tight text-foreground outline-none mb-6"
-            >
-                Reset password
-            </h1>
+            <AuthHeading title="Set a new password">Please enter your details.</AuthHeading>
 
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
@@ -114,26 +101,37 @@ export default function ResetPasswordPage(): React.JSX.Element {
                     )}
                 </div>
 
+                <div className="flex flex-col gap-2">
+                    <Label htmlFor="confirmPassword">Confirm password</Label>
+                    <PasswordInput
+                        id="confirmPassword"
+                        autoComplete="new-password"
+                        placeholder="••••••••"
+                        disabled={resetPassword.isPending}
+                        aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined}
+                        aria-invalid={errors.confirmPassword ? 'true' : 'false'}
+                        {...register('confirmPassword')}
+                    />
+                    {errors.confirmPassword && (
+                        <p id="confirmPassword-error" className="text-xs text-destructive">
+                            {errors.confirmPassword.message}
+                        </p>
+                    )}
+                </div>
+
                 <FormRootError message={errors.root?.message} />
 
-                <SubmitButton
+                <AuthSubmitButton
                     isPending={resetPassword.isPending}
-                    pendingLabel="Resetting password…"
-                    className="w-full mt-2"
+                    pendingLabel="Saving password…"
                 >
-                    Reset password
-                </SubmitButton>
+                    Set new password
+                </AuthSubmitButton>
             </form>
 
-            <p className="text-center text-sm text-muted-foreground mt-4">
-                Remembered your password?{' '}
-                <Link
-                    to={ROUTES.LOGIN}
-                    className="text-primary underline underline-offset-4 hover:text-primary/90"
-                >
-                    Log in
-                </Link>
-            </p>
+            <AuthSwitch text="Remembered your password?" to={ROUTES.LOGIN}>
+                Log in
+            </AuthSwitch>
         </div>
     );
 }

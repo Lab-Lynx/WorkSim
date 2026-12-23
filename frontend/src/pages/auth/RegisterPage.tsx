@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import PasswordInput from '@/components/common/PasswordInput';
 import FormRootError from '@/components/common/FormRootError';
-import SubmitButton from '@/components/common/SubmitButton';
+import { AuthHeading, AuthSubmitButton, AuthSwitch } from '@/features/auth/components/AuthParts';
+import { SocialSignIn } from '@/features/auth/components/SocialSignIn';
 
 export default function RegisterPage(): React.JSX.Element {
   useDocumentTitle('Create account');
@@ -45,19 +46,11 @@ export default function RegisterPage(): React.JSX.Element {
 
   return (
     <div className="flex flex-col">
-      <div className="mb-7">
-        <h1
-          tabIndex={-1}
-          className="text-xl font-semibold tracking-tight text-foreground outline-none"
-        >
-          Create your account
-        </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">Please enter your details.</p>
-      </div>
+      <AuthHeading title="Create your account">Please enter your details.</AuthHeading>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="name">Name</Label>
+          <Label htmlFor="name">Full name</Label>
           <Input
             id="name"
             type="text"
@@ -120,7 +113,7 @@ export default function RegisterPage(): React.JSX.Element {
             <input
               id="acceptTerms"
               type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-foreground"
+              className="mt-0.5 size-4 shrink-0 accent-brand-strong"
               disabled={register.isPending}
               aria-describedby={errors.acceptTerms ? 'accept-terms-error' : undefined}
               aria-invalid={errors.acceptTerms ? 'true' : 'false'}
@@ -146,25 +139,19 @@ export default function RegisterPage(): React.JSX.Element {
 
         <FormRootError message={errors.root?.message} />
 
-        <SubmitButton
+        <AuthSubmitButton
           isPending={register.isPending}
           pendingLabel="Creating account…"
-          className="mt-1 h-10 w-full rounded-lg bg-foreground text-background hover:bg-foreground/90"
         >
-          Create account
-        </SubmitButton>
+          Register
+        </AuthSubmitButton>
       </form>
 
+      <SocialSignIn />
 
-      <p className="mt-6 text-sm text-muted-foreground">
-        Already have an account?{' '}
-        <Link
-          to={ROUTES.LOGIN}
-          className="font-semibold text-foreground underline underline-offset-4 hover:text-foreground/80"
-        >
-          Log in
-        </Link>
-      </p>
+      <AuthSwitch text="Already have an account?" to={ROUTES.LOGIN}>
+        Log in
+      </AuthSwitch>
     </div>
   );
 }

@@ -17,6 +17,7 @@ export async function resetIpRateLimits(): Promise<void> {
     limiters.mentorRequestLimiter,
     limiters.paymentVerifyLimiter,
     limiters.publicCertLimiter,
+    limiters.contactLimiter,
   ]) {
     for (const key of LOOPBACK_KEYS) {
       limiter.resetKey(key);
