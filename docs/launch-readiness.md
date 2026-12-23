@@ -4,6 +4,8 @@ The working record for doc 17 §17.11 to §17.13 (issue #528). Fill in the empty
 
 Status words: **Done** (checked, result written down), **Open** (nobody has done it yet), **Finding** (checked, needs a fix or a decision).
 
+Plans for the beta, the promotion, the research, the testimonials and the video are in [launch/](launch/README.md).
+
 ## 1. Security pass (#531)
 
 | Check | Status | Result |
