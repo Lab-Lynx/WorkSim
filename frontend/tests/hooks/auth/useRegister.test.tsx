@@ -66,6 +66,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
         name: 'Taylor Dev',
         email: 'taylor@example.com',
         password: 'securePassword123',
+        acceptTerms: true,
       });
     });
 
@@ -79,6 +80,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
         name: 'Taylor Dev',
         email: 'taylor@example.com',
         password: 'securePassword123',
+        acceptTerms: true,
       },
     });
 
@@ -95,7 +97,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
     expect(resetGuardSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('useRegister — payload isolation: sends exactly name, email, and password in body', async () => {
+  it('useRegister — payload isolation: sends exactly name, email, password and acceptTerms in body', async () => {
     apiRequestSpy.mockResolvedValueOnce({
       statusCode: 201,
       message: 'User registered',
@@ -110,6 +112,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
       name: 'Taylor Dev',
       email: 'taylor@example.com',
       password: 'securePassword123',
+      acceptTerms: true,
       extraField: 'shouldNotBeSent',
       role: 'admin',
     } as unknown as RegisterInput;
@@ -127,6 +130,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
         name: 'Taylor Dev',
         email: 'taylor@example.com',
         password: 'securePassword123',
+        acceptTerms: true,
       },
     });
   });
@@ -148,6 +152,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
         name: 'Taylor Dev',
         email: 'duplicate@example.com',
         password: 'securePassword123',
+        acceptTerms: true,
       });
     });
 
@@ -188,6 +193,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
         name: 'Taylor Dev',
         email: 'taylor@example.com',
         password: 'weak',
+        acceptTerms: true,
       });
     });
 
@@ -219,6 +225,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
         name: 'Taylor Dev',
         email: 'taylor@example.com',
         password: 'securePassword123',
+        acceptTerms: true,
       });
     });
 
@@ -251,6 +258,7 @@ describe('useRegister hook (doc 10 §10.6; EP-01; doc 11 §11.2.4)', () => {
       name: 'Taylor Dev',
       email: 'taylor@example.com',
       password: 'securePassword123',
+      acceptTerms: true as const,
     };
 
     act(() => {
