@@ -336,6 +336,7 @@ Populate `.env` with:
 - `ACCESS_TOKEN_SECRET` & `REFRESH_TOKEN_SECRET`: Distinct secrets for JWTs.
 - `GITHUB_TOKEN_ENCRYPTION_KEY`: High-entropy encryption secret for OAuth tokens.
 - `CLIENT_URL`: Exact URL of the frontend (e.g. `http://localhost:5173`).
+- Sign-in with Google and GitHub (optional): `GOOGLE_SIGNIN_CLIENT_ID`, `GOOGLE_SIGNIN_CLIENT_SECRET`, `GITHUB_SIGNIN_CLIENT_ID`, `GITHUB_SIGNIN_CLIENT_SECRET`. See [docs/social-sign-in.md](../docs/social-sign-in.md).
 - GitHub OAuth: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CALLBACK_URL` (the API's `/api/v1/github/callback`), `GITHUB_WEBHOOK_SECRET`.
 - Payments (needed only for the paid tier, not the free trial): `CHAPA_SECRET_KEY`, `CHAPA_WEBHOOK_SECRET`, `CHAPA_RETURN_URL`; optionally `CHAPA_PRICE` and `CHAPA_CURRENCY` (defaults `29` ETB).
 - AI keys: `GEMINI_API_KEY`, `GROQ_API_KEY`.

@@ -1,4 +1,5 @@
-import type { Response, CookieOptions } from 'express';
+import type { Request, Response, CookieOptions } from 'express';
+import { safeReturnPath } from './return-path.js';
 import { env } from '../config/env.js';
 
 const isProd = env.NODE_ENV === 'production';
@@ -61,4 +62,54 @@ export const setAuthCookies = (res: Response, tokens: AuthTokens): void => {
 export const clearAuthCookies = (res: Response): void => {
   res.clearCookie('accessToken', { ...baseCookieOptions, path: '/' });
   res.clearCookie('refreshToken', { ...baseCookieOptions, path: '/api/v1/auth' });
+};
+
+const SOCIAL_FLOW_TTL_MS = 10 * 60 * 1000;
+const socialFlowCookie = (provider: string) => ({
+  name: `socialFlow_${provider}`,
+  // Lax and not None: the browser sends it when the provider sends the user back, and never with
+  // a request that another website makes.
+  options: {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'lax',
+    path: `/api/v1/auth/social/${provider}`,
+  } satisfies CookieOptions,
+});
+
+export const setSocialFlowCookie = (
+  res: Response,
+  provider: string,
+  flow: { state: string; codeVerifier: string; returnTo: string | null },
+): void => {
+  const { name, options } = socialFlowCookie(provider);
+  res.cookie(
+    name,
+    [flow.state, flow.codeVerifier, Buffer.from(flow.returnTo ?? '').toString('base64url')].join(
+      '.',
+    ),
+    {
+      ...options,
+      maxAge: SOCIAL_FLOW_TTL_MS,
+    },
+  );
+};
+
+/** Reads the cookie and removes it, so that each sign-in works once. */
+export const takeSocialFlowCookie = (
+  req: Request,
+  res: Response,
+  provider: string,
+): { state: string; codeVerifier: string; returnTo: string | null } | null => {
+  const { name, options } = socialFlowCookie(provider);
+  res.clearCookie(name, options);
+  const [state, codeVerifier, returnTo = ''] = String(req.cookies?.[name] ?? '').split('.');
+  return state && codeVerifier
+    ? {
+        state,
+        codeVerifier,
+        // Checked again: a cookie comes from the browser.
+        returnTo: safeReturnPath(Buffer.from(returnTo, 'base64url').toString()),
+      }
+    : null;
 };

@@ -864,7 +864,7 @@ The supplied 42-topic frontend checklist, checked against what docs 2 and 5 actu
 | Maintenance page, a dedicated permission-denied page, offline mode | Not built. Permission problems show as per-action 402/403 handling (6.5.3). Network failures show the generic error |
 | Navigation, redirects, deep links, 404 | 6.5.1 |
 | Auth UX: login, register, logout, logout-all, forgot and reset password, change password, email verification and resend, session expiry, token refresh, session restore | In: PG-01 – PG-05, PG-12, 6.5.2 |
-| Auth UX: MFA and recovery, account locked or disabled screens, remember me, OAuth login | Not in V1 (doc 2, 2.3). GitHub OAuth is for repo access only. OAuth cancellation as its own state: Q-16 |
+| Auth UX: MFA and recovery, account locked or disabled screens, remember me | Not in V1 (doc 2, 2.3). Sign-in with Google and GitHub is built, see [social-sign-in.md](social-sign-in.md). OAuth cancellation as its own state: Q-16 |
 | Forms, validation, unsaved changes | 6.5.6 |
 | Button and action states | Pending state through `SubmitButton`; per-action states are listed in each page block |
 | Confirmation and destructive actions | 6.5.10 |

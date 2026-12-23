@@ -66,7 +66,7 @@ Notation: `Type?` means nullable. "As built" means the field already exists in p
 |---|---|---|---|
 | id | String (UUID) | PK, default `uuid()` | As built |
 | email | String | unique, required | As built |
-| passwordHash | String | required | As built. bcrypt hash; never returned or logged |
+| passwordHash | String? | optional | bcrypt hash; never returned or logged. Null for an account that was made with Google or GitHub and has no password yet. The links to Google and GitHub are in `SocialAccount` ([social-sign-in.md](social-sign-in.md)) |
 | role | Role | required | As built |
 | name | String? | nullable at DB level | **New.** FR-01, FR-13. Required at registration by API validation; nullable in the DB because existing rows have no name (A-03) |
 | emailVerifiedAt | DateTime? | nullable | **New.** `null` = not verified. FR-05, FR-06 (A-04) |
@@ -274,7 +274,7 @@ erDiagram
     USER {
         string id PK
         string email UK
-        string passwordHash
+        string passwordHash "nullable"
         Role role
         string name "nullable"
         datetime emailVerifiedAt "nullable"
