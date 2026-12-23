@@ -271,3 +271,42 @@
     clip-path: circle(150% at 0% 100%);
   }
 }
+
+/* Printing: only the certificate, in light colors, also from dark mode. */
+@media print {
+  body:has(.print-area) :not(:has(.print-area)):not(.print-area):not(.print-area *) {
+    display: none !important;
+  }
+
+  :has(.print-area) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+
+  .print-area {
+    --card: #ffffff;
+    --card-foreground: #0a0a0a;
+    --muted-foreground: #525252;
+    --border: #d4d4d4;
+    --secondary: #ebebeb;
+    --brand: #e07a4b;
+    border: 0 !important;
+    padding: 0 !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* The logo is inverted in dark mode. Paper is always white. */
+  .print-area img {
+    filter: none !important;
+  }
+}

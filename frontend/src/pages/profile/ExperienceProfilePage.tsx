@@ -18,6 +18,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import CertificateProgressCard from '@/features/profile/components/CertificateProgressCard';
 import PageHeading from '@/components/common/PageHeading';
 
 function initials(name?: string) {
@@ -81,6 +82,8 @@ export default function ExperienceProfilePage(): React.JSX.Element {
       </div>
 
       <PracticeRecordNotice />
+
+      <CertificateProgressCard />
 
       <div className="grid grid-cols-2 gap-4">
         {statCards.map((stat) => (
