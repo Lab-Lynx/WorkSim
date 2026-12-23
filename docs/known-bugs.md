@@ -35,6 +35,8 @@ When you fix one, change its status in the same PR.
 | 20 | Request logs kept the full address, with the GitHub login code and the text of an admin's user search | Private data in the logs | `app.ts` | reading | fixed in #699 |
 | 21 | A null character in the reason or note of a payment review gave a 500 | An admin sees "Internal server error" | `payment.validators.ts` | test | fixed in #699 |
 | 22 | Paying by Chapa during a live pass took the money but added no time | The user paid for nothing. Only matters when Chapa is switched on | `payment-settlement.service.ts` | test | fixed in #699 |
+| 23 | The job secret was written to the request logs, and could reach Sentry | Anyone who can read the logs can start the jobs. **If a real `JOB_SECRET` was used with the old code, change it** | `logger.ts`, `sentry.ts` | test (end-to-end run) | fixed in #699 |
+| 24 | `grant-admin` and `remove-guest` did not say why they failed, and the `npm run` commands did not exist | A maintainer cannot see what is wrong | `src/scripts` | test (end-to-end run) | fixed in #699 |
 
 ## Small
 

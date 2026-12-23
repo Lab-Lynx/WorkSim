@@ -68,7 +68,7 @@ CERT_MIN_TASKS, CERT_MIN_AVERAGE, ADMIN_METRICS_CACHE_SECONDS
 SUPPORT_EMAIL, TERMS_VERSION
 ```
 
-`TRUST_PROXY_HOPS` is the number of proxies in front of the app (Render has 1, a local run has 0). If it is too low, all users share one rate limit. If it is too high, a user can send a false IP address. After the first deploy, send two requests from two networks and check that the `RateLimit-Remaining` header counts them apart.
+`TRUST_PROXY_HOPS` is the number of proxies in front of the app (0 on your computer; `render.yaml` uses 1, but nobody has checked that on Render yet). If it is too low, all users share one rate limit. If it is too high, a user can send a false IP address. After the first deploy, send two requests from two networks and check that the `RateLimit-Remaining` header counts them apart.
 
 Values still marked pending in `backend/.env.example` must be decided before enabling their features.
 

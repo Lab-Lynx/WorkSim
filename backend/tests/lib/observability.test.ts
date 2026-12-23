@@ -40,6 +40,7 @@ describe('log redaction', () => {
               cookie: 'accessToken=secret-access; refreshToken=secret-refresh',
               authorization: 'Bearer secret-bearer',
               'x-hub-signature-256': 'sha256=abc',
+              'x-job-secret': 'secret-job',
               'user-agent': 'vitest',
             },
           },
@@ -53,6 +54,7 @@ describe('log redaction', () => {
     expect(serialized).not.toContain('secret-refresh');
     expect(serialized).not.toContain('secret-bearer');
     expect(serialized).not.toContain('sha256=abc');
+    expect(serialized).not.toContain('secret-job');
     expect(serialized).toContain('vitest');
   });
 
@@ -85,6 +87,14 @@ describe('sentry scrubbing', () => {
     expect(scrubbed.request?.query_string).toBeUndefined();
     expect(scrubbed.request?.headers).toEqual({ 'User-Agent': 'ua' });
     expect(scrubbed.user).toBeUndefined();
+  });
+
+  it('removes the job secret and the query of the address', () => {
+    const { request } = scrubSentryEvent({
+      type: undefined,
+      request: { url: 'https://api.example.com/github/callback?code=abc', headers: { 'X-Job-Secret': 's' } },
+    });
+    expect(request).toEqual({ url: 'https://api.example.com/github/callback', headers: {} });
   });
 
   it('only reports unexpected and 5xx errors', () => {

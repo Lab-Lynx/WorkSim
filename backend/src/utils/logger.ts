@@ -21,6 +21,7 @@ export const LOG_REDACT_PATHS = [
   'req.headers["x-api-key"]',
   'req.headers["x-chapa-signature"]',
   'req.headers["x-hub-signature-256"]',
+  'req.headers["x-job-secret"]',
   'res.headers["set-cookie"]',
   ...SENSITIVE_KEYS,
   ...SENSITIVE_KEYS.map((key) => `*.${key}`),

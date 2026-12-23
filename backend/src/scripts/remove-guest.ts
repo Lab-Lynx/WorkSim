@@ -147,7 +147,7 @@ if (process.argv[1]?.includes('remove-guest')) {
       process.exit(0);
     })
     .catch((err) => {
-      logger.error('Failed to remove guest user:', err);
+      logger.error({ err }, 'Failed to remove guest user');
       process.exit(1);
     });
 }
