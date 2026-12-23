@@ -67,14 +67,12 @@ function ScorePreview() {
       <p className="mt-2 text-4xl font-semibold">100 points</p>
       <dl className="mt-6 space-y-4">
         {RUBRIC_CATEGORIES.map(({ key, label, weightPercent }) => (
-          <div key={key}>
-            <div className="flex justify-between">
-              <dt>{label}</dt>
-              <dd className="text-white/75">{weightPercent}</dd>
-            </div>
-            <div aria-hidden className="mt-1.5 h-1.5 rounded-full bg-white/10">
+          <div key={key} className="flex flex-wrap justify-between">
+            <dt>{label}</dt>
+            <dd className="text-white/75">{weightPercent}</dd>
+            <dd aria-hidden className="mt-1.5 h-1.5 w-full rounded-full bg-white/10">
               <div className="h-full rounded-full bg-[#e07a4b]" style={{ width: `${weightPercent}%` }} />
-            </div>
+            </dd>
           </div>
         ))}
       </dl>
@@ -102,7 +100,7 @@ function CertificatePreview() {
   );
 }
 
-const ROWS: { title: string; lead: string; text: string; points: string[]; picture: ReactNode }[] = [
+const ROWS: { id?: string; title: string; lead: string; text: string; points: string[]; picture: ReactNode }[] = [
   {
     title: 'Realistic tickets',
     lead: 'Know what to build, and why.',
@@ -137,6 +135,7 @@ const ROWS: { title: string; lead: string; text: string; points: string[]; pictu
     picture: <ScorePreview />,
   },
   {
+    id: 'credentials', // "About credentials" on the sign-in pages goes here.
     title: 'Certificate',
     lead: 'Show the practice you did.',
     text: CERTIFICATE_TEXT,
@@ -165,8 +164,8 @@ export default function FeatureRows() {
           align="left"
         />
         <div className="mt-14 space-y-20">
-          {ROWS.map(({ title, lead, text, points, picture }) => (
-            <div key={title} className="grid items-center gap-10 lg:grid-cols-2">
+          {ROWS.map(({ id, title, lead, text, points, picture }) => (
+            <div key={title} id={id} className="grid scroll-mt-20 items-center gap-10 lg:grid-cols-2">
               <div>
                 <h3 className="text-2xl font-semibold tracking-tight">{title}</h3>
                 <p className="mt-2 font-medium text-muted-foreground">{lead}</p>

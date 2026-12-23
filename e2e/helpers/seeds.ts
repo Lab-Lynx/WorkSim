@@ -102,6 +102,20 @@ export async function seedUserWithoutTerms(): Promise<SeededUser> {
   return user;
 }
 
+/** An account made with Google: no password, and the Terms are not accepted yet. */
+export async function seedSocialUser(): Promise<Omit<SeededUser, 'password'>> {
+  const id = randomUUID();
+  const user = await prisma.user.create({
+    data: {
+      email: `google-${id.slice(0, 8)}@example.com`,
+      name: 'Google Tester',
+      emailVerifiedAt: new Date(),
+      socialAccounts: { create: { provider: 'google', providerUserId: id } },
+    },
+  });
+  return { id: user.id, email: user.email, name: user.name ?? '', role: user.role };
+}
+
 /** Three finished tickets and no pass, so the next ticket needs a payment (TC-157, TC-158). */
 export async function seedUserWithoutFreeTickets(): Promise<SeededUser> {
   const user = await seedVerifiedUser();

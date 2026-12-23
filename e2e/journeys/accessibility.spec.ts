@@ -14,7 +14,22 @@ const pages: { who: string; seed: (() => Promise<SeededUser>) | null; paths: str
   {
     who: 'a visitor',
     seed: null,
-    paths: ['/', '/login', '/register', '/forgot-password', '/contact', '/terms', '/privacy', '/verify/unknown'],
+    paths: [
+      '/',
+      '/pricing',
+      '/how-it-works',
+      '/contact',
+      '/legal/terms',
+      '/legal/privacy',
+      '/legal/refunds',
+      '/guides/communication',
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/reset-password',
+      '/verify-email',
+      '/verify/unknown',
+    ],
   },
   {
     who: 'a user with a ticket and a certificate',
@@ -30,12 +45,6 @@ const pages: { who: string; seed: (() => Promise<SeededUser>) | null; paths: str
   },
 ];
 
-/**
- * The new website design replaces these pages, so their old colors are not checked here.
- * Remove a path from this list when its new page is merged.
- */
-const WAITING_FOR_NEW_DESIGN = ['/', '/contact', '/terms', '/privacy'];
-
 /** "serious" and "critical" are the levels that block a user (Doc 17 §17.12). */
 async function findProblems(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page })
@@ -44,6 +53,31 @@ async function findProblems(page: Page): Promise<string[]> {
   return violations
     .filter(({ impact }) => impact === 'serious' || impact === 'critical')
     .flatMap(({ id, nodes }) => nodes.map((node) => `${id}: ${node.html.slice(0, 160)}`));
+}
+
+/** How far the page can move to the side. The app scrolls in a frame around `main`. */
+function measureExtraWidth(): number {
+  const frames = [...document.querySelectorAll('html, main, :has(main)')];
+  return Math.max(...frames.map((frame) => frame.scrollWidth - frame.clientWidth));
+}
+
+/** Text or a control outside the screen, where the user cannot scroll to it. Runs in the browser. */
+function findCutText(): string[] {
+  const canScroll = (element: Element): boolean => {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      // The app scrolls inside its frame, up and down only. A table can scroll to the side.
+      if (parent.matches('main, :has(main)')) return false;
+      if (['auto', 'scroll'].includes(getComputedStyle(parent).overflowX)) return true;
+    }
+    return false;
+  };
+  return [...document.querySelectorAll('h1, h2, h3, p, li, label, a, button, input, textarea')]
+    .filter((element) => {
+      const { width, left, right } = element.getBoundingClientRect();
+      const isOutside = width > 1 && (right > window.innerWidth + 1 || left < -1);
+      return isOutside && !element.closest('[aria-hidden="true"]') && !canScroll(element);
+    })
+    .map((element) => `cut at 320 px: ${element.outerHTML.slice(0, 160)}`);
 }
 
 for (const theme of ['light', 'dark']) {
@@ -61,8 +95,17 @@ for (const theme of ['light', 'dark']) {
         const claimed = await page.request.post(`${API_URL}/certificates`, {
           data: { displayName: 'Abeba Tesfaye' },
         });
+        expect(claimed.status()).toBe(201);
         const { publicId } = (await claimed.json()).data.certificate;
         opened.push(`/verify/${publicId}`);
+        const { data } = await (await page.request.get(`${API_URL}/submissions`)).json();
+        opened.push(`/submissions/${data.items[0].ticket.id}`);
+      }
+
+      if (seed === seedAdminUser) {
+        const { data } = await (await page.request.get(`${API_URL}/admin/users`)).json();
+        expect(data.items[0].id).toBeTruthy();
+        opened.push(`/admin/users/${data.items[0].id}`);
       }
 
       const problems: Record<string, string[]> = {};
@@ -74,12 +117,17 @@ for (const theme of ['light', 'dark']) {
           Boolean(document.querySelector('.dark, [data-theme="dark"]')),
         );
         if (seed && !path.startsWith('/verify/')) expect(isDark, path).toBe(theme === 'dark');
-        const found = WAITING_FOR_NEW_DESIGN.includes(path) ? [] : await findProblems(page);
+        await expect(page.getByRole('heading').first(), path).toBeVisible();
+        const found = await findProblems(page);
 
         await page.setViewportSize({ width: 320, height: 700 });
-        const extra = await page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth,
-        );
+        // A chart needs a moment to get smaller. A page that stays too wide has a problem.
+        await expect
+          .poll(() => page.evaluate(measureExtraWidth), { timeout: 2000 })
+          .toBeLessThanOrEqual(0)
+          .catch(() => undefined);
+        found.push(...(await page.evaluate(findCutText)));
+        const extra = await page.evaluate(measureExtraWidth);
         if (extra > 0) found.push(`${extra} px too wide at 320 px`);
         if (found.length > 0) problems[path] = found;
       }
