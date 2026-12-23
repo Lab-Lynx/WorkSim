@@ -5,8 +5,8 @@ import { useSendMentorMessage } from '@/hooks/mentor/useSendMentorMessage';
 import { mapApiError, type UiError } from '@/lib/api/errors';
 import type { MentorAvailability } from '@/lib/ticket-phase';
 import ErrorState from '@/components/common/ErrorState';
-import MentorComposer from '@/components/ticket/MentorComposer';
-import MentorMessageList, { type PendingMentorMessage } from '@/components/ticket/MentorMessageList';
+import MentorComposer from '@/features/tickets/components/MentorComposer';
+import MentorMessageList, { type PendingMentorMessage } from '@/features/tickets/components/MentorMessageList';
 
 export interface MentorPanelProps {
 	ticketId: string;
@@ -62,7 +62,7 @@ export default function MentorPanel({ ticketId, mentor }: MentorPanelProps): Rea
 		if (mentor === 'not_started') {
 			disabledReason = 'Start the ticket to use the mentor.';
 		} else if (mentor === 'unavailable_after_submit') {
-			disabledReason = 'The mentor is only available while the ticket is in progress or revision (D-04).';
+			disabledReason = 'The mentor is only available while the ticket is in progress or revision.';
 		} else if (limitReached) {
 			disabledReason = limitReached;
 		}
@@ -70,7 +70,6 @@ export default function MentorPanel({ ticketId, mentor }: MentorPanelProps): Rea
 
 	return (
 		<section aria-label="Mentor conversation" className="flex h-full flex-col gap-4">
-			<h3 className="sr-only">Mentor</h3>
 			{messagesQuery.isLoading ? (
 				<div role="status" aria-label="Loading mentor messages" className="space-y-3">
 					<div className="h-4 w-2/3 animate-pulse bg-muted" />

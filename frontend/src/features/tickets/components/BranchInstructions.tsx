@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { CopyButton } from '@/components/common/CopyButton';
 import { ExternalLink } from '@/components/common/ExternalLink';
+import ExplainerPopover from '@/features/explainers/components/ExplainerPopover';
 import { buildBranchUrl, buildRepoUrl, shellQuote } from '@/lib/github';
 
 export interface BranchInstructionsProps {
@@ -22,9 +23,12 @@ export default function BranchInstructions({
 	];
 
 	return (
-		<section aria-label="Branch instructions" className="space-y-4 border-y border-border py-5">
-			<h3 className="font-semibold text-foreground">Branch instructions</h3>
-			<div className="space-y-2 text-sm">
+		<section aria-label="Branch instructions" className="space-y-3">
+			<div className="flex items-center gap-1">
+				<h2 className="text-xs font-semibold tracking-wide uppercase">Branch instructions</h2>
+				<ExplainerPopover topic="branch" />
+			</div>
+			<div className="space-y-1.5 text-sm break-words text-muted-foreground [&_a]:font-mono [&_a]:text-xs [&_a]:text-foreground">
 				<p>
 					Repository: {repoUrl ? <ExternalLink href={repoUrl}>{repoFullName}</ExternalLink> : <span>{repoFullName}</span>}
 				</p>
@@ -34,8 +38,8 @@ export default function BranchInstructions({
 			</div>
 			<ul className="space-y-2">
 				{commands.map((command) => (
-					<li key={command.label} className="flex flex-wrap items-center justify-between gap-3">
-						<code className="min-w-0 break-all rounded bg-muted px-2 py-1 text-xs">{command.text}</code>
+					<li key={command.label} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-2">
+						<code className="min-w-0 break-all px-1.5 text-xs">{command.text}</code>
 						<CopyButton text={command.text} label={command.label} />
 					</li>
 				))}

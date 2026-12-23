@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect } from 'vitest';
-import { DiffViewer } from '@/components/ticket/DiffViewer';
+import { DiffViewer } from '@/features/tickets/components/DiffViewer';
 
 describe('DiffViewer', () => {
     it('renders a diff string as text in a labeled scrollable region', () => {

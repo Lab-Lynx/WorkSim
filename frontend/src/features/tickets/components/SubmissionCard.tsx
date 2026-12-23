@@ -6,8 +6,10 @@ import StatusBadge from '@/components/common/StatusBadge';
 import { ExternalLink } from '@/components/common/ExternalLink';
 import ErrorState from '@/components/common/ErrorState';
 import SubmitButton from '@/components/common/SubmitButton';
-import EvaluationView from '@/components/ticket/EvaluationView';
-import DiffViewer from '@/components/ticket/DiffViewer';
+import ExplainerPopover from '@/features/explainers/components/ExplainerPopover';
+import EvaluationView from '@/features/tickets/components/EvaluationView';
+import SubmissionStatusLine from '@/features/tickets/components/SubmissionStatusLine';
+import DiffViewer from '@/features/tickets/components/DiffViewer';
 
 export interface SubmissionCardProps {
     ticketId: string;
@@ -49,10 +51,13 @@ export function SubmissionCard({
         : 'Attempt 2 — Final review';
 
     return (
-        <article className="space-y-4 border-b border-border py-5">
+        <article className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
             <header className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h3 className="text-base font-semibold text-foreground">{attemptTitle}</h3>
+                    <div className="flex items-start gap-1">
+                        <h3 className="text-base font-semibold text-foreground">{attemptTitle}</h3>
+                        <ExplainerPopover topic="code-review" />
+                    </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                         Submitted {formatDateTime(currentSubmission.submittedAt)}
                     </p>
@@ -63,25 +68,29 @@ export function SubmissionCard({
                 </div>
             </header>
 
-            <div className="flex flex-wrap gap-4 text-sm">
-                <ExternalLink href={currentSubmission.prUrl}>Pull request #{currentSubmission.prNumber}</ExternalLink>
-                {currentSubmission.ciRunUrl && <ExternalLink href={currentSubmission.ciRunUrl}>CI run</ExternalLink>}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                <span className="flex items-center gap-1">
+                    <ExternalLink href={currentSubmission.prUrl}>Pull request #{currentSubmission.prNumber}</ExternalLink>
+                    <ExplainerPopover topic="pull-request" />
+                </span>
+                <span className="flex items-center gap-1">
+                    Commit <code className="rounded-md bg-muted px-2 py-0.5 text-xs">{currentSubmission.headSha.slice(0, 7)}</code>
+                    <ExplainerPopover topic="commit" />
+                </span>
+                {currentSubmission.ciRunUrl && (
+                    <span className="flex items-center gap-1">
+                        <ExternalLink href={currentSubmission.ciRunUrl}>CI run</ExternalLink>
+                        <ExplainerPopover topic="ci" />
+                    </span>
+                )}
             </div>
 
-            {currentSubmission.status === 'awaiting_ci' && (
-                <div role="status" className="space-y-2 text-sm text-muted-foreground">
-                    <p>Waiting for GitHub Actions to run your tests.</p>
-                    {polling.showSlowHint && <p>This is taking longer than usual. You can leave this page; your submission is not lost.</p>}
-                </div>
-            )}
-            {currentSubmission.status === 'evaluating' && (
-                <div role="status" className="space-y-2 text-sm text-muted-foreground">
-                    <p>The evaluator is reviewing your code and test results.</p>
-                    {polling.showSlowHint && <p>This is taking longer than usual. You can leave this page; your submission is not lost.</p>}
-                </div>
+            <SubmissionStatusLine status={currentSubmission.status} />
+            {(currentSubmission.status === 'awaiting_ci' || currentSubmission.status === 'evaluating') && polling.showSlowHint && (
+                <p className="text-sm text-muted-foreground">This is taking longer than usual. You can leave this page; your submission is not lost.</p>
             )}
             {polling.pollingStopped && (
-                <button type="button" className="text-sm font-medium text-primary underline" onClick={polling.restartPolling}>
+                <button type="button" className="text-sm font-medium text-foreground underline underline-offset-4" onClick={polling.restartPolling}>
                     Check again
                 </button>
             )}
@@ -111,7 +120,7 @@ export function SubmissionCard({
                         type="button"
                         aria-expanded={diffOpen}
                         onClick={() => setDiffOpen((open) => !open)}
-                        className="text-sm font-medium text-primary underline"
+                        className="text-sm font-medium text-foreground underline underline-offset-4"
                     >
                         {diffOpen ? 'Hide diff' : 'View diff'}
                     </button>

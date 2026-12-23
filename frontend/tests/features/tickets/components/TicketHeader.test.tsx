@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import TicketHeader from '@/components/ticket/TicketHeader';
+import TicketHeader from '@/features/tickets/components/TicketHeader';
 import type { Ticket } from '@/types';
 import type { TicketPhaseInfo } from '@/lib/ticket-phase';
 
@@ -24,5 +24,10 @@ describe('TicketHeader (FE-093)', () => {
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(screen.getByText('Frontend')).toBeInTheDocument();
     expect(screen.getByText('Intermediate')).toBeInTheDocument();
+  });
+
+  it('explains the word ticket', () => {
+    render(<TicketHeader ticket={ticket} phase={phase} />);
+    expect(screen.getByRole('button', { name: 'What is this: Ticket' })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import TicketDetails from '@/components/ticket/TicketDetails';
+import TicketDetails from '@/features/tickets/components/TicketDetails';
 import type { Ticket } from '@/types';
 
 const ticket: Ticket = {
@@ -45,5 +45,35 @@ describe('TicketDetails (FE-092)', () => {
 
     expect(screen.getByText('<img src=x> do not execute')).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('shows the level, the concepts and why they matter', () => {
+    render(
+      <TicketDetails
+        ticket={{
+          ...ticket,
+          tier: 2,
+          concepts: ['Form validation', 'Loading states'],
+          whyItMatters: 'Bad input is the start of many bugs. <b>x</b>',
+        }}
+      />
+    );
+    expect(screen.getByText('Level 2')).toBeInTheDocument();
+    const practice = screen.getByRole('region', { name: 'What you practice' });
+    expect(practice).toHaveTextContent('Form validation, Loading states');
+    expect(practice).toHaveTextContent('Bad input is the start of many bugs. <b>x</b>');
+  });
+
+  it('shows none of it for an old ticket', () => {
+    render(
+      <TicketDetails ticket={{ ...ticket, tier: null, concepts: [], whyItMatters: null }} />
+    );
+    expect(screen.queryByText(/level/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'What you practice' })).not.toBeInTheDocument();
+  });
+
+  it('explains the word tests', () => {
+    render(<TicketDetails ticket={ticket} />);
+    expect(screen.getByRole('button', { name: 'What is this: Automated tests' })).toBeInTheDocument();
   });
 });

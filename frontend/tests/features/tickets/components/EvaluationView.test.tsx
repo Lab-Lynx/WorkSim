@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import EvaluationView from '@/components/ticket/EvaluationView';
+import EvaluationView from '@/features/tickets/components/EvaluationView';
+import { MemoryRouter } from 'react-router-dom';
 import type { Evaluation } from '@/types';
 
 const evaluation: Evaluation = {
@@ -44,5 +45,26 @@ describe('EvaluationView (FE-085)', () => {
 
     expect(screen.getByText(feedback)).toBeInTheDocument();
     expect(document.querySelector('img')).toBeNull();
+  });
+
+  it.each([1, 2] as const)('shows the communication part after review %i', (attempt) => {
+    render(
+      <EvaluationView
+        evaluation={{
+          ...evaluation,
+          communication: {
+            mentorQuestions: 72,
+            prAndCommits: 60,
+            responseToFeedback: null,
+            tips: ['Say what you tried.'],
+          },
+        }}
+        attempt={attempt}
+      />,
+      { wrapper: MemoryRouter }
+    );
+    expect(screen.getByRole('region', { name: 'Communication' })).toHaveTextContent(
+      'Say what you tried.'
+    );
   });
 });

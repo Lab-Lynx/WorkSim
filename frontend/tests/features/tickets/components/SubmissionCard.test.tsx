@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import SubmissionCard from '@/components/ticket/SubmissionCard';
+import SubmissionCard from '@/features/tickets/components/SubmissionCard';
 import type { Submission } from '@/types';
 import { useSubmission } from '@/hooks/submissions/useSubmission';
 
@@ -75,5 +75,13 @@ describe('SubmissionCard Component', () => {
         fireEvent.click(screen.getByRole('button', { name: 'View diff' }));
         expect(screen.getByRole('region', { name: 'Diff' })).toBeInTheDocument();
         expect(screen.getByText('+console.log("Hello World");')).toBeInTheDocument();
+    });
+
+    it('explains the work words where they appear', () => {
+        renderSubmission();
+        for (const term of ['Code review', 'Pull request', 'Commit', 'CI']) {
+            expect(screen.getByRole('button', { name: `What is this: ${term}` })).toBeInTheDocument();
+        }
+        expect(screen.getByText('a1b2c3d')).toBeInTheDocument();
     });
 });

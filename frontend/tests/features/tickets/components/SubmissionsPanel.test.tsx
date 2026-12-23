@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import SubmissionsPanel from '@/components/ticket/SubmissionsPanel';
+import SubmissionsPanel from '@/features/tickets/components/SubmissionsPanel';
 import type { Submission, SubmissionAttempt } from '@/types';
 import type { TicketPhaseInfo } from '@/lib/ticket-phase';
 
-vi.mock('@/components/ticket/SubmissionCard', () => ({
+vi.mock('@/features/tickets/components/SubmissionCard', () => ({
 	default: ({
 		submission,
 		canRetry,

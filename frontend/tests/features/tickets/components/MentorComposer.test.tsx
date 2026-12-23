@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import MentorComposer from '@/components/ticket/MentorComposer';
+import MentorComposer from '@/features/tickets/components/MentorComposer';
 
 describe('MentorComposer (FE-089)', () => {
   it('trims and sends only from the button, then clears the textarea', () => {

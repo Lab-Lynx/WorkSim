@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ScoreBreakdown } from '@/components/ticket/ScoreBreakdown';
+import { ScoreBreakdown } from '@/features/tickets/components/ScoreBreakdown';
 import { RUBRIC_CATEGORIES } from '@/config/rubric';
 import { formatScore } from '@/lib/format';
 import type { EvaluationScores } from '@/types';
@@ -55,8 +55,8 @@ describe('ScoreBreakdown Component', () => {
         expect(screen.getByText('120.3 / 100')).toBeInTheDocument();
         expect(screen.getByText('-10.3 / 100')).toBeInTheDocument();
         const progressBars = screen.getAllByRole('progressbar');
-        expect(progressBars[0]).toHaveStyle({ width: '100%' });
-        expect(progressBars[1]).toHaveStyle({ width: '0%' });
+        expect(progressBars[0].firstElementChild).toHaveStyle({ width: '100%' });
+        expect(progressBars[1].firstElementChild).toHaveStyle({ width: '0%' });
         expect(container).toBeInTheDocument();
     });
 

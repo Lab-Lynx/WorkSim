@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import MentorMessageList, { type PendingMentorMessage } from '@/components/ticket/MentorMessageList';
+import MentorMessageList, { type PendingMentorMessage } from '@/features/tickets/components/MentorMessageList';
 import type { MentorMessage } from '@/types';
 
 const messages: MentorMessage[] = [
@@ -70,5 +70,16 @@ describe('MentorMessageList (FE-088)', () => {
 
     rerender(<MentorMessageList messages={messages} pending={pending} canRetry={false} onRetry={onRetry} />);
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('scrolls only the list, never the page', () => {
+    const scrollTo = vi.fn();
+    const scrollIntoView = vi.fn();
+    Object.assign(HTMLElement.prototype, { scrollTo, scrollIntoView });
+    render(<MentorMessageList messages={[]} pending={null} canRetry onRetry={vi.fn()} />);
+    expect(scrollTo).toHaveBeenCalled();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   });
 });
