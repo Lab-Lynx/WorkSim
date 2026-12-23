@@ -11,11 +11,11 @@ Backend PR reviewers: use this doc, alongside the Team Guideline's PR checklist,
 - Registration logs the user in (matches the built auth controller and UC-01)
 - CI completion reaches the platform through a GitHub `workflow_run` webhook; the client polls the platform for submission status. The platform registers that webhook on the user's repo immediately after starter-repo creation (EP-22)
 - The platform creates the ticket's branch when the ticket is assigned. The user pushes to it and submits by ticket
-- Access ends at `currentPeriodEnd`, whatever the subscription status (resolves Q-01 and Q-07; no separate grace period)
-- Email verification is required before starting checkout (resolves Q-04 gating)
+- Access ends at `currentPeriodEnd`, whatever the subscription status (resolves Q-01; no separate grace period)
+- A verified email is required to get a ticket (EP-23), to pay (EP-36, EP-37) and to claim a certificate (EP-52). Q-04 is closed by FR-57
 - Two-pass flow: first submission = feedback only, resubmission = final score. The ticket state machine is exactly `assigned → in_progress → submitted_v1 → resubmitted → done`, plus `abandoned` (only before submission)
 - Mentor is available while the ticket is `in_progress` or `submitted_v1` (resolves Q-10c)
-- Chapa is confirmed only by a verified webhook, never by the client redirect alone (FR-18, FR-19). Monthly renewals are **platform-triggered** (see §5.7); whether Chapa also issues a subscription-level reference remains open (Q-05 half)
+- Chapa is confirmed only by a verified webhook, never by the client redirect alone (FR-18, FR-19). A pass does not renew by itself. The user gets one reminder email before it ends (FR-72)
 - Gemini is the mentor and the ticket-content generator; Groq is the evaluator. The rubric is fixed at 40 / 25 / 20 / 15
 - Starter templates: `react`, `node_express`, `django`
 - "Voxide" is a V2 mandated external integration (problem/solution §1.5), so no V1 endpoint exists for it (~~FR-53~~)
@@ -32,7 +32,7 @@ Backend PR reviewers: use this doc, alongside the Team Guideline's PR checklist,
 |---|---|---|
 | Public | No login needed | — |
 | Required | Valid access-token cookie | 401 |
-| + Sub | The user has an active paid period: a `Subscription` exists with `currentPeriodEnd` in the future, regardless of `status` (the same value as `hasAccess` in EP-15) | 402 |
+| + Pass | The user still has a free ticket (3 per user), or an active pass: a `Subscription` exists with `currentPeriodEnd` in the future, regardless of `status` (the same value as `hasAccess` in EP-15) | 402 |
 | + GitHub | A `GitHubConnection` row exists for the user | 403 |
 | + Repo | A `StarterRepo` row exists for the user | 409 |
 | Webhook | No cookie. The request signature is verified instead | 401 |
@@ -57,7 +57,7 @@ Backend PR reviewers: use this doc, alongside the Team Guideline's PR checklist,
 
 **Non-JSON exceptions:** EP-19 (GitHub OAuth callback) responds with a redirect. EP-14 and EP-33 are webhooks called by Chapa and GitHub, not by the frontend.
 
-**Subscription gate:** the "+ Sub" level applies to every action that spends paid resources or changes ticket state (EP-18, EP-22, EP-23, EP-26 – EP-30, EP-32). Read-only endpoints for the user's own data (tickets, history, profile, billing) stay available after a subscription lapses (A-22).
+**Pass gate:** only EP-23 (get a new ticket) needs a free ticket or an active pass. Everything else stays open after a pass ends, so a user can always finish a ticket they started (FR-15, doc 13 §13.4).
 
 **Ownership:** any endpoint with `:ticketId` returns 404 if the ticket belongs to another user.
 
@@ -84,21 +84,21 @@ Backend PR reviewers: use this doc, alongside the Team Guideline's PR checklist,
 | EP-15 | GET | /subscriptions/me | Required | UC-12 | FR-20 |
 | EP-16 | POST | /subscriptions/cancel | Required | UC-13 | FR-21 |
 | EP-17 | GET | /payments | Required | UC-15 | FR-23 |
-| EP-18 | GET | /github/connect | Required + Sub | UC-16 | FR-25 |
+| EP-18 | GET | /github/connect | Required | UC-16 | FR-25 |
 | EP-19 | GET | /github/callback | Required (cookie) | UC-16 | FR-25 |
 | EP-20 | GET | /github/connection | Required | UC-16, UC-17 | FR-25, FR-26, FR-29 |
 | EP-21 | DELETE | /github/connection | Required | UC-17 | FR-26 |
-| EP-22 | POST | /github/repo | Required + Sub + GitHub | UC-18 | FR-27, FR-28, FR-29 |
-| EP-23 | POST | /tickets | Required + Sub + GitHub + Repo | UC-19 | FR-15, FR-30, FR-31, FR-34 |
+| EP-22 | POST | /github/repo | Required + GitHub | UC-18 | FR-27, FR-28, FR-29 |
+| EP-23 | POST | /tickets | Required + Verified + GitHub + Repo + Pass | UC-19 | FR-15, FR-30, FR-31, FR-34 |
 | EP-24 | GET | /tickets/current | Required | UC-20 | FR-32 |
 | EP-25 | GET | /tickets/:ticketId | Required | UC-20, UC-22 | FR-32, FR-36 |
-| EP-26 | POST | /tickets/:ticketId/start | Required + Sub | UC-19 | FR-33 |
-| EP-27 | POST | /tickets/:ticketId/abandon | Required + Sub + GitHub + Repo | UC-21 | FR-35 |
-| EP-28 | POST | /tickets/:ticketId/mentor/messages | Required + Sub | UC-23 | FR-37, FR-38, FR-41 |
+| EP-26 | POST | /tickets/:ticketId/start | Required | UC-19 | FR-33 |
+| EP-27 | POST | /tickets/:ticketId/abandon | Required + GitHub + Repo | UC-21 | FR-35 |
+| EP-28 | POST | /tickets/:ticketId/mentor/messages | Required | UC-23 | FR-37, FR-38, FR-41 |
 | EP-29 | GET | /tickets/:ticketId/mentor/messages | Required | UC-24 | FR-39 |
-| EP-30 | POST | /tickets/:ticketId/submissions | Required + Sub + GitHub + Repo | UC-25, UC-26 | FR-42 – FR-46 |
+| EP-30 | POST | /tickets/:ticketId/submissions | Required + GitHub + Repo | UC-25, UC-26 | FR-42 – FR-46 |
 | EP-31 | GET | /tickets/:ticketId/submissions/:attempt | Required | UC-25, UC-26 | FR-36, FR-44, FR-47, FR-49 |
-| EP-32 | POST | /tickets/:ticketId/submissions/:attempt/retry | Required + Sub | UC-25, UC-26 | FR-49 |
+| EP-32 | POST | /tickets/:ticketId/submissions/:attempt/retry | Required | UC-25, UC-26 | FR-49 |
 | EP-33 | POST | /webhooks/github | Webhook | (system; CI for UC-25/UC-26) | FR-43, FR-46, FR-48 |
 | EP-34 | GET | /profile | Required | UC-27 | FR-50, FR-51 |
 
@@ -285,7 +285,7 @@ If sending the verification email fails, the account is still created (and the u
 | 401 | Wrong email or password | "Invalid email or password" |
 | 429 | Too many failed attempts (`authLimiter`, FR-12) | as built |
 
-Login does not check `emailVerifiedAt`. Checkout (EP-13) does — verification blocks starting a subscription (Q-04 resolved). The frontend can read `emailVerifiedAt` from `user`.
+Login does not check `emailVerifiedAt`. Checkout (EP-13) does — a verified email is needed to pay (Q-04 closed by FR-57). The frontend can read `emailVerifiedAt` from `user`.
 
 **Implemented in:** existing auth route/controller (doc 7)
 
@@ -508,6 +508,8 @@ The wrong-password case is 400, not 401, so the frontend does not mistake it for
 
 ### 5.3.2 Payment & Subscription (Chapa)
 
+> **Switched off by default** (FR-73). With `PAYMENT_CHAPA_ENABLED=false`, EP-13, EP-14 and EP-16 answer 404 `PROVIDER_DISABLED`. Users pay with CBE or Telebirr: EP-35 to EP-38 in doc 14.
+
 #### EP-13 · POST /subscriptions/checkout
 
 **Purpose:** Start a subscription. Creates a `Payment` with status `pending`, asks Chapa for a hosted checkout and returns its URL (FR-16). Price and currency come from server configuration, never from the request. No card data touches the platform (FR-17).
@@ -553,7 +555,7 @@ The `return_url` given to Chapa is a frontend page (defined in doc 6). That page
 - Unknown transaction reference: logged as a warning, answers 200 so Chapa does not keep retrying.
 - Every event is logged as received, verified or rejected, separately from normal request logs (doc 2, 2.2).
 
-How Chapa triggers monthly renewals is resolved as **platform-triggered** (see §5.7). Whether Chapa also sends a subscription-level reference remains open (Q-05 half), so persistence of `chapaSubscriptionRef` is still optional until that half is answered.
+There are no automatic renewals (doc 12 §12.3), so `chapaSubscriptionRef` stays optional and unused.
 
 **Success response — 200:**
 ```json
@@ -591,7 +593,7 @@ How Chapa triggers monthly renewals is resolved as **platform-triggered** (see �
 
 #### EP-16 · POST /subscriptions/cancel
 
-**Purpose:** Cancel the subscription (FR-21). Status becomes `canceled` immediately and `canceledAt` is set. Access continues until `currentPeriodEnd`, then ends. Also stops future charges at Chapa; the mechanism depends on Q-05. No body.
+**Purpose:** Cancel the subscription (FR-21). Status becomes `canceled` immediately and `canceledAt` is set. Access continues until `currentPeriodEnd`, then ends. There are no automatic charges to stop. No body.
 
 **Success response — 200:**
 ```json
@@ -652,7 +654,6 @@ How Chapa triggers monthly renewals is resolved as **platform-triggered** (see �
 
 | Status | Condition | Message |
 |---|---|---|
-| 402 | No paid access | "An active subscription is required" |
 
 **Implemented in:** TBD (doc 7)
 
@@ -664,7 +665,7 @@ How Chapa triggers monthly renewals is resolved as **platform-triggered** (see �
 
 **Behavior:** validate `state` against the logged-in user; exchange `code` for a token; check the granted scope is not broader than the requested one (FR-25); store the token encrypted; create or replace the user's `GitHubConnection`. Then redirect (302) to a frontend page (defined in doc 6) with `?github=connected`.
 
-**Failure:** always a redirect, never JSON, to the same frontend page with `?github=error&reason=<value>`, where `reason` is one of `state_invalid`, `scope_invalid`, `exchange_failed`.
+**Failure:** always a redirect, never JSON, to the same frontend page with `?github=error&reason=<value>`, where `reason` is one of `state_invalid`, `scope_invalid`, `code_expired`, `credentials_invalid`, `redirect_mismatch`, `access_denied` (the user pressed Cancel), `account_mismatch` (the starter repository belongs to another GitHub account), `exchange_failed`.
 
 This relies on the browser sending the login cookie on this cross-site redirect, which depends on the built cookie's `SameSite` setting (Q-12).
 
@@ -738,7 +739,6 @@ This relies on the browser sending the login cookie on this cross-site redirect,
 | Status | Condition | Message |
 |---|---|---|
 | 400 | Validation failure (e.g. unsupported template) | field-specific |
-| 402 | No paid access | "An active subscription is required" |
 | 403 | GitHub not connected | "GitHub is not connected. Connect GitHub to continue" |
 | 403 | GitHub rejected the stored token (the connection row is deleted, FR-29) | "Your GitHub connection is no longer valid. Reconnect GitHub to continue" |
 | 409 | User already has a repo | "You already have a starter repository" |
@@ -758,7 +758,7 @@ If the repo is created but webhook registration fails, the endpoint must not rep
 **Purpose:** Assign the user's next ticket (FR-30). Only one active ticket exists at a time (DR-01).
 
 **Behavior:**
-1. The server picks a ticket template (selection rule: Q-09).
+1. The server picks a ticket template (selection rule: doc 15 §15.4, FR-83).
 2. Gemini fills in the specific wording inside the template's fixed structure (FR-31).
 3. The platform creates the ticket's branch in the user's repo from `defaultBranch`.
 4. The `Ticket` row is created with status `assigned`. It is created only if both earlier steps succeeded.
@@ -779,7 +779,7 @@ If the repo is created but webhook registration fails, the endpoint must not rep
 
 | Status | Condition | Message |
 |---|---|---|
-| 402 | No paid access (FR-15) | "An active subscription is required" |
+| 402 | No free tickets left and no active pass (FR-15) | "You have used your 3 free tickets. An active subscription is required to continue" |
 | 403 | GitHub not connected, or the token is no longer valid | as EP-22 |
 | 409 | No repo yet | "Create your starter repository before requesting a ticket" |
 | 409 | User already has an active ticket (FR-34) | "You already have an active ticket" |
@@ -850,7 +850,6 @@ If the repo is created but webhook registration fails, the endpoint must not rep
 
 | Status | Condition | Message |
 |---|---|---|
-| 402 | No paid access | "An active subscription is required" |
 | 404 | Not found, or not owned | "Ticket not found" |
 | 409 | Ticket is not `assigned` | "This ticket has already been started" |
 
@@ -876,7 +875,6 @@ If the abandon succeeds but issuing the new ticket fails (any of the failures in
 
 | Status | Condition | Message |
 |---|---|---|
-| 402 | No paid access | "An active subscription is required" |
 | 403 | GitHub not connected, or the token is no longer valid | as EP-22 |
 | 404 | Not found, or not owned | "Ticket not found" |
 | 409 | Ticket is past `in_progress` | "A ticket cannot be abandoned after it has been submitted" |
@@ -913,7 +911,6 @@ The response is a single JSON reply, not a stream (A-29). Both messages are stor
 | Status | Condition | Message |
 |---|---|---|
 | 400 | Validation failure (empty or too long) | field-specific |
-| 402 | No paid access | "An active subscription is required" |
 | 404 | Not found, or not owned | "Ticket not found" |
 | 409 | Ticket is not `in_progress` or `submitted_v1` (FR-37) | "The mentor is only available while the ticket is in progress or awaiting revision" |
 | 429 | Per-ticket mentor message limit reached (FR-41) | "Mentor message limit reached for this ticket" |
@@ -978,7 +975,6 @@ The client then polls EP-31 until `status` is `completed` or `failed`.
 | Status | Condition | Message |
 |---|---|---|
 | 400 | No commits on the ticket branch beyond `defaultBranch` | "No commits found on branch '<branchName>'. Push your work before submitting" |
-| 402 | No paid access | "An active subscription is required" |
 | 403 | GitHub not connected, or the token is no longer valid | as EP-22 |
 | 404 | Not found, or not owned | "Ticket not found" |
 | 409 | Ticket is not `in_progress` or `submitted_v1` | "This ticket cannot be submitted in its current state" |
@@ -1034,7 +1030,6 @@ What the client shows by `status`:
 
 | Status | Condition | Message |
 |---|---|---|
-| 402 | No paid access | "An active subscription is required" |
 | 404 | Not found, or not owned | "Submission not found" |
 | 409 | Submission is not `failed` | "Only a failed submission can be retried" |
 
@@ -1112,7 +1107,7 @@ Numbering continues from doc 4 (A-01 to A-18). Correct any that are wrong before
 | A-19 | The template's conventions are the project's real ones: base path `/api/v1`, the `{ statusCode, success, message, data }` envelope, `ApiError`, `error.middleware.ts`, `validate.middleware`. Errors use the same envelope with `success: false` and `data: null`. There is no machine-readable error code, so the frontend uses status + message. Public token endpoints reuse `authLimiter`. The OAuth `state` is signed and short-lived (no table in doc 4) | 5.1 |
 | A-20 | Cookie auth is as built, not Bearer. The built endpoints are assumed to be `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, with the request/response shapes above. Their exact paths, messages and cookie details need checking against the router | EP-01 – EP-04 |
 | A-21 | Use case links are the real `UC-##` IDs from doc 3. File ownership is in doc 7 | 5.2, all endpoints |
-| A-22 | The "+ Sub" gate applies to GitHub connect, repo creation, ticket assign/start/abandon, mentor, submit and retry. Read-only endpoints for the user's own data stay open after a lapse. FR-15 now states this full list explicitly | 5.1 |
+| A-22 | **Replaced.** Only EP-23 needs a pass, after 3 free tickets (FR-15). The old rule put a "+ Sub" gate on most endpoints | 5.1 |
 | A-23 | Status code meanings are fixed in 5.1: 402 = paid access needed, 403 = GitHub reconnect needed, 401 only for session problems, 410 = expired/used link | 5.1 |
 | A-24 | The repo name is optional in EP-22 and defaults to `work-simulator`. A name collision returns a 409 telling the user to choose another name (FR-28) | EP-22 |
 | A-25 | `assigned → in_progress` happens through an explicit start endpoint. Doc 2 does not say what triggers it | EP-26 |
@@ -1130,20 +1125,19 @@ Numbering continues from doc 4 (A-01 to A-18). Correct any that are wrong before
 
 ## 5.5 Open Questions
 
-Numbering continues from doc 4 (Q-01 to Q-06). Resolved items stay listed with their resolution so history is honest.
+Numbering continues from doc 4 (Q-01 to Q-06). Resolved items stay listed with their resolution so history is honest. Q-05 and Q-07 were removed: they are about automatic renewals, and a pass has none (doc 12 §12.3).
 
 | ID | Question | Affects | Status |
 |---|---|---|---|
-| Q-07 | Failed renewals / grace period beyond `currentPeriodEnd`? | EP-14, EP-15, "+ Sub" | **Resolved:** no separate grace period. Access ends at `currentPeriodEnd` regardless of `status` (same rule as Q-01). `past_due` still gets the failure email (FR-22) |
 | Q-08 | How does the `workflow_run` webhook get attached, and with which OAuth scope? | EP-18, EP-19, EP-22, EP-33, FR-25 | **Resolved:** scope includes `write:repo_hook`; platform registers the webhook on the user's repo as part of EP-22 |
-| Q-09 | Which template does a user get next? | EP-23 | **Still open** |
-| Q-10 | (a) How many mentor messages per ticket, and over what window (FR-41)? (b) Maximum length of a message? (c) Should the mentor stay available during `submitted_v1`? | EP-28 | **(c) Resolved:** yes, mentor available in `in_progress` and `submitted_v1`. **(a) and (b) still open** — keep configurable |
+| Q-09 | Which template does a user get next? | EP-23 | **Closed** by FR-83: the rule is in doc 15 §15.4 |
+| Q-04 | Does email verification block anything? | EP-23, EP-36, EP-37, EP-52 | **Closed** by FR-57: getting a ticket, paying and claiming a certificate |
+| Q-10 | (a) How many mentor messages per ticket, and over what window (FR-41)? (b) Maximum length of a message? (c) Should the mentor stay available during `submitted_v1`? | EP-28 | **(c) Resolved:** yes, mentor available in `in_progress` and `submitted_v1`. **(a) and (b) closed:** 20 messages per ticket in 24 hours, 4,000 characters (D-44) |
 | Q-11 | Does a password reset or change revoke existing refresh tokens? | EP-09, EP-10 | **Resolved for reset:** EP-09 revokes all sessions (UC-05). Change-password (EP-10) session behavior is unchanged / not required to revoke others unless the team expands it later |
 | Q-12 | What are the built cookies' `SameSite` and related settings? | EP-19, all cookie-authenticated POSTs | **Still open** — verify against the existing auth implementation before deployment |
-| Q-13 | What timeouts mark a submission `failed` while waiting for CI or the evaluator? | EP-33, FR-49 | **Still open** — keep configurable |
-| Q-03 | Reconnect GitHub as a different account than the repo owner? | EP-20–EP-22 | **Still open** (from doc 4) |
-| Q-05 | Chapa subscription-level reference vs per-charge only? | EP-14, EP-16, `chapaSubscriptionRef` | **Half open:** platform triggers charges (§5.7). Whether Chapa issues a subscription-level ref remains open |
-| Q-06 | Diff size limit? | EP-31, `Submission.diff` | **Still open** |
+| Q-13 | What timeouts mark a submission `failed` while waiting for CI or the evaluator? | EP-33, FR-49 | **Closed:** 30 minutes (D-40) |
+| Q-03 | Reconnect GitHub as a different account than the repo owner? | EP-20–EP-22 | **Closed:** refused when the user has a repository (D-41) |
+| Q-06 | Diff size limit? | EP-31, `Submission.diff` | **Closed:** 1 MB (D-44) |
 
 ---
 
@@ -1152,9 +1146,9 @@ Numbering continues from doc 4 (Q-01 to Q-06). Resolved items stay listed with t
 Numbering is not changed. These are amendments.
 
 **Doc 4:**
-- **Q-01 / Q-07 resolved.** Access when any `Subscription` has `currentPeriodEnd` in the future, whatever its status. No separate grace period.
+- **Q-01 resolved.** Access when any `Subscription` has `currentPeriodEnd` in the future, whatever its status. No separate grace period.
 - **Q-02 resolved.** The platform creates the branch at assignment, so `Ticket.branchName` is always set.
-- **Q-04 gating resolved.** Email verification blocks checkout (EP-13).
+- **Q-04 closed** by FR-57. A verified email is needed to get a ticket, pay and claim a certificate.
 - **Q-08 resolved.** Webhook registered in EP-22; scope includes `write:repo_hook`.
 - **A-10.** The shape of `Ticket.content` is defined by the Ticket object in 5.3.0.
 - **`renewalReminderSentAt`** added (DR-11); backend-only, not on the API Subscription object.
@@ -1167,7 +1161,9 @@ Numbering is not changed. These are amendments.
 
 ## 5.7 Scheduled Jobs (not client-facing endpoints)
 
-Platform-triggered Chapa renewals (resolves the "who triggers" half of Q-05). These are not HTTP endpoints the frontend calls.
+> **Replaced.** There are no automatic charges. A daily job sends one reminder before a pass ends (EP-56) and another job deletes old rows (EP-58). See doc 14 §14.8. The text below describes the old Chapa plan.
+
+Platform-triggered Chapa renewals (the old plan). These are not HTTP endpoints the frontend calls.
 
 **Job: upcoming-renewal reminders**
 - Finds `Subscription` rows where `status = active`, `currentPeriodEnd` is exactly 7 days away (calendar-day match against the job's clock), and `renewalReminderSentAt` is null (or not yet set for this period).

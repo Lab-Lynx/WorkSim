@@ -4,6 +4,7 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { SuccessResponse } from '../utils/ApiResponse.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
+import { assertCheckoutEnabled } from '../integrations/payments/checkout-provider.js';
 import * as subscriptionService from '../services/subscription.service.js';
 import {
   serializeSubscription,
@@ -19,6 +20,7 @@ const requireUser = (req: AuthRequest) => {
 
 /** EP-13: POST /subscriptions/checkout */
 export const startCheckout = asyncHandler(async (req: AuthRequest, res: Response) => {
+  assertCheckoutEnabled();
   const user = requireUser(req);
   const { checkoutUrl } = await subscriptionService.createCheckout(user.id);
   res.status(HTTP_STATUS.OK).json(
@@ -45,6 +47,7 @@ export const getSubscription = asyncHandler(async (req: AuthRequest, res: Respon
 
 /** EP-16: POST /subscriptions/cancel */
 export const cancelSubscription = asyncHandler(async (req: AuthRequest, res: Response) => {
+  assertCheckoutEnabled();
   const user = requireUser(req);
   const updated = await subscriptionService.cancelSubscription(user.id);
   res.status(HTTP_STATUS.OK).json(

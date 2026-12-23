@@ -10,11 +10,15 @@ import subscriptionRouter from './subscription.routes.js';
 import paymentRouter from './payment.routes.js';
 import githubRouter from './github.routes.js';
 import webhookRouter from './webhook.routes.js';
+import adminRouter from './admin.routes.js';
+import certificateRouter from './certificate.routes.js';
+import publicCertificateRouter from './public/certificate.routes.js';
+import feedbackRouter from './feedback.routes.js';
+import internalRouter from './internal.routes.js';
 
 const router = Router();
 
-// Doc 7 §7.9 Phase 9 Item 80 — Route registrations under /api/v1 prefix:
-// Existing routers:
+// Doc 7 §7.9 Phase 9 Item 80 & Doc 14 §14.7 — Route registrations under /api/v1 prefix:
 router.use('/auth', authRouter);
 router.use('/users', userRouter);
 router.use('/tickets', ticketRouter);
@@ -26,5 +30,12 @@ router.use('/subscriptions', subscriptionRouter);
 router.use('/payments', paymentRouter);
 router.use('/github', githubRouter);
 router.use('/webhooks', webhookRouter);
+
+// Product phase routers (Doc 14 §14.7, Sub-issue #394)
+router.use('/admin', adminRouter);
+router.use('/certificates', certificateRouter);
+router.use('/public/certificates', publicCertificateRouter);
+router.use('/feedback', feedbackRouter);
+router.use('/internal', internalRouter);
 
 export default router;

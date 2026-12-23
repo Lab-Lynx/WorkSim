@@ -12,6 +12,9 @@ export const registerSchema = z.object({
     password: z
       .string({ message: 'Password must be at least 8 characters' })
       .min(8, 'Password must be at least 8 characters'),
+    acceptTerms: z
+      .boolean({ message: 'You must accept the terms of service' })
+      .refine((val) => val === true, { message: 'You must accept the terms of service' }),
   }),
 });
 

@@ -10,6 +10,7 @@ const starterRepoCreate = vi.fn();
 const createBranch = vi.fn();
 const createStarterRepository = vi.fn();
 const getPullRequestAndDiff = vi.fn();
+const getPullRequestEvidenceFromGitHub = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
@@ -27,12 +28,18 @@ vi.mock('../../src/config/db.js', () => ({
 vi.mock('../../src/integrations/github.js', () => {
   class GitHubProviderError extends Error {}
   class GitHubTokenInvalidError extends GitHubProviderError {}
+  class GitHubRateLimitError extends GitHubProviderError {}
+  class GitHubAccessDeniedError extends GitHubProviderError {}
   return {
     createBranch,
     createStarterRepository,
     getPullRequestAndDiff,
+    getPullRequestEvidence: getPullRequestEvidenceFromGitHub,
     GitHubProviderError,
     GitHubTokenInvalidError,
+    GitHubRateLimitError,
+    GitHubAccessDeniedError,
+    GITHUB_RATE_LIMITED_MESSAGE: 'GitHub is limiting requests right now',
   };
 });
 
@@ -47,6 +54,7 @@ const {
   disconnectGitHub,
   createStarterRepo,
   getBranchSubmissionState,
+  getPullRequestEvidence,
 } = await import('../../src/services/github.service.js');
 
 
@@ -111,7 +119,7 @@ describe('github.service', () => {
     });
   });
 
-  it('createTicketBranch includes the GitHub provider message in the 502', async () => {
+  it('createTicketBranch gives a clear 502 without the raw GitHub text', async () => {
     gitHubConnectionFindUnique.mockResolvedValue({
       accessTokenEncrypted: encryptGitHubToken('github-token'),
     });
@@ -122,7 +130,7 @@ describe('github.service', () => {
 
     await expect(createTicketBranch('u1', 'ticket/x', 'main')).rejects.toMatchObject({
       statusCode: HTTP_STATUS.BAD_GATEWAY,
-      message: expect.stringContaining('GitHub returned 404: Not Found'),
+      message: 'Could not create the ticket branch on GitHub, please try again',
     });
   });
 
@@ -308,6 +316,62 @@ describe('github.service', () => {
       });
     });
   });
+
+  describe('getPullRequestEvidence and GitHub error states (WP-15)', () => {
+    const input = { prNumber: 42, headSha: 'new', previousHeadSha: 'old' };
+
+    beforeEach(() => {
+      gitHubConnectionDelete.mockReset().mockResolvedValue({});
+      gitHubConnectionFindUnique.mockResolvedValue({
+        accessTokenEncrypted: encryptGitHubToken('token'),
+      });
+      starterRepoFindUnique.mockResolvedValue({ fullName: 'octocat/work-simulator', defaultBranch: 'main' });
+    });
+
+    it('reads the evidence from the starter repo of the user', async () => {
+      const evidence = { title: 't', description: 'd', commits: [], attemptDiff: 'x' };
+      getPullRequestEvidenceFromGitHub.mockResolvedValue(evidence);
+      await expect(getPullRequestEvidence('u1', input)).resolves.toEqual(evidence);
+      expect(getPullRequestEvidenceFromGitHub).toHaveBeenCalledWith({
+        owner: 'octocat',
+        repo: 'work-simulator',
+        accessToken: 'token',
+        ...input,
+      });
+    });
+
+    const { GitHubProviderError, GitHubTokenInvalidError, GitHubRateLimitError, GitHubAccessDeniedError } =
+      githubIntegrationMock as unknown as Record<string, new (message: string) => Error>;
+
+    it.each([
+      ['a rate limit', GitHubRateLimitError!, 502, /limiting requests/],
+      ['no access', GitHubAccessDeniedError!, 502, /did not let us read/],
+      ['another failure', GitHubProviderError!, 502, /Could not read your pull request/],
+      ['a revoked token', GitHubTokenInvalidError!, 403, /Reconnect GitHub/],
+    ])('%s gives a clear message without the raw one', async (_name, ErrorType, statusCode, message) => {
+      for (const [mock, call] of [
+        [getPullRequestEvidenceFromGitHub, () => getPullRequestEvidence('u1', input)],
+        [getPullRequestAndDiff, () => getBranchSubmissionState('u1', 'ticket/x')],
+      ] as const) {
+        mock.mockRejectedValue(new ErrorType('RAW GITHUB TEXT'));
+        const error = (await call().catch((e: unknown) => e)) as ApiError;
+        expect(error).toBeInstanceOf(ApiError);
+        expect(error).toMatchObject({ statusCode, message: expect.stringMatching(message) });
+        expect(error.message).not.toContain('RAW');
+      }
+      expect(gitHubConnectionDelete).toHaveBeenCalledTimes(statusCode === 403 ? 2 : 0);
+    });
+
+    it('a rate limit while creating the ticket branch gives the same clear message', async () => {
+      createBranch.mockRejectedValue(new GitHubRateLimitError!('RAW GITHUB TEXT'));
+      const error = (await createTicketBranch('u1', 'ticket/x').catch((e: unknown) => e)) as ApiError;
+      expect(error).toMatchObject({ statusCode: 502, message: expect.stringMatching(/limiting requests/) });
+      expect(error.message).not.toContain('RAW');
+    });
+
+    it('keeps a message that is already meant for the user', async () => {
+      getPullRequestAndDiff.mockRejectedValue(new ApiError(400, 'No open pull request found'));
+      await expect(getBranchSubmissionState('u1', 'ticket/x')).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
 });
-
-

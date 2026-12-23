@@ -38,14 +38,14 @@ Each requirement is written to be independently testable — if a row can't be t
 
 | ID | Requirement | Priority | Linked Use Case |
 |---|---|---|---|
-| FR-15 | A user must have an active paid period (`currentPeriodEnd` in the future) before GitHub connect, starter-repo creation, ticket assign/start/abandon, mentor messaging, submit, and retry. Email must be verified before starting checkout. Read-only views of the user's own data may remain available after a subscription lapses | Must | UC-10, UC-16, UC-18, UC-19, UC-21, UC-23, UC-25, UC-26 |
-| FR-16 | A user can start a subscription; they're redirected to Chapa's hosted checkout, not a custom card form | Must | UC-10 |
+| FR-15 | The first 3 tickets are free. After that, a user needs an active pass (`currentPeriodEnd` in the future) to get a new ticket (EP-23). Nothing else needs a pass: GitHub connect, repo creation, starting or abandoning a ticket, the mentor, submit and retry stay open for a ticket the user already has. A verified email is required to get a ticket, to pay and to claim a certificate (FR-57). Replaced the full "+ Sub" gate, see doc 13 §13.4 | Must | UC-10, UC-16, UC-18, UC-19, UC-21, UC-23, UC-25, UC-26 |
+| FR-16 | *(Chapa is switched off, FR-73. Users pay with CBE or Telebirr, FR-61 to FR-74.)* A user can start a subscription; they're redirected to Chapa's hosted checkout, not a custom card form | Must | UC-10 |
 | FR-17 | The platform never stores raw card/payment details — only the Chapa transaction/subscription reference | Must | UC-10 |
 | FR-18 | Subscription status is confirmed via a Chapa webhook, not just the client-side checkout redirect — a user cannot mark themselves subscribed by hitting a success URL without the webhook also confirming it | Must | UC-11 |
 | FR-19 | The webhook endpoint verifies Chapa's signature and rejects unsigned/invalid requests | Must | UC-11 |
 | FR-20 | A user can view their current subscription status (`active` / `past_due` / `canceled`) and next billing date | Must | UC-12 |
 | FR-21 | A user can cancel their subscription; status becomes `canceled` immediately and access continues until the current paid period ends (`currentPeriodEnd`), then is revoked. There is no un-cancel; after the period ends the user re-subscribes via the normal checkout flow | Must | UC-13 |
-| FR-22 | A failed recurring payment moves the subscription to `past_due` and notifies the user (email — see transactional email, FR-05) rather than silently cutting access immediately. Access still ends at `currentPeriodEnd` — there is no separate grace period beyond that | Should | UC-14 |
+| FR-22 | *(Chapa only. A pass does not renew by itself, FR-72.)* A failed recurring payment moves the subscription to `past_due` and notifies the user (email — see transactional email, FR-05) rather than silently cutting access immediately. Access still ends at `currentPeriodEnd` — there is no separate grace period beyond that | Should | UC-14 |
 | FR-23 | A user can view their payment history (dates, amounts, status) | Should | UC-15 |
 | FR-24 | Refunds are handled manually via the Chapa dashboard for V1, not a self-service in-app flow | **Out of scope for V1** — see 2.3 | — |
 

@@ -11,3 +11,12 @@ export const updateDisplayNameSchema = z.object({
 });
 
 export type UpdateDisplayNameInput = z.infer<typeof updateDisplayNameSchema>['body'];
+
+/** EP-59 — accept the current terms (Doc 14 §14.8). The service checks the version itself. */
+export const acceptTermsSchema = z.object({
+  body: z.object({
+    version: z.string().trim().min(1, 'Terms version is required'),
+  }),
+});
+
+export type AcceptTermsInput = z.infer<typeof acceptTermsSchema>['body'];

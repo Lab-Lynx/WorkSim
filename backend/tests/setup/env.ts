@@ -25,6 +25,8 @@ process.env.GITHUB_TOKEN_ENCRYPTION_KEY ??= 'test_encryption_key_placeholder_32_
 process.env.GITHUB_WEBHOOK_SECRET ??= 'test_github_webhook_secret_here';
 process.env.GITHUB_REQUESTED_SCOPE = 'repo,write:repo_hook';
 process.env.GEMINI_API_KEY ??= 'test_gemini_api_key';
+// Never the real payment verifier, even when a developer has a real key in .env.
+process.env.PAYMENT_VERIFIER = 'manual_only';
 process.env.GROQ_API_KEY ??= 'test_groq_api_key';
 
 // Second line of defence for integration suites: ask the server which database

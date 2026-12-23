@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env.js';
+import { assertCheckoutEnabled } from '../integrations/payments/checkout-provider.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import { verifyChapaSignature, verifyGitHubSignature } from '../lib/webhooks/signature.js';
 import logger from '../utils/logger.js';
@@ -13,6 +14,7 @@ const rawBody = (req: Request): Buffer => {
 };
 
 export const receiveChapaWebhook = (req: Request, res: Response): void => {
+  assertCheckoutEnabled();
   const body = rawBody(req);
   if (!verifyChapaSignature(body, req.get('x-chapa-signature'), env.CHAPA_WEBHOOK_SECRET)) {
     logger.warn({ provider: 'chapa', requestId: req.id }, 'Invalid Chapa webhook signature');

@@ -9,25 +9,20 @@ Status words: **Done** (checked, result written down), **Open** (nobody has done
 | Check | Status | Result |
 |---|---|---|
 | `npm audit`, frontend (TC-172) | Done, 2026-12-23 | 43 advisories before, 0 after |
-| `npm audit`, backend (TC-172) | Finding, 2026-12-23 | 31 before, 4 left. See below |
+| `npm audit`, backend (TC-172) | Done, 2026-12-23 | 31 before, 0 after |
 | API response headers (TC-174) | Done, 2026-12-23 | HSTS, CSP, content type, frame and referrer headers were already set. `Permissions-Policy` was missing and is now added. `security-headers.test.ts` checks them all |
 | Frontend host headers (TC-174) | Open | Must be checked on the real host. The API headers do not apply if the frontend is hosted separately |
 | Secret scan of git history (TC-171) | See PR #674 | |
 | Secrets only in host settings (TC-175) | Open | Needs access to the host and the GitHub OAuth app |
 | OWASP ZAP baseline (TC-173) | Open | Needs a staging URL. Command below |
 
-### Backend advisories that are left
+### Backend advisories
 
-All 4 come from the `prisma` command line package: `effect` and `mysql2`, plus `@prisma/config` and `prisma`, which contain them. The only fix offered is Prisma 8, a major upgrade.
+None are left. `effect` and `mysql2`, which come with the Prisma command line tool, get safe versions with `overrides`. We stay on Prisma 7, see D-39 in the [decisions log](./decisions-log.md).
 
-- `mysql2` is a MySQL driver. WorkSim uses PostgreSQL.
-- `effect` is loaded by the Prisma command line for its config file, not by our request handling.
+### `trust proxy`
 
-So the risk today is low. Plan the Prisma 8 upgrade as its own task.
-
-### Finding: `trust proxy` is not set
-
-Doc 12 (WP-02, D-P19) says this fix ships in its own PR, but no branch has it. Behind the host's proxy, Express sees the proxy's address for every visitor, so all visitors share one rate limit. One busy user could block sign-up and login for everyone. Fix this before launch, and set the number of proxies to match the real host.
+Set with `TRUST_PROXY_HOPS`. `render.yaml` uses 1, but nobody has checked that number on Render yet. [SETUP.md](./SETUP.md) says how.
 
 ### Run the ZAP baseline
 
@@ -113,4 +108,4 @@ curl -s -o /dev/null -w '%{time_total}\n' https://<api-host>/health
 - [ ] Alerts are on (section 5)
 - [ ] A rollback person is named (section 6)
 - [ ] The git history scan is done and the repo is private
-- [ ] `trust proxy` is set (section 1)
+- [ ] `TRUST_PROXY_HOPS` is checked on Render (section 1)

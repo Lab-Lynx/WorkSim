@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ArrowRight } from 'lucide-react';
+import { SUPPORT_EMAIL } from '@/config/app.config';
 export default function ContactPage() {
   useDocumentTitle('Contact Us | WorkSim');
   
@@ -43,7 +44,7 @@ export default function ContactPage() {
             <div className="space-y-6 pt-4">
               <div>
                 <p className="text-sm font-medium text-neutral-500 mb-1">Email:</p>
-                <p className="text-xl font-medium text-neutral-950">support@worksim.com</p>
+                <p className="text-xl font-medium text-neutral-950">{SUPPORT_EMAIL}</p>
               </div>
               
               <div>

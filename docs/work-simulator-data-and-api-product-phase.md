@@ -386,7 +386,7 @@ When verified, in one database transaction: save `externalRef`, `verifiedAt`, `p
 Returns the open **PaymentIntent** or `null`. If the intent has passed its expiry, it is set to `expired` and `null` is returned.
 
 ### EP-39 POST /payments/intents/:intentId/receipt (Could)
-Multipart with one image. Only for a payment in `under_review`. Type is checked by content. Max 5 MB. 201 `{ received: true }`. Not built until Q-22 is answered.
+Multipart with one image. Only for a payment in `under_review`. Type is checked by content. Max 5 MB. 201 `{ received: true }`. **Not built** (D-43).
 
 ### EP-40 GET /admin/overview?from=&to=
 Default range: the last 30 days. Cached for 15 seconds.
@@ -404,7 +404,14 @@ Default range: the last 30 days. Cached for 15 seconds.
   "generatedAt": "timestamp"
 }
 ```
-**Funnel definition.** Take the users who registered in the range. Each stage counts how many of them have: a verified email; a GitHub connection; a starter repo; at least one ticket; at least one final score; at least one succeeded payment; a certificate. Each metric card can fail on its own (UC-35 alternate).
+**Funnel definition.** Take the users who registered in the range. Each stage counts how many of them have: a verified email; a GitHub connection; a starter repo; at least one ticket; at least one final score; at least one succeeded payment; a certificate. Each metric card can fail on its own (UC-35 alternate). Then its value is `{ "error": "..." }`, and the others are still there.
+
+**Details.**
+- `from` and `to` take a date or a time in UTC. A date in `to` includes that whole day. The range can be at most 366 days.
+- `funnel` also has `conversion`: the share of each stage compared with the stage before it, from 0 to 1.
+- `dailySignups` and `revenue.byDay` have an entry for every day, also when it is zero.
+- `passes`, `processingOver15Min` and `email` are about now or today, not about the range.
+- Failure rates go from 0 to 1. `ci`: submissions with failed CI, of all with a CI result. `evaluation`: submissions that failed after CI passed, of all that finished after CI passed. `paymentVerification`: checks that Verify.ET could not do, of all checks. A wrong reference or a low amount does not count (D-38).
 
 ### EP-41 GET /admin/payments?status=under_review&cursor=&limit=
 Cursor list, newest first, limit up to 50. Items: id, user (id, name, email), provider, amount, status, reference (full), createdAt.
@@ -425,7 +432,7 @@ Search by email or name (case-insensitive contains). Items: id, name, email, ver
 Summary: the fields above plus average score, tickets list (id, template key, tier, status, final score), payments, certificate. No tokens, no hashes.
 
 ### EP-47 and EP-48 POST /admin/users/:userId/disable and /enable
-Disable body `{ reason }`. Admin cannot disable themselves (400). Disable also revokes the user's refresh tokens. Audit rows `user.disable` and `user.enable`.
+Disable body `{ reason }`. Admin cannot disable themselves (400). Disable also revokes the user's refresh tokens. Audit rows `user.disable` and `user.enable`. Enable accepts an optional `{ reason }`, saved as the audit note. 409 `ALREADY_DECIDED` if there is nothing to change. Both reasons have 5 to 500 characters. All admin lists give 20 items by default and at most 50.
 
 ### EP-49 POST /admin/certificates/:certificateId/revoke
 Body `{ reason }`. 409 `ALREADY_DECIDED` if already revoked. Audit row `certificate.revoke`.
@@ -513,7 +520,7 @@ type ManualMethod = 'cbe' | 'telebirr';
 
 interface VerifyInput {
   method: ManualMethod;
-  reference: string;               // normalized
+  reference: string;               // no spaces; the case of a CBE Receipt ID is kept
   expected: {
     minAmount: string;             // "450.00"
     receiver: { account?: string; phone?: string; name?: string };
@@ -522,7 +529,7 @@ interface VerifyInput {
 }
 
 type VerifyResult =
-  | { outcome: 'verified'; amount: string; paidAt: Date; payerName?: string }
+  | { outcome: 'verified'; amount: string; paidAt: Date; payerName?: string; references?: string[] }
   | { outcome: 'not_found' }
   | { outcome: 'amount_too_low'; foundAmount: string }
   | { outcome: 'wrong_receiver' }
@@ -534,7 +541,7 @@ interface ManualPaymentVerifier {
 }
 ```
 
-The mapping from Verify.ET's own request and response to this interface is **not specified here** because we have not read their reference yet (Q-21, A-79). The adapter must: send the API key from settings; send an idempotency key per attempt if they support one; pass the account suffix that CBE checks need; apply the 8 second timeout; map network errors, timeouts and 5xx to `provider_unavailable`; never log full references (last 4 only).
+The mapping from Verify.ET's own request and response is in [verify-et.md](./verify-et.md). The adapter must: send the API key from settings; send one idempotency key per attempt; send our account so Verify.ET checks the receiver; apply the 8 second timeout; map network errors, timeouts, error statuses and unclear answers to `provider_unavailable`; never log full references (last 4 only).
 
 ---
 

@@ -56,7 +56,7 @@ describe('github.controller', () => {
         vi.fn(),
       );
 
-      expect(completeGitHubAuthorization).toHaveBeenCalledWith('state', 'code');
+      expect(completeGitHubAuthorization).toHaveBeenCalledWith('state', 'code', undefined);
       expect(response.redirect).toHaveBeenCalledWith(
         'http://localhost:5173/github?github=error&reason=state_invalid',
       );

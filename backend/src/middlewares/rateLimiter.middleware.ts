@@ -1,7 +1,14 @@
+import type { Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import { ErrorResponse } from '../utils/ApiResponse.js';
-import { HTTP_STATUS } from '../constants/index.js';
+import {
+  HTTP_STATUS,
+  VERIFICATION_EMAIL_WAIT_MS,
+  VERIFICATION_EMAILS_PER_DAY,
+} from '../constants/index.js';
 import { env } from '../config/env.js';
+import { API_ERROR_CODES } from '../utils/ApiError.js';
+import type { AuthRequest } from '../types/index.js';
 
 export const defaultLimiter = rateLimit({
   windowMs: env.DEFAULT_RATE_LIMIT_WINDOW_MS,
@@ -73,3 +80,156 @@ export const mentorRequestLimiter = costLimiter(
   env.COST_RATE_LIMIT_WINDOW_MS,
   'Too many mentor requests, please try again later.',
 );
+
+/**
+ * Helper to extract user ID for user-keyed rate limiters (Doc 14 §14.6).
+ */
+const userKeyGenerator = (req: Request): string => {
+  const authReq = req as AuthRequest;
+  return authReq.user?.id ?? req.ip ?? 'unknown';
+};
+
+/** Counts by the email address in the body, so the answer is the same with or without an account. */
+const emailLimiter = (max: number, windowMs: number, message: (seconds: number) => string) =>
+  rateLimit({
+    windowMs,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => String(req.body.email).trim().toLowerCase(),
+    handler: (req, res) => {
+      const { resetTime } = (req as Request & { rateLimit: { resetTime?: Date } }).rateLimit;
+      const seconds = Math.max(1, Math.ceil(((resetTime?.getTime() ?? 0) - Date.now()) / 1000));
+      return res
+        .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+        .json(
+          new ErrorResponse(
+            HTTP_STATUS.TOO_MANY_REQUESTS,
+            message(seconds),
+            [],
+            API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+          ),
+        );
+    },
+  });
+
+/** FR-58: one verification email per minute and 5 per day. Use it after the body is validated. */
+export const resendVerificationLimiter = [
+  emailLimiter(
+    1,
+    VERIFICATION_EMAIL_WAIT_MS,
+    (seconds) => `Please wait ${seconds} seconds before requesting another verification email`,
+  ),
+  emailLimiter(
+    VERIFICATION_EMAILS_PER_DAY,
+    24 * 60 * 60 * 1000,
+    () => 'Daily verification email limit reached (maximum 5 per day)',
+  ),
+];
+
+/**
+ * Product-Phase Rate Limiters (Doc 14 §14.6)
+ */
+
+// Payment verify: 30 per hour per IP
+export const paymentVerifyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) =>
+    res
+      .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+      .json(
+        new ErrorResponse(
+          HTTP_STATUS.TOO_MANY_REQUESTS,
+          'Too many verification attempts, please try again later.',
+          [],
+          API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        ),
+      ),
+});
+export const paymentVerifyIpLimiter = paymentVerifyLimiter;
+
+// Intent create: 10 per hour per user
+export const intentCreateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, xForwardedForHeader: false },
+  handler: (_req, res) =>
+    res
+      .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+      .json(
+        new ErrorResponse(
+          HTTP_STATUS.TOO_MANY_REQUESTS,
+          'Too many payment intent creation attempts, please try again later.',
+          [],
+          API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        ),
+      ),
+});
+
+// Admin routes: 120 per minute per admin
+export const adminLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, xForwardedForHeader: false },
+  handler: (_req, res) =>
+    res
+      .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+      .json(
+        new ErrorResponse(
+          HTTP_STATUS.TOO_MANY_REQUESTS,
+          'Too many admin requests, please try again later.',
+          [],
+          API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        ),
+      ),
+});
+
+// Public certificate: 60 per minute per IP
+export const publicCertLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) =>
+    res
+      .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+      .json(
+        new ErrorResponse(
+          HTTP_STATUS.TOO_MANY_REQUESTS,
+          'Too many certificate lookup requests, please try again later.',
+          [],
+          API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        ),
+      ),
+});
+export const certificateLimiter = publicCertLimiter;
+
+// Feedback: 10 per hour per user
+export const feedbackLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: userKeyGenerator,
+  validate: { keyGeneratorIpFallback: false, xForwardedForHeader: false },
+  handler: (_req, res) =>
+    res
+      .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+      .json(
+        new ErrorResponse(
+          HTTP_STATUS.TOO_MANY_REQUESTS,
+          'Too many feedback submissions, please try again later.',
+          [],
+          API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        ),
+      ),
+});

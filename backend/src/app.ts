@@ -12,7 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Utilities & Configs
 import { env } from './config/env.js';
-import logger from './utils/logger.js';
+import logger, { withoutQuery } from './utils/logger.js';
 import ApiError from './utils/ApiError.js';
 import { SuccessResponse } from './utils/ApiResponse.js';
 import { HTTP_STATUS } from './constants/index.js';
@@ -22,9 +22,11 @@ import { defaultLimiter } from './middlewares/rateLimiter.middleware.js';
 import csrfMiddleware from './middlewares/csrf.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 import router from './routes/index.js';
+import publicCertificateRouter from './routes/public/certificate.routes.js';
 import { httpMetricsMiddleware, metricsHandler } from './lib/observability/metrics.js';
 
 const app = express();
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
 // Generate a correlation ID for each request
 app.use((req, res, next) => {
@@ -37,6 +39,7 @@ app.use((req, res, next) => {
 app.use(pinoHttp({
   logger,
   genReqId: (req: IncomingMessage) => (typeof req.id === 'string' ? req.id : randomUUID()),
+  serializers: { req: withoutQuery },
 }));
 
 app.use(httpMetricsMiddleware);
@@ -104,6 +107,7 @@ app.use(csrfMiddleware);
 
 // 🚀 Core Application Routing Paths
 app.use('/api/v1', router);
+app.use('/public/certificates', publicCertificateRouter);
 
 // Health check
 app.get('/health', (req, res) => {
@@ -125,6 +129,7 @@ app.use((req, res, next) => {
   if (
     req.path.startsWith('/api/') ||
     req.path.startsWith('/webhooks/') ||
+    req.path.startsWith('/public/certificates') ||
     req.path === '/health' ||
     req.path === '/metrics'
   ) {

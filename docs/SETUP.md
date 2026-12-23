@@ -42,7 +42,7 @@ Full details: [`backend/README.md`](../backend/README.md).
 Set these backend variables in EthioDeploy. Never print secret values in deployment logs.
 
 ```text
-NODE_ENV, PORT, DATABASE_URL
+NODE_ENV, PORT, TRUST_PROXY_HOPS, DATABASE_URL
 ACCESS_TOKEN_SECRET, ACCESS_TOKEN_EXPIRES_IN
 REFRESH_TOKEN_SECRET, REFRESH_TOKEN_EXPIRES_IN
 BCRYPT_SALT_ROUNDS, CLIENT_URL, COOKIE_DOMAIN
@@ -55,7 +55,20 @@ MENTOR_MESSAGE_MAX_CHARS, MENTOR_MESSAGES_PER_TICKET, MENTOR_MESSAGE_WINDOW_MS
 VERIFICATION_TOKEN_EXPIRES_IN, PASSWORD_RESET_TOKEN_EXPIRES_IN
 SUBMISSION_CI_TIMEOUT_MS, SUBMISSION_EVALUATOR_TIMEOUT_MS, AI_REQUEST_TIMEOUT_MS
 BRANCH_NAME_PREFIX
+PASS_PRICE_ETB, PASS_DURATION_DAYS, PAYMENT_INTENT_TTL_HOURS
+PAYMENT_VERIFY_MAX_PER_HOUR, PAYMENT_VERIFY_MAX_PER_DAY
+PAYMENT_CBE_ACCOUNT_NUMBER, PAYMENT_CBE_ACCOUNT_NAME
+PAYMENT_TELEBIRR_NUMBER, PAYMENT_TELEBIRR_NAME
+PAYMENT_CHAPA_ENABLED, PAYMENT_VERIFIER
+VERIFY_ET_API_KEY, VERIFY_ET_BASE_URL, VERIFY_ET_TIMEOUT_MS
+EMAIL_PROVIDER, MAILJET_API_KEY, MAILJET_API_SECRET
+EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_DAILY_SOFT_LIMIT
+RENEWAL_REMINDER_DAYS, JOB_SECRET
+CERT_MIN_TASKS, CERT_MIN_AVERAGE, ADMIN_METRICS_CACHE_SECONDS
+SUPPORT_EMAIL, TERMS_VERSION
 ```
+
+`TRUST_PROXY_HOPS` is the number of proxies in front of the app (0 on your computer; `render.yaml` uses 1, but nobody has checked that on Render yet). If it is too low, all users share one rate limit. If it is too high, a user can send a false IP address. After the first deploy, send two requests from two networks and check that the `RateLimit-Remaining` header counts them apart.
 
 Values still marked pending in `backend/.env.example` must be decided before enabling their features.
 
@@ -82,6 +95,7 @@ You don't configure anything for this to work — it's automatic once `npm run i
 
 - **Branch protection on `main`**: Settings → Branches → require a pull request before merging, require at least 1 approval, require the CI status checks (`Backend CI` / `Frontend CI`) to pass before merging, and disallow direct pushes to `main`.
 - Both `backend-ci.yml` and `frontend-ci.yml` are path-filtered — they only run when their own folder (or their own workflow file) changes, so you won't see a "Backend CI" check on a docs-only PR.
+- **Daily jobs**: `.github/workflows/jobs.yml` sends pass reminders and deletes old data once a day. Add two repository secrets (Settings → Secrets and variables → Actions): `API_BASE_URL` (the backend address, no slash at the end) and `JOB_SECRET` (the same value as on the backend). Then start it once by hand: Actions → Daily jobs → Run workflow. It runs only from `main`.
 
 ## 7. Branch and commit naming
 

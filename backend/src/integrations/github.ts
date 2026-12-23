@@ -2,6 +2,7 @@ import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
+import { MAX_COMMITS_COUNT } from '../lib/ai/untrusted-text.js';
 
 interface GitHubTokenResponse {
   access_token?: string;
@@ -42,6 +43,25 @@ export class GitHubTokenInvalidError extends GitHubProviderError {
   constructor() {
     super('GitHub token is invalid or revoked');
     this.name = 'GitHubTokenInvalidError';
+  }
+}
+
+export const GITHUB_RATE_LIMITED_MESSAGE =
+  'GitHub is limiting requests right now. Wait a few minutes and try again';
+
+/** GitHub asks us to wait: its request limit for this user is reached. */
+export class GitHubRateLimitError extends GitHubProviderError {
+  constructor(readonly retryAfterSeconds: number | null) {
+    super('GitHub rate limit reached');
+    this.name = 'GitHubRateLimitError';
+  }
+}
+
+/** GitHub refuses the request, for example because an organization blocks the OAuth App. */
+export class GitHubAccessDeniedError extends GitHubProviderError {
+  constructor(readonly status: number) {
+    super('GitHub denied access');
+    this.name = 'GitHubAccessDeniedError';
   }
 }
 
@@ -169,6 +189,8 @@ export async function createBranch(input: {
       } | null;
 
       if (!refRes.ok || !refData?.object?.sha) {
+        const rateLimit = readRateLimit(refRes, JSON.stringify(refData));
+        if (rateLimit) throw rateLimit;
         const detail = describeGitHubFailure(refRes.status, refData);
         logger.error(
           { status: refRes.status, repo: `${input.owner}/${input.repo}`, base: input.baseBranch },
@@ -214,6 +236,8 @@ export async function createBranch(input: {
       }
 
       const body = (await createRes.json().catch(() => null)) as { message?: string } | null;
+      const rateLimit = readRateLimit(createRes, JSON.stringify(body));
+      if (rateLimit) throw rateLimit;
       const detail = describeGitHubFailure(createRes.status, body);
       logger.error(
         { status: createRes.status, repo: `${input.owner}/${input.repo}`, branch: input.branchName },
@@ -234,6 +258,73 @@ function describeGitHubFailure(status: number, body: unknown): string {
       : '';
   return message ? ` (${status}: ${message})` : ` (${status})`;
 }
+
+/** GitHub reports a rate limit as 429, or as 403 with one of these signs. */
+const readRateLimit = (response: Response, body: string): GitHubRateLimitError | null => {
+  const header = (name: string) => response.headers?.get(name) ?? null;
+  const limited =
+    response.status === 429 ||
+    (response.status === 403 &&
+      (header('x-ratelimit-remaining') === '0' ||
+        header('retry-after') !== null ||
+        /rate limit/i.test(body)));
+  if (!limited) return null;
+
+  const retryAfter = Number(header('retry-after') ?? Number.NaN);
+  const resetAt = Number(header('x-ratelimit-reset') ?? Number.NaN);
+  if (Number.isFinite(retryAfter)) return new GitHubRateLimitError(retryAfter);
+  if (Number.isFinite(resetAt)) {
+    return new GitHubRateLimitError(Math.max(0, Math.ceil(resetAt - Date.now() / 1000)));
+  }
+  return new GitHubRateLimitError(null);
+};
+
+const READ_TIMEOUT_MS = 15_000;
+
+/**
+ * GET from the GitHub API. Every failure becomes a typed error. The message from GitHub goes to
+ * the log only, so it can never reach the user.
+ */
+const githubGet = async (
+  path: string,
+  accessToken: string,
+  accept: string = GITHUB_API_HEADERS.Accept,
+): Promise<Response> => {
+  let response: Response;
+  try {
+    response = await fetch(`https://api.github.com${path}`, {
+      headers: { ...GITHUB_API_HEADERS, Accept: accept, Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new GitHubProviderError('GitHub did not answer', error);
+  }
+  if (response.ok) return response;
+
+  if (response.status === 401) throw new GitHubTokenInvalidError();
+  const body = (await response.text().catch(() => '')).slice(0, 500);
+  logger.warn({ status: response.status, path, body }, 'GitHub refused a read');
+  const rateLimit = readRateLimit(response, body);
+  if (rateLimit) throw rateLimit;
+  if ([403, 404, 451].includes(response.status)) throw new GitHubAccessDeniedError(response.status);
+  throw new GitHubProviderError(`GitHub answered with ${response.status}`);
+};
+
+const readJson = async <T>(response: Response): Promise<T> => {
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    throw new GitHubProviderError('GitHub sent an answer that is not JSON', error);
+  }
+};
+
+const readText = async (response: Response): Promise<string> => {
+  try {
+    return await response.text();
+  } catch (error) {
+    throw new GitHubProviderError('GitHub stopped in the middle of an answer', error);
+  }
+};
 
 const STARTER_TEMPLATE_REPOS: Record<string, string> = {
   react: 'Lab-Lynx/react_starter_template',
@@ -336,17 +427,14 @@ export const createStarterRepository = async (
       { status: createRes.status, body: errorBody, template },
       'GitHub repository creation API returned non-2xx status',
     );
-    let githubMessage = '';
-    try {
-      githubMessage = (JSON.parse(errorBody) as { message?: string }).message ?? '';
-    } catch {
-      // body was not JSON
+    if (readRateLimit(createRes, errorBody)) {
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, GITHUB_RATE_LIMITED_MESSAGE);
     }
     throw new ApiError(
       HTTP_STATUS.BAD_GATEWAY,
-      githubMessage
-        ? `GitHub could not create the repository (${createRes.status}): ${githubMessage}`
-        : `GitHub could not create the repository (${createRes.status}), please try again`,
+      createRes.status === 403
+        ? 'GitHub did not allow us to create the repository. Reconnect GitHub, then try again'
+        : 'GitHub could not create the repository, please try again',
     );
   }
 
@@ -401,6 +489,8 @@ export const createStarterRepository = async (
   };
 };
 
+const DIFF_MEDIA_TYPE = 'application/vnd.github.v3.diff';
+
 export interface GetPullRequestAndDiffInput {
   owner: string;
   repo: string;
@@ -428,36 +518,15 @@ export const getPullRequestAndDiff = async (
     };
   }
 
-  let prsResponse: Response;
-  try {
-    const url = new URL(`https://api.github.com/repos/${input.owner}/${input.repo}/pulls`);
-    url.searchParams.set('state', 'open');
-    url.searchParams.set('head', `${input.owner}:${input.branchName}`);
-    url.searchParams.set('base', input.defaultBranch);
-    prsResponse = await fetch(url.toString(), {
-      headers: {
-        ...GITHUB_API_HEADERS,
-        Authorization: `Bearer ${input.accessToken}`,
-      },
-    });
-  } catch {
-    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your pull request from GitHub, please try again');
-  }
-
-  if (prsResponse.status === 401) {
-    throw new ApiError(HTTP_STATUS.FORBIDDEN, 'Your GitHub connection is no longer valid. Reconnect GitHub to continue');
-  }
-
-  if (!prsResponse.ok) {
-    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your pull request from GitHub, please try again');
-  }
-
-  let prs: Array<{ number: number; html_url: string; head: { sha: string } }>;
-  try {
-    prs = (await prsResponse.json()) as Array<{ number: number; html_url: string; head: { sha: string } }>;
-  } catch {
-    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your pull request from GitHub, please try again');
-  }
+  const query = new URLSearchParams({
+    state: 'open',
+    head: `${input.owner}:${input.branchName}`,
+    base: input.defaultBranch,
+  });
+  const repoPath = `/repos/${input.owner}/${input.repo}`;
+  const prs = await readJson<Array<{ number: number; html_url: string; head: { sha: string } }>>(
+    await githubGet(`${repoPath}/pulls?${query}`, input.accessToken),
+  );
 
   if (!Array.isArray(prs) || prs.length === 0) {
     throw new ApiError(
@@ -468,28 +537,9 @@ export const getPullRequestAndDiff = async (
 
   const targetPr = prs[0]!;
 
-  let diffResponse: Response;
-  try {
-    diffResponse = await fetch(`https://api.github.com/repos/${input.owner}/${input.repo}/pulls/${targetPr.number}`, {
-      headers: {
-        Accept: 'application/vnd.github.v3.diff',
-        'X-GitHub-Api-Version': '2022-11-28',
-        Authorization: `Bearer ${input.accessToken}`,
-      },
-    });
-  } catch {
-    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your pull request from GitHub, please try again');
-  }
-
-  if (diffResponse.status === 401) {
-    throw new ApiError(HTTP_STATUS.FORBIDDEN, 'Your GitHub connection is no longer valid. Reconnect GitHub to continue');
-  }
-
-  if (!diffResponse.ok) {
-    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your pull request from GitHub, please try again');
-  }
-
-  const diff = await diffResponse.text();
+  const diff = await readText(
+    await githubGet(`${repoPath}/pulls/${targetPr.number}`, input.accessToken, DIFF_MEDIA_TYPE),
+  );
   if (!diff.trim()) {
     throw new ApiError(
       HTTP_STATUS.BAD_REQUEST,
@@ -503,6 +553,107 @@ export const getPullRequestAndDiff = async (
     headSha: targetPr.head.sha,
     diff,
   };
+};
+
+const COMMITS_PER_PAGE = 100;
+/** GitHub never lists more than 250 commits for one pull request. */
+const MAX_LISTED_COMMITS = 250;
+
+export interface GetPullRequestEvidenceInput {
+  owner: string;
+  repo: string;
+  prNumber: number;
+  headSha: string;
+  /** Head of the first attempt. Only set on attempt 2. */
+  previousHeadSha?: string;
+  accessToken: string;
+}
+
+export interface PullRequestEvidence {
+  title: string;
+  description: string;
+  /** Oldest first. */
+  commits: Array<{ sha: string; message: string }>;
+  /** What changed since the first attempt. Null when it cannot be known. */
+  attemptDiff: string | null;
+}
+
+/** What changed between two heads. Null when a force push removed the old head. */
+const getDiffBetween = async (
+  repoPath: string,
+  from: string,
+  to: string,
+  accessToken: string,
+): Promise<string | null> => {
+  if (from === to) return null;
+  try {
+    return await readText(
+      await githubGet(`${repoPath}/compare/${from}...${to}`, accessToken, DIFF_MEDIA_TYPE),
+    );
+  } catch (error) {
+    if (error instanceof GitHubAccessDeniedError && error.status === 404) return null;
+    throw error;
+  }
+};
+
+/** What the student wrote about their work, for the communication score (Doc 15 §15.6). */
+export const getPullRequestEvidence = async (
+  input: GetPullRequestEvidenceInput,
+): Promise<PullRequestEvidence> => {
+  if (process.env.NODE_ENV === 'test' || input.accessToken.startsWith('test-')) {
+    return {
+      title: 'Simulated pull request',
+      description: 'Simulated description for test',
+      commits: [{ sha: input.headSha, message: 'feat: simulated commit' }],
+      attemptDiff: null,
+    };
+  }
+
+  const repoPath = `/repos/${input.owner}/${input.repo}`;
+  const prPath = `${repoPath}/pulls/${input.prNumber}`;
+  const pr = await readJson<{ title?: string | null; body?: string | null; commits?: number }>(
+    await githubGet(prPath, input.accessToken),
+  );
+
+  // GitHub lists the oldest commits first. We keep the newest ones, because those answer the review.
+  const pages = Math.max(
+    1,
+    Math.ceil(Math.min(pr.commits ?? 0, MAX_LISTED_COMMITS) / COMMITS_PER_PAGE),
+  );
+  const commits: Array<{ sha: string; commit: { message: string } }> = [];
+  for (let page = 1; page <= pages; page += 1) {
+    commits.push(
+      ...(await readJson<typeof commits>(
+        await githubGet(
+          `${prPath}/commits?per_page=${COMMITS_PER_PAGE}&page=${page}`,
+          input.accessToken,
+        ),
+      )),
+    );
+  }
+
+  return {
+    title: pr.title ?? '',
+    description: pr.body ?? '',
+    commits: commits
+      .slice(-MAX_COMMITS_COUNT)
+      .map(({ sha, commit }) => ({ sha, message: commit.message })),
+    attemptDiff: input.previousHeadSha
+      ? await getDiffBetween(repoPath, input.previousHeadSha, input.headSha, input.accessToken)
+      : null,
+  };
+};
+
+/** GitHub ID of the account that owns a repository. Null when this account cannot see it. */
+export const getRepoOwnerId = async (repoId: string, accessToken: string): Promise<string | null> => {
+  const response = await fetch(`https://api.github.com/repositories/${encodeURIComponent(repoId)}`, {
+    headers: { ...GITHUB_API_HEADERS, Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  });
+  if (response.status === 403 || response.status === 404) return null;
+  if (!response.ok) throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your repository from GitHub');
+  const repo = (await response.json()) as { owner?: { id?: number } };
+  return repo.owner?.id === undefined ? null : String(repo.owner.id);
 };
 
 export type CommitCiState =
@@ -535,6 +686,7 @@ export const getCommitCiState = async (input: GetCommitCiStateInput): Promise<Co
   try {
     response = await fetch(url.toString(), {
       headers: { ...GITHUB_API_HEADERS, Authorization: `Bearer ${input.accessToken}` },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
   } catch {
     throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read CI results from GitHub');

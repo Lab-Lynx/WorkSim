@@ -4,6 +4,7 @@ export interface AuthRequest extends Request {
   user?: {
     id: string;
     role: string;
+    emailVerifiedAt?: Date | null;
   };
 }
 

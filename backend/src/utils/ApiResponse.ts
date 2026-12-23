@@ -34,10 +34,14 @@ export class ErrorResponse<E = unknown> implements IApiResponse {
   message: string;
   errors: E; // Clean semantic naming for client parsing!
   data: null = null; // Standardized envelope contract (Doc 5 §5.1)
+  code?: string;
 
-  constructor(statusCode: number, message: string, errors: E) {
+  constructor(statusCode: number, message: string, errors: E, code?: string) {
     this.statusCode = statusCode;
     this.message = message;
     this.errors = errors;
+    if (code !== undefined) {
+      this.code = code;
+    }
   }
 }

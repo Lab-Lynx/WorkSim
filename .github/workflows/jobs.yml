@@ -1,0 +1,63 @@
+name: Daily jobs
+
+# Calls the two backend jobs once a day (EP-56 and EP-58, Doc 12 Q-26).
+# Scheduled workflows run only from the default branch.
+# Needs two repository secrets:
+#   API_BASE_URL  the backend address, for example https://api.example.com (no slash at the end)
+#   JOB_SECRET    the same value as JOB_SECRET on the backend
+# When a run fails, GitHub emails the person who last changed the schedule.
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # 08:17 in Addis Ababa
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [renewal-reminders, cleanup]
+    steps:
+      - name: Call the job
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          JOB_SECRET: ${{ secrets.JOB_SECRET }}
+          JOB: ${{ matrix.job }}
+        run: |
+          set -euo pipefail
+          if [ -z "$API_BASE_URL" ] || [ -z "$JOB_SECRET" ]; then
+            echo "::error::Add the repository secrets API_BASE_URL and JOB_SECRET"
+            exit 1
+          fi
+          # The retries also wait for a sleeping server to start. Both jobs are safe to run twice.
+          curl --silent --show-error --fail-with-body \
+            --retry 4 --retry-delay 20 --retry-all-errors --max-time 120 \
+            --request POST --header "x-job-secret: $JOB_SECRET" \
+            --output result.json "$API_BASE_URL/api/v1/internal/jobs/$JOB" || { cat result.json || true; exit 1; }
+          jq .data result.json
+          if [ "$(jq '.data.failed // 0' result.json)" != "0" ]; then
+            echo "::error::Some reminder emails failed. The next run tries them again"
+            exit 1
+          fi
+
+  keep-alive:
+    # GitHub pauses schedules in public repositories after 60 days without activity.
+    # Enabling the workflow again starts that count from zero.
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh api --method PUT "repos/$REPO/actions/workflows/jobs.yml/enable"

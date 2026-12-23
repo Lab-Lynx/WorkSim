@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import type { Express } from 'express';
 import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
+import { resetIpRateLimits } from '../helpers/rate-limits.js';
 
 /**
  * Doc 9 §9.3.13 endpoint-gates.integration.test.ts
@@ -48,6 +49,7 @@ if (process.env.DATABASE_URL) {
   process.env.GITHUB_TOKEN_ENCRYPTION_KEY ??= 'test_github_token_encryption_key_32b';
   process.env.GEMINI_API_KEY ??= 'test_gemini_api_key_here';
   process.env.GROQ_API_KEY ??= 'test_groq_api_key_here';
+  process.env.JOB_SECRET ??= 'ci-job-secret-sentinel-test';
   process.env.NODE_ENV ??= 'test';
 }
 
@@ -74,14 +76,17 @@ export interface EndpointSpec {
   id: string;
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string; // e.g. '/auth/login', '/tickets/:ticketId'
-  getPath: (ticketId: string) => string;
+  getPath: (resourceId: string) => string;
   implemented: boolean;
   noSessionExpected?: number; // 401 or undefined for public
   noPaidExpected?: number; // 402 or undefined
   noGitHubExpected?: number; // 403 or undefined
   noRepoExpected?: number; // 409 or undefined
   otherUserExpected?: number; // 404 or undefined
-  validBody?: (ticketId: string) => unknown;
+  unverifiedExpected?: number; // 403 (EMAIL_NOT_VERIFIED)
+  nonAdminExpected?: number; // 403 (ADMIN_ONLY)
+  wrongJobSecretExpected?: number; // 401
+  validBody?: (resourceId: string) => unknown;
 }
 
 export const ENDPOINT_TABLE: EndpointSpec[] = [
@@ -188,6 +193,7 @@ export const ENDPOINT_TABLE: EndpointSpec[] = [
     getPath: () => '/subscriptions/checkout',
     implemented: true,
     noSessionExpected: 401,
+    unverifiedExpected: 403,
   },
   {
     id: 'EP-14',
@@ -276,6 +282,7 @@ export const ENDPOINT_TABLE: EndpointSpec[] = [
     noSessionExpected: 401,
     noGitHubExpected: 403,
     noRepoExpected: 409,
+    unverifiedExpected: 403,
   },
   {
     id: 'EP-24',
@@ -388,14 +395,269 @@ export const ENDPOINT_TABLE: EndpointSpec[] = [
     noSessionExpected: 401,
   },
 
-  // EP-35: Submissions list
+  // EP-34b: Submissions list (from earlier phase)
   {
-    id: 'EP-35',
+    id: 'EP-34b',
     method: 'GET',
     path: '/submissions',
     getPath: () => '/submissions',
     implemented: true,
     noSessionExpected: 401,
+  },
+
+  // =========================================================================
+  // Product Phase Endpoints (Doc 14 §14.7, EP-35 to EP-59, PB-040)
+  // =========================================================================
+
+  // EP-35: payment configuration / options info
+  {
+    id: 'EP-35',
+    method: 'GET',
+    path: '/payments/info',
+    getPath: () => '/payments/info',
+    implemented: true,
+    noSessionExpected: 401,
+  },
+  // EP-36: create payment intent (requires verified email)
+  {
+    id: 'EP-36',
+    method: 'POST',
+    path: '/payments/intents',
+    getPath: () => '/payments/intents',
+    implemented: true,
+    noSessionExpected: 401,
+    unverifiedExpected: 403,
+    validBody: () => ({ method: 'cbe' }),
+  },
+  // EP-37: verify manual payment intent (requires verified email + ownership)
+  {
+    id: 'EP-37',
+    method: 'POST',
+    path: '/payments/intents/:intentId/verify',
+    getPath: (intentId) => `/payments/intents/${intentId}/verify`,
+    implemented: true,
+    noSessionExpected: 401,
+    unverifiedExpected: 403,
+    otherUserExpected: 404,
+    validBody: () => ({ reference: 'CBE12345678' }),
+  },
+  // EP-38: current open payment intent
+  {
+    id: 'EP-38',
+    method: 'GET',
+    path: '/payments/intents/current',
+    getPath: () => '/payments/intents/current',
+    implemented: true,
+    noSessionExpected: 401,
+  },
+  // EP-39: receipt upload (Could - only when built)
+  {
+    id: 'EP-39',
+    method: 'POST',
+    path: '/payments/intents/:intentId/receipt',
+    getPath: (intentId) => `/payments/intents/${intentId}/receipt`,
+    implemented: false,
+    noSessionExpected: 401,
+    unverifiedExpected: 403,
+  },
+  // EP-40: admin overview (admin only)
+  {
+    id: 'EP-40',
+    method: 'GET',
+    path: '/admin/overview',
+    getPath: () => '/admin/overview',
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-41: admin payments list (admin only)
+  {
+    id: 'EP-41',
+    method: 'GET',
+    path: '/admin/payments',
+    getPath: () => '/admin/payments',
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-42: admin payment detail (admin only)
+  {
+    id: 'EP-42',
+    method: 'GET',
+    path: '/admin/payments/:paymentId',
+    getPath: (id) => `/admin/payments/${id}`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-43: admin payment approve (admin only)
+  {
+    id: 'EP-43',
+    method: 'POST',
+    path: '/admin/payments/:paymentId/approve',
+    getPath: (id) => `/admin/payments/${id}/approve`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+    validBody: () => ({ note: 'Approve' }),
+  },
+  // EP-44: admin payment reject (admin only)
+  {
+    id: 'EP-44',
+    method: 'POST',
+    path: '/admin/payments/:paymentId/reject',
+    getPath: (id) => `/admin/payments/${id}/reject`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+    validBody: () => ({ reason: 'Not found' }),
+  },
+  // EP-45: admin users list (admin only)
+  {
+    id: 'EP-45',
+    method: 'GET',
+    path: '/admin/users',
+    getPath: () => '/admin/users',
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-46: admin user detail (admin only)
+  {
+    id: 'EP-46',
+    method: 'GET',
+    path: '/admin/users/:userId',
+    getPath: (id) => `/admin/users/${id}`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-47: admin disable user (admin only)
+  {
+    id: 'EP-47',
+    method: 'POST',
+    path: '/admin/users/:userId/disable',
+    getPath: (id) => `/admin/users/${id}/disable`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+    validBody: () => ({ reason: 'Terms' }),
+  },
+  // EP-48: admin enable user (admin only)
+  {
+    id: 'EP-48',
+    method: 'POST',
+    path: '/admin/users/:userId/enable',
+    getPath: (id) => `/admin/users/${id}/enable`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-49: admin revoke certificate (admin only)
+  {
+    id: 'EP-49',
+    method: 'POST',
+    path: '/admin/certificates/:certificateId/revoke',
+    getPath: (id) => `/admin/certificates/${id}/revoke`,
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+    validBody: () => ({ reason: 'Revoke' }),
+  },
+  // EP-50: admin audit log (admin only)
+  {
+    id: 'EP-50',
+    method: 'GET',
+    path: '/admin/audit-log',
+    getPath: () => '/admin/audit-log',
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-51: certificate eligibility
+  {
+    id: 'EP-51',
+    method: 'GET',
+    path: '/certificates/eligibility',
+    getPath: () => '/certificates/eligibility',
+    implemented: true,
+    noSessionExpected: 401,
+  },
+  // EP-52: claim certificate (requires verified email)
+  {
+    id: 'EP-52',
+    method: 'POST',
+    path: '/certificates',
+    getPath: () => '/certificates',
+    implemented: true,
+    noSessionExpected: 401,
+    unverifiedExpected: 403,
+    validBody: () => ({ displayName: 'Jane Doe' }),
+  },
+  // EP-53: get my certificate
+  {
+    id: 'EP-53',
+    method: 'GET',
+    path: '/certificates/me',
+    getPath: () => '/certificates/me',
+    implemented: true,
+    noSessionExpected: 401,
+  },
+  // EP-54: public certificate (publicly accessible)
+  {
+    id: 'EP-54',
+    method: 'GET',
+    path: '/public/certificates/:publicId',
+    getPath: (id) => `/public/certificates/${id}`,
+    implemented: true,
+  },
+  // EP-55: submit feedback
+  {
+    id: 'EP-55',
+    method: 'POST',
+    path: '/feedback',
+    getPath: () => '/feedback',
+    implemented: true,
+    noSessionExpected: 401,
+    validBody: () => ({ message: 'Great job!' }),
+  },
+  // EP-56: renewal reminders internal job
+  {
+    id: 'EP-56',
+    method: 'POST',
+    path: '/internal/jobs/renewal-reminders',
+    getPath: () => '/internal/jobs/renewal-reminders',
+    implemented: true,
+    wrongJobSecretExpected: 401,
+  },
+  // EP-57: admin feedback list (admin only)
+  {
+    id: 'EP-57',
+    method: 'GET',
+    path: '/admin/feedback',
+    getPath: () => '/admin/feedback',
+    implemented: true,
+    noSessionExpected: 401,
+    nonAdminExpected: 403,
+  },
+  // EP-58: data cleanup internal job
+  {
+    id: 'EP-58',
+    method: 'POST',
+    path: '/internal/jobs/cleanup',
+    getPath: () => '/internal/jobs/cleanup',
+    implemented: true,
+    wrongJobSecretExpected: 401,
+  },
+  // EP-59: accept terms
+  {
+    id: 'EP-59',
+    method: 'POST',
+    path: '/users/me/accept-terms',
+    getPath: () => '/users/me/accept-terms',
+    implemented: true,
+    noSessionExpected: 401,
+    validBody: () => ({ version: '2026-11-01' }),
   },
 ];
 
@@ -411,6 +673,9 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
     ({ default: app } = await import('../../src/app.js'));
     ({ prisma } = await import('../../src/config/db.js'));
     ({ generateAccessToken } = await import('../../src/utils/jwt.js'));
+    // The Chapa routes answer 404 while Chapa is off, which would hide the gates under test.
+    const { env } = await import('../../src/config/env.js');
+    env.PAYMENT_CHAPA_ENABLED = true;
 
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -476,27 +741,35 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
     }
   });
 
-  beforeEach((ctx) => {
+  beforeEach(async (ctx) => {
     if (!dbAvailable) {
       ctx.skip();
     }
+    // Every request here comes from loopback, so IP-keyed limits would mask the gate under test.
+    await resetIpRateLimits();
   });
 
-  function authCookie(userId: string) {
-    const token = generateAccessToken({ id: userId, role: 'user' });
+  function authCookie(userId: string, role = 'user') {
+    const token = generateAccessToken({ id: userId, role });
     return `accessToken=${token}`;
   }
 
   async function api(
     method: string,
     path: string,
-    opts: { userId?: string; body?: unknown } = {},
+    opts: {
+      userId?: string;
+      role?: string;
+      body?: unknown;
+      headers?: Record<string, string>;
+    } = {},
   ) {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      ...opts.headers,
     };
     if (opts.userId) {
-      headers.Cookie = authCookie(opts.userId);
+      headers.Cookie = authCookie(opts.userId, opts.role ?? 'user');
     }
     const res = await fetch(`${baseUrl}/api/v1${path}`, {
       method,
@@ -504,29 +777,44 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
       redirect: 'manual',
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
-    let json: { statusCode?: number; success?: boolean; message?: string; data?: unknown } | null =
-      null;
+    let json: {
+      statusCode?: number;
+      success?: boolean;
+      message?: string;
+      data?: unknown;
+      code?: string;
+    } | null = null;
     try {
       json = (await res.json()) as {
         statusCode?: number;
         success?: boolean;
         message?: string;
         data?: unknown;
+        code?: string;
       };
     } catch {
       // Non-JSON or empty
     }
-    return { status: res.status, json };
+    return { status: res.status, json, headers: res.headers };
   }
 
-  async function createUser(email = `${randomUUID()}@example.com`) {
+  async function createUser(
+    email = `${randomUUID()}@example.com`,
+    role = 'user',
+    verified = true,
+  ) {
     return prisma.user.create({
-      data: { email, passwordHash: 'hash', role: 'user' },
+      data: {
+        email,
+        passwordHash: 'hash',
+        role,
+        emailVerifiedAt: verified ? new Date() : null,
+      },
     });
   }
 
-  async function createFullyProvisionedUser() {
-    const user = await createUser();
+  async function createFullyProvisionedUser(role = 'user', verified = true) {
+    const user = await createUser(`${randomUUID()}@example.com`, role, verified);
     await prisma.subscription.create({
       data: {
         userId: user.id,
@@ -579,10 +867,10 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
 
     for (const ep of implementedEndpoints) {
       it(`${ep.id} (${ep.method} ${ep.path}) resolves under /api/v1 and does not throw 404 Route Not Found`, async () => {
-        const dummyTicketId = randomUUID();
-        const subPath = ep.getPath(dummyTicketId);
+        const dummyResourceId = randomUUID();
+        const subPath = ep.getPath(dummyResourceId);
         const { status, json } = await api(ep.method, subPath, {
-          body: ep.validBody ? ep.validBody(dummyTicketId) : undefined,
+          body: ep.validBody ? ep.validBody(dummyResourceId) : undefined,
         });
 
         // If the route was unregistered or path was misspelled, Express returns 404 with message 'Route METHOD /path not found'
@@ -594,21 +882,23 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
   });
 
   describe('No session gate (missing or invalid auth cookie)', () => {
-    const implementedEndpoints = ENDPOINT_TABLE.filter((e) => e.implemented);
+    const implementedEndpoints = ENDPOINT_TABLE.filter(
+      (e) => e.implemented && e.wrongJobSecretExpected !== 401,
+    );
 
     for (const ep of implementedEndpoints) {
       if (ep.noSessionExpected === 401) {
         it(`${ep.id} (${ep.method} ${ep.path}) returns 401 without session`, async () => {
-          const dummyTicketId = randomUUID();
-          const { status } = await api(ep.method, ep.getPath(dummyTicketId), {
-            body: ep.validBody ? ep.validBody(dummyTicketId) : undefined,
+          const dummyResourceId = randomUUID();
+          const { status } = await api(ep.method, ep.getPath(dummyResourceId), {
+            body: ep.validBody ? ep.validBody(dummyResourceId) : undefined,
           });
           expect(status).toBe(401);
         });
       } else {
         it(`${ep.id} (${ep.method} ${ep.path}) is public and does not return 401`, async () => {
-          const dummyTicketId = randomUUID();
-          const { status } = await api(ep.method, ep.getPath(dummyTicketId));
+          const dummyResourceId = randomUUID();
+          const { status } = await api(ep.method, ep.getPath(dummyResourceId));
           expect(status).not.toBe(401);
         });
       }
@@ -694,21 +984,136 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
     }
   });
 
+  // =========================================================================
+  // Product Phase Gates (PB-040, Doc 14 §14.7, TC-17, TC-65, TC-73)
+  // =========================================================================
+
+  describe('Unverified email gate (unverified user returns 403 EMAIL_NOT_VERIFIED - TC-17, TC-133, FR-57)', () => {
+    const unverifiedGated = ENDPOINT_TABLE.filter(
+      (e) => e.implemented && e.unverifiedExpected === 403,
+    );
+
+    for (const ep of unverifiedGated) {
+      it(`${ep.id} (${ep.method} ${ep.path}) returns 403 EMAIL_NOT_VERIFIED when user email is unverified`, async () => {
+        const user = await createFullyProvisionedUser('user', false); // unverified user
+        const dummyId = randomUUID();
+        const body = ep.validBody ? ep.validBody(dummyId) : undefined;
+
+        const { status, json } = await api(ep.method, ep.getPath(dummyId), {
+          userId: user.id,
+          body,
+        });
+
+        expect(status).toBe(403);
+        expect(json?.code).toBe('EMAIL_NOT_VERIFIED');
+      });
+    }
+  });
+
+  describe('Admin-only gate (non-admin returns 403 ADMIN_ONLY - TC-73, FR-75)', () => {
+    const adminGated = ENDPOINT_TABLE.filter(
+      (e) => e.implemented && e.nonAdminExpected === 403,
+    );
+
+    for (const ep of adminGated) {
+      it(`${ep.id} (${ep.method} ${ep.path}) returns 403 ADMIN_ONLY when called by non-admin user`, async () => {
+        const user = await createUser(`${randomUUID()}@example.com`, 'user', true);
+        const dummyId = randomUUID();
+        const body = ep.validBody ? ep.validBody(dummyId) : undefined;
+
+        const { status, json } = await api(ep.method, ep.getPath(dummyId), {
+          userId: user.id,
+          role: 'user',
+          body,
+        });
+
+        expect(status).toBe(403);
+        expect(json?.code).toBe('ADMIN_ONLY');
+      });
+
+      it(`${ep.id} (${ep.method} ${ep.path}) permits admin user access (does not return 403 ADMIN_ONLY)`, async () => {
+        const admin = await createUser(`${randomUUID()}@example.com`, 'admin', true);
+        const dummyId = randomUUID();
+        const body = ep.validBody ? ep.validBody(dummyId) : undefined;
+
+        const { status, json } = await api(ep.method, ep.getPath(dummyId), {
+          userId: admin.id,
+          role: 'admin',
+          body,
+        });
+
+        expect(status).not.toBe(403);
+        if (json?.code) {
+          expect(json.code).not.toBe('ADMIN_ONLY');
+        }
+      });
+    }
+  });
+
+  describe('Job secret gate (wrong or missing secret returns 401 - TC-65, FR-72)', () => {
+    const jobGated = ENDPOINT_TABLE.filter(
+      (e) => e.implemented && e.wrongJobSecretExpected === 401,
+    );
+
+    for (const ep of jobGated) {
+      it(`${ep.id} (${ep.method} ${ep.path}) returns 401 without x-job-secret header`, async () => {
+        const dummyId = randomUUID();
+        const { status } = await api(ep.method, ep.getPath(dummyId));
+        expect(status).toBe(401);
+      });
+
+      it(`${ep.id} (${ep.method} ${ep.path}) returns 401 with wrong x-job-secret header`, async () => {
+        const dummyId = randomUUID();
+        const { status } = await api(ep.method, ep.getPath(dummyId), {
+          headers: { 'x-job-secret': 'wrong-job-secret-sentinel' },
+        });
+        expect(status).toBe(401);
+      });
+
+      it(`${ep.id} (${ep.method} ${ep.path}) returns 200 with correct x-job-secret header`, async () => {
+        const { env } = await import('../../src/config/env.js');
+        const dummyId = randomUUID();
+        const { status } = await api(ep.method, ep.getPath(dummyId), {
+          headers: { 'x-job-secret': env.JOB_SECRET || 'ci-job-secret-sentinel-test' },
+        });
+        expect(status).toBe(200);
+      });
+    }
+  });
+
   describe("Other user's resource gate (ownership 404 check)", () => {
     const ownershipGated = ENDPOINT_TABLE.filter(
       (e) => e.implemented && e.otherUserExpected === 404,
     );
 
     for (const ep of ownershipGated) {
-      it(`${ep.id} (${ep.method} ${ep.path}) returns 404 when accessing another user's ticket`, async () => {
+      it(`${ep.id} (${ep.method} ${ep.path}) returns 404 when accessing another user's resource`, async () => {
         const userA = await createFullyProvisionedUser();
         const userB = await createFullyProvisionedUser();
 
-        const ticketOfUserA = await createTicketForUser(userA.id);
-        const body = ep.validBody ? ep.validBody(ticketOfUserA.id) : undefined;
+        let resourceId = randomUUID();
+        if (ep.id === 'EP-37') {
+          const payment = await prisma.payment.create({
+            data: {
+              userId: userA.id,
+              amount: 450.0,
+              currency: 'ETB',
+              status: 'pending',
+              provider: 'manual_cbe',
+              intentCode: `T-${randomUUID().slice(0, 8)}`,
+              expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+            },
+          });
+          resourceId = payment.id;
+        } else {
+          const ticketOfUserA = await createTicketForUser(userA.id);
+          resourceId = ticketOfUserA.id;
+        }
 
-        // User B tries to access User A's ticket
-        const { status } = await api(ep.method, ep.getPath(ticketOfUserA.id), {
+        const body = ep.validBody ? ep.validBody(resourceId) : undefined;
+
+        // User B tries to access User A's resource
+        const { status } = await api(ep.method, ep.getPath(resourceId), {
           userId: userB.id,
           body,
         });

@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 
 const txMock = {
   payment: { findUnique: vi.fn(), update: vi.fn() },
-  subscription: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn() },
+  subscription: { updateMany: vi.fn() },
 };
 const prismaMock = {
   webhookEvent: { create: vi.fn() },
@@ -11,12 +11,14 @@ const prismaMock = {
   $transaction: vi.fn(),
 };
 const applyCiResult = vi.fn();
+const startOrExtendPass = vi.fn();
 const loggerError = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({ prisma: prismaMock }));
 vi.mock('../../src/services/submission-pipeline.js', () => ({
   applyCiResult,
 }));
+vi.mock('../../src/services/subscription.service.js', () => ({ startOrExtendPass }));
 vi.mock('../../src/utils/logger.js', () => ({
   default: { error: loggerError, warn: vi.fn(), info: vi.fn() },
 }));
@@ -42,8 +44,6 @@ describe('webhook.service', () => {
     );
     txMock.payment.findUnique.mockResolvedValue({ id: 'pay-1', userId: 'user-1', status: 'pending' });
     txMock.payment.update.mockResolvedValue({});
-    txMock.subscription.findFirst.mockResolvedValue(null);
-    txMock.subscription.create.mockResolvedValue({});
     txMock.subscription.updateMany.mockResolvedValue({ count: 1 });
     applyCiResult.mockResolvedValue(undefined);
   });
@@ -193,7 +193,7 @@ describe('webhook.service', () => {
       await processChapaWebhook({ tx_ref: 'tx-1', status: 'success' }, 'tx-1:success');
 
       expect(txMock.payment.update).not.toHaveBeenCalled();
-      expect(txMock.subscription.create).not.toHaveBeenCalled();
+      expect(startOrExtendPass).not.toHaveBeenCalled();
     });
 
     it('ignores a payment that is no longer pending', async () => {
@@ -204,8 +204,7 @@ describe('webhook.service', () => {
       expect(txMock.payment.update).not.toHaveBeenCalled();
     });
 
-    it('marks the payment succeeded and creates a monthly subscription', async () => {
-      const before = Date.now();
+    it('marks the payment succeeded and starts the pass', async () => {
       await processChapaWebhook({ tx_ref: 'tx-1', status: 'success' }, 'tx-1:success');
 
       expect(txMock.payment.findUnique).toHaveBeenCalledWith({ where: { chapaTxRef: 'tx-1' } });
@@ -213,35 +212,20 @@ describe('webhook.service', () => {
         where: { id: 'pay-1' },
         data: { status: 'succeeded', paidAt: expect.any(Date) },
       });
-      const createArgs = txMock.subscription.create.mock.calls[0][0];
-      expect(createArgs.data).toMatchObject({
-        userId: 'user-1',
-        status: 'active',
-        payments: { connect: { id: 'pay-1' } },
-      });
-      expect(createArgs.data.currentPeriodEnd.getTime()).toBeGreaterThan(before);
+      expect(startOrExtendPass).toHaveBeenCalledWith(txMock, 'user-1', 'pay-1', expect.any(Date));
     });
 
     it('reads tx_ref and status from the nested data object', async () => {
       await processChapaWebhook({ data: { tx_ref: 'tx-2', status: 'Success' } }, 'tx-2:success');
 
       expect(txMock.payment.findUnique).toHaveBeenCalledWith({ where: { chapaTxRef: 'tx-2' } });
-      expect(txMock.subscription.create).toHaveBeenCalled();
+      expect(startOrExtendPass).toHaveBeenCalled();
     });
 
     it('treats the charge.success event as a success', async () => {
       await processChapaWebhook({ tx_ref: 'tx-3', event: 'charge.success' }, 'tx-3:charge.success');
 
-      expect(txMock.subscription.create).toHaveBeenCalled();
-    });
-
-    it('does not create a second subscription while one is still current', async () => {
-      txMock.subscription.findFirst.mockResolvedValue({ id: 'sub-1' });
-
-      await processChapaWebhook({ tx_ref: 'tx-1', status: 'success' }, 'tx-1:success');
-
-      expect(txMock.payment.update).toHaveBeenCalled();
-      expect(txMock.subscription.create).not.toHaveBeenCalled();
+      expect(startOrExtendPass).toHaveBeenCalled();
     });
 
     it('marks the payment failed and moves the active subscription to past due', async () => {
@@ -255,7 +239,7 @@ describe('webhook.service', () => {
         where: { userId: 'user-1', status: 'active' },
         data: { status: 'past_due' },
       });
-      expect(txMock.subscription.create).not.toHaveBeenCalled();
+      expect(startOrExtendPass).not.toHaveBeenCalled();
     });
 
     it('treats the charge.failed event as a failure', async () => {

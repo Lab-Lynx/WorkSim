@@ -38,6 +38,7 @@ describe('ticket.serializer', () => {
         'acceptanceCriteria',
         'branchName',
         'category',
+        'concepts',
         'completedAt',
         'createdAt',
         'difficulty',
@@ -47,14 +48,53 @@ describe('ticket.serializer', () => {
         'status',
         'templateKey',
         'testChecklist',
+        'tier',
         'title',
         'touchedFiles',
+        'whyItMatters',
       ].sort(),
     );
     expect(result.title).toBe(content.title);
     expect(result.repo).toEqual({ fullName: 'ada/starter', defaultBranch: 'main' });
     expect(result.createdAt).toBe(createdAt.toISOString());
     expect(result).not.toHaveProperty('content');
+  });
+
+  const ticketWith = (extra: object) =>
+    serializeTicket(
+      {
+        id: 't1',
+        status: TicketStatus.assigned,
+        templateKey: 'react-add-button',
+        content: { ...content, ...extra },
+        branchName: null,
+        createdAt: new Date(),
+        completedAt: null,
+        abandonedAt: null,
+      },
+      null,
+    );
+
+  it('serializeTicket returns tier, plain-name concepts and whyItMatters', () => {
+    const result = ticketWith({
+      tier: 3,
+      concepts: ['react.state-management', 'debugging'],
+      whyItMatters: 'Teams do this every week',
+      scenarioDomain: 'e-commerce',
+      templateVersion: 2,
+    });
+
+    expect(result).toMatchObject({
+      tier: 3,
+      concepts: ['state management', 'debugging'],
+      whyItMatters: 'Teams do this every week',
+    });
+    expect(result).not.toHaveProperty('scenarioDomain');
+    expect(result).not.toHaveProperty('templateVersion');
+  });
+
+  it('serializeTicket handles tickets created before the concept catalog', () => {
+    expect(ticketWith({})).toMatchObject({ tier: null, concepts: [], whyItMatters: null });
   });
 
   it('serializeSubmissionSummary never includes diff and builds prUrl', () => {
@@ -77,6 +117,7 @@ describe('ticket.serializer', () => {
           codeQualityScore: null,
           problemSolvingScore: null,
           totalScore: null,
+          communicationBreakdown: null,
           createdAt: submittedAt,
         },
       },
@@ -108,6 +149,7 @@ describe('ticket.serializer', () => {
           codeQualityScore: 70,
           problemSolvingScore: 90,
           totalScore: 74.5,
+          communicationBreakdown: null,
           createdAt: submittedAt,
         },
       },
