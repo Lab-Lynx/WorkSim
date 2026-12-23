@@ -213,6 +213,8 @@ describe('email.service (Doc 9 §9.2.3)', () => {
 
       const combinedBody = `${payload.html} ${payload.text}`;
       expect(combinedBody).toMatch(/2026-10-22|October 22, 2026/);
+      expect(payload.text).toContain('does not renew by itself');
+      expect(payload.html).toContain('does not renew by itself');
       expect(combinedBody).toMatch(/\/billing/i);
 
       const sentinelSecrets = [
@@ -226,6 +228,18 @@ describe('email.service (Doc 9 §9.2.3)', () => {
           expect(combinedBody).not.toContain(secret);
         }
       }
+    });
+
+    it('sendRenewalReminderEmail — rejects when the provider reports it was not delivered', async () => {
+      providerSpy.mockResolvedValue({ delivered: false });
+      await expect(sendRenewalReminderEmail('a@x.com', new Date())).rejects.toThrow('did not deliver');
+    });
+
+    it('sendRenewalReminderEmail — passes the user ID for the email log and the real days left', async () => {
+      await sendRenewalReminderEmail('a@x.com', new Date(), { userId: 'user-1', daysRemaining: 1 });
+      const payload = providerSpy.mock.calls[0][0];
+      expect(payload.userId).toBe('user-1');
+      expect(payload.text).toContain('ends in 1 day,');
     });
 
     it('sendRenewalReminderEmail — provider failure rejects', async () => {

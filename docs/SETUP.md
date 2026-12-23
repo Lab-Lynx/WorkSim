@@ -93,6 +93,7 @@ You don't configure anything for this to work — it's automatic once `npm run i
 
 - **Branch protection on `main`**: Settings → Branches → require a pull request before merging, require at least 1 approval, require the CI status checks (`Backend CI` / `Frontend CI`) to pass before merging, and disallow direct pushes to `main`.
 - Both `backend-ci.yml` and `frontend-ci.yml` are path-filtered — they only run when their own folder (or their own workflow file) changes, so you won't see a "Backend CI" check on a docs-only PR.
+- **Daily jobs**: `.github/workflows/jobs.yml` sends pass reminders and deletes old data once a day. Add two repository secrets (Settings → Secrets and variables → Actions): `API_BASE_URL` (the backend address, no slash at the end) and `JOB_SECRET` (the same value as on the backend). Then start it once by hand: Actions → Daily jobs → Run workflow. It runs only from `main`.
 
 ## 7. Branch and commit naming
 

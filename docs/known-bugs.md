@@ -23,6 +23,8 @@ When you fix one, change its status in the same PR.
 | 4 | The migration that limits `User.role` fails if a user has another role | The deploy stops. Check first: `SELECT role, count(*) FROM "User" GROUP BY role;` | `20261223090200_product_phase_core` | reading | open |
 | 5 | 4 npm advisories are left in the backend, all from the Prisma command line tool | The only fix npm offers is Prisma 8, a major upgrade | `backend/package.json` | test | open |
 | 10 | Paying by Chapa again after a pass has ended fails. The old subscription keeps the status `active`, and the database allows only one such row per user | The user paid but gets no pass. Only matters when Chapa is switched on. The new CBE and Telebirr code handles this: `startOrExtendPass` in `subscription.service.ts` | `payment-settlement.service.ts` | reading (a test showed it in the new code) | open |
+| 11 | When Mailjet refuses an email, `emailProvider.send` does not throw. Only the reminder job checks the new `delivered: false` answer | After a failed sign-up, reset or payment email, the app logs it as sent and tells the user it was sent. The `EmailLog` row is right | The other send functions in `email.service.ts` | reading | open |
+| 12 | The Mailjet call has no timeout | If Mailjet hangs, the request that sends the email hangs too, for example a payment check | `integrations/mailjet.ts` | reading | open |
 
 ## Small
 
@@ -35,5 +37,6 @@ When you fix one, change its status in the same PR.
 ## Setup notes (not bugs)
 
 - Production does not start without `JOB_SECRET`, the Mailjet keys and `VERIFY_ET_API_KEY`. `VERIFY_ET_API_KEY` is not needed when `PAYMENT_VERIFIER=manual_only`.
+- The daily jobs workflow needs the repository secrets `API_BASE_URL` and `JOB_SECRET`. Without them it fails every day once it is on `main`.
 - If `PAYMENT_CHAPA_ENABLED` is off, Chapa webhooks get 404 too. Do not switch it off while Chapa payments are still open.
 - The Vercel check fails on #673 and #674 because of a limit of the Hobby plan, not because of the code.
