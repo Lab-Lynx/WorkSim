@@ -14,6 +14,8 @@ export const ROUTES = {
   VERIFY_EMAIL: '/verify-email',
   TERMS: '/terms',
   PRIVACY: '/privacy',
+  REFUNDS: '/legal/refunds',
+  COMMUNICATION_GUIDE: '/guides/communication',
   CONTACT: '/contact',
   HOW_IT_WORKS: '/how-it-works',
   PRICING: '/pricing',
