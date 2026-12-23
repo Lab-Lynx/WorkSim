@@ -512,6 +512,7 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           email,
           name: 'Security User',
           password: SENTINEL_PASSWORD,
+          acceptTerms: true,
         },
       });
       expect(regRes.status).toBe(201);
