@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ExternalLink,
   GitBranch,
-  GitPullRequest,
   Plus,
 } from 'lucide-react';
 import { useSubmissions } from '@/hooks/submissions/useSubmissions';
@@ -13,7 +12,7 @@ import { friendlyMessage } from '@/lib/api/friendly-error';
 import EmptyState from '@/components/common/EmptyState';
 import ErrorState from '@/components/common/ErrorState';
 import { useGitHubConnection } from '@/hooks/github/useGitHubConnection';
-import { useGitHubConnect } from '@/hooks/github/useGitHubConnect';
+import { useStartGitHubConnect } from '@/hooks/github/useStartGitHubConnect';
 import { useDisconnectGitHub } from '@/hooks/github/useDisconnectGitHub';
 import { useCreateRepo } from '@/hooks/github/useCreateRepo';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -33,25 +32,16 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import type { GitHubConnectionSummary } from '@/types';
+import PullRequestList from '@/features/submissions/components/PullRequestList';
 import PageHeading from '@/components/common/PageHeading';
 
 const RECENT_PR_LIMIT = 5;
-
-function formatActivityDate(value: string): string {
-  return new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
 
 export default function GitHubSetupPage(): React.JSX.Element {
   useDocumentTitle('GitHub and repository');
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [oauthResult, setOAuthResult] = useState(() => parseGitHubOAuthResult(searchParams));
-  const [isConnecting, setIsConnecting] = useState(false);
-  const [connectError, setConnectError] = useState<UiError | null>(null);
   const [isDisconnectDialogOpen, setIsDisconnectDialogOpen] = useState(false);
   const [disconnectError, setDisconnectError] = useState<string | null>(null);
   const [repoError, setRepoError] = useState<UiError | null>(null);
@@ -66,7 +56,7 @@ export default function GitHubSetupPage(): React.JSX.Element {
   };
   const submissionsQuery = useSubmissions({ enabled: connection.connected });
   const recentSubmissions = (submissionsQuery.data ?? []).slice(0, RECENT_PR_LIMIT);
-  const connectMutation = useGitHubConnect();
+  const { connect, isConnecting, error: connectError } = useStartGitHubConnect();
   const disconnectMutation = useDisconnectGitHub();
   const createRepoMutation = useCreateRepo();
 
@@ -85,18 +75,6 @@ export default function GitHubSetupPage(): React.JSX.Element {
       repoHeadingRef.current?.focus();
     }
   }, [connection.repo]);
-
-  const handleConnect = async () => {
-    setIsConnecting(true);
-    setConnectError(null);
-    try {
-      const authorizeUrl = await connectMutation.mutateAsync();
-      window.location.assign(authorizeUrl);
-    } catch (error: unknown) {
-      setIsConnecting(false);
-      setConnectError(mapApiError(error));
-    }
-  };
 
   const handleConfirmDisconnect = async () => {
     setDisconnectError(null);
@@ -174,9 +152,9 @@ export default function GitHubSetupPage(): React.JSX.Element {
             connection={connection}
             oauthResult={oauthResult}
             onDismissResult={() => setOAuthResult(null)}
-            isConnecting={isConnecting || connectMutation.isPending}
+            isConnecting={isConnecting}
             connectError={connectError}
-            onConnect={() => void handleConnect()}
+            onConnect={() => void connect()}
             onDisconnectClick={() => {
               setDisconnectError(null);
               setIsDisconnectDialogOpen(true);
@@ -309,30 +287,7 @@ export default function GitHubSetupPage(): React.JSX.Element {
               description="Pull requests you submit for evaluation will appear here."
             />
           ) : (
-            <ul className="flex flex-col gap-4">
-              {recentSubmissions.map((item) => (
-                <li key={item.id} className="flex items-start gap-3">
-                  <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                    <GitPullRequest className="size-3.5" aria-hidden="true" />
-                  </div>
-                  <div className="flex flex-1 flex-col gap-0.5">
-                    <a
-                      href={item.prUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm leading-relaxed text-pretty hover:underline"
-                    >
-                      PR #{item.prNumber} · {item.ticket.title}
-                    </a>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span className="font-mono">{item.headSha.slice(0, 7)}</span>
-                      <span>·</span>
-                      <span>{formatActivityDate(item.submittedAt)}</span>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <PullRequestList items={recentSubmissions} />
           )}
         </CardContent>
       </Card>

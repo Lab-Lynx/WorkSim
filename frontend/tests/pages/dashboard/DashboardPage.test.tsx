@@ -6,7 +6,7 @@ import DashboardPage from '@/pages/dashboard/DashboardPage';
 import { queryKeys } from '@/lib/query-keys';
 import { ApiError } from '@/lib/api/errors';
 import type { SetupProgress } from '@/hooks/useSetupProgress';
-import type { Ticket } from '@/types';
+import type { ProfileItem, Ticket } from '@/types';
 
 const mocks = vi.hoisted(() => ({
   useMe: vi.fn(),
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   useAssignTicket: vi.fn(),
   useSubscription: vi.fn(),
   useExperienceProfile: vi.fn(),
+  useSubmissions: vi.fn(),
   assignTicket: vi.fn(),
 }));
 
@@ -26,7 +27,8 @@ vi.mock('@/hooks/billing/useSubscription', () => ({ useSubscription: mocks.useSu
 vi.mock('@/hooks/profile/useExperienceProfile', () => ({
   useExperienceProfile: mocks.useExperienceProfile,
 }));
-vi.mock('@/components/dashboard/ScoreTrendChart', () => ({
+vi.mock('@/hooks/submissions/useSubmissions', () => ({ useSubmissions: mocks.useSubmissions }));
+vi.mock('@/features/dashboard/components/ScoreTrendChart', () => ({
   ScoreTrendChart: () => <div data-testid="score-trend-chart" />,
 }));
 
@@ -46,6 +48,25 @@ const ticket: Ticket = {
   createdAt: '2026-09-01T00:00:00.000Z',
   completedAt: null,
   abandonedAt: null,
+};
+
+const doneItem: ProfileItem = {
+  ticketId: 'ticket-done',
+  title: 'Add a share button',
+  category: 'Frontend',
+  difficulty: 'easy',
+  completedAt: '2026-09-09T10:00:00.000Z',
+  evaluation: {
+    feedback: 'Good.',
+    scores: {
+      requirementsMet: 30,
+      correctnessTests: 20,
+      codeQuality: 15,
+      problemSolving: 11,
+      total: 76,
+    },
+    createdAt: '2026-09-09T10:00:00.000Z',
+  },
 };
 
 const incompleteProgress: SetupProgress = {
@@ -105,7 +126,8 @@ describe('DashboardPage (FE-082)', () => {
       isPending: false,
     });
     mocks.useSubscription.mockReturnValue({ data: undefined, isError: true });
-    mocks.useExperienceProfile.mockReturnValue({ data: undefined, isError: true });
+    mocks.useExperienceProfile.mockReturnValue({ data: [doneItem], isError: false });
+    mocks.useSubmissions.mockReturnValue({ data: [] });
   });
 
   it('shows the setup block reason and keeps the only get-ticket action in CurrentTicketCard', () => {
@@ -137,6 +159,40 @@ describe('DashboardPage (FE-082)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Subscription required.');
     expect(screen.getByRole('link', { name: 'Go to billing' })).toHaveAttribute('href', '/billing');
+  });
+
+  it('shows a new user only the setup steps, up to the first ticket', () => {
+    mocks.useExperienceProfile.mockReturnValue({ data: [] });
+    mocks.useSetupProgress.mockReturnValue({
+      ...readyProgress,
+      steps: readyProgress.steps.map((step) =>
+        step.key === 'get_ticket' ? { ...step, status: 'todo' } : step
+      ),
+      retry: vi.fn(),
+    });
+    renderDashboard();
+
+    expect(screen.getByRole('region', { name: 'Set up your workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Get your first ticket' })).toBeInTheDocument();
+    expect(screen.queryByText('Score trend')).not.toBeInTheDocument();
+  });
+
+  it('shows the numbers, and hides the setup steps when setup is done', () => {
+    mocks.useSetupProgress.mockReturnValue({ ...readyProgress, retry: vi.fn() });
+    mocks.useSubscription.mockReturnValue({
+      data: {
+        subscription: { currentPeriodEnd: '2026-10-20T10:00:00.000Z' },
+        hasAccess: true,
+        freeTickets: { limit: 3, used: 5, remaining: 0 },
+      },
+    });
+    renderDashboard();
+
+    expect(screen.queryByRole('region', { name: 'Set up your workspace' })).not.toBeInTheDocument();
+    expect(screen.getByText('76 / 100')).toBeInTheDocument();
+    expect(screen.getByText('0 / 3')).toBeInTheDocument();
+    expect(screen.getByText('Active until 20 Oct 2026')).toBeInTheDocument();
+    expect(screen.getByTestId('score-trend-chart')).toBeInTheDocument();
   });
 
   it('explains that a pass is needed when the free tickets are used', () => {

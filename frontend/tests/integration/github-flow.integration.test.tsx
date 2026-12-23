@@ -79,7 +79,7 @@ describe('GitHub setup integration', () => {
     });
 
     render(<App />);
-    fireEvent.click(await screen.findByLabelText('React (Vite + TypeScript)'));
+    fireEvent.click(await screen.findByLabelText(/react/i));
     fireEvent.click(screen.getByRole('button', { name: 'Create repository' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Provider unavailable');

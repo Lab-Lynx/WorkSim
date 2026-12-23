@@ -10,7 +10,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import PracticeRecordNotice from '@/components/profile/PracticeRecordNotice';
 import ExperienceItem from '@/components/profile/ExperienceItem';
 import { CategoryChart } from '@/components/profile/CategoryChart';
-import { ScoreTrendChart } from '@/components/dashboard/ScoreTrendChart';
+import { ScoreTrendChart } from '@/features/dashboard/components/ScoreTrendChart';
 import ErrorState from '@/components/common/ErrorState';
 import { friendlyMessage } from '@/lib/api/friendly-error';
 import EmptyState from '@/components/common/EmptyState';
