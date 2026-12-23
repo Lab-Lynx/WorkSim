@@ -8,6 +8,7 @@ import {
   isUniqueViolation,
   PAYMENT_INDEX,
 } from '../../src/services/payment-lookup.service.js';
+import { settleChapaPayment } from '../../src/services/payment-settlement.service.js';
 import { serializePayment } from '../../src/serializers/payment.serializer.js';
 
 /** Payment tables against a real PostgreSQL (Doc 14 §14.2–14.4, DR-12 to DR-15). */
@@ -161,4 +162,24 @@ describe('payment database', () => {
     );
     expect(serializePayment(stored).amount).toBe('450.00');
   });
+
+  it.each(['active', 'past_due'] as const)(
+    'a Chapa payment uses an ended %s pass again instead of adding a second row',
+    async (status) => {
+      const ended = await prisma.subscription.create({
+        data: { userId, status, currentPeriodEnd: new Date(Date.now() - 86_400_000) },
+      });
+      await prisma.payment.create({
+        data: { userId, chapaTxRef: `chapa-${randomUUID()}`, amount: '450.00', currency: 'ETB' },
+      });
+      const { chapaTxRef } = await prisma.payment.findFirstOrThrow({ where: { userId } });
+
+      await settleChapaPayment(chapaTxRef!, 'succeeded');
+
+      const rows = await prisma.subscription.findMany({ where: { userId } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ id: ended.id, status: 'active' });
+      expect(rows[0]!.currentPeriodEnd.getTime()).toBeGreaterThan(Date.now());
+    },
+  );
 });

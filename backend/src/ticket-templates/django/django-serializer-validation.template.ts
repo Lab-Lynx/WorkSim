@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const djangoSerializerValidationTemplateV2: TicketTemplateV2 = {
   key: 'django-serializer-validation',
-  version: 2,
+  version: 3,
   stack: 'django',
   category: 'forms',
   concepts: ['django.serializers'],
@@ -11,7 +11,7 @@ export const djangoSerializerValidationTemplateV2: TicketTemplateV2 = {
   whyItMatters: 'Serializer validation centralizes business rule enforcement before models are instantiated or updated.',
   starterRequires: ['django.rest-framework', 'django.serializers', 'django.pytest'],
   starterMustNotContain: [],
-  touchedFilesHint: ['app/serializers.py', 'tests/test_serializers.py'],
+  touchedFilesHint: ['core/serializers.py', 'core/tests/test_serializers.py'],
   acceptanceCriteriaStructure: [
     'Add custom validate_<field> and validate() methods on ModelSerializer',
     'Raise serializers.ValidationError with user-friendly messages for invalid constraints',

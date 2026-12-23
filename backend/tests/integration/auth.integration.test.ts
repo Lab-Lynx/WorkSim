@@ -459,6 +459,20 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
       'If an unverified account exists for this email, a new verification link has been sent',
     );
     expect(sendVerificationEmailMock).not.toHaveBeenCalled();
+
+    // 3. A second request too soon gets the same refusal for both addresses (#399)
+    const again = async (email: string) => {
+      const res = await fetch(`${baseUrl}/auth/resend-verification`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const body = (await res.json()) as ApiBody & { code?: string };
+      return { status: res.status, code: body.code, message: body.message.replace(/\d+/, 'N') };
+    };
+    const known = await again(unverifiedEmail);
+    expect(known.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+    expect(await again(nonExistentEmail)).toEqual(known);
   });
 
   it('Concurrent refresh — two simultaneous refreshes with the same cookie yield one 200 and one 401', async () => {

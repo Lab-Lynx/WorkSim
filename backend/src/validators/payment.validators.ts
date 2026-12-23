@@ -1,5 +1,6 @@
 import { PaymentStatus } from '@prisma/client';
 import { z } from 'zod';
+import { stripControlCharacters } from '../lib/ai/untrusted-text.js';
 
 /*
  * z.object() drops unknown keys, and the validate middleware puts the parsed body back on the
@@ -37,14 +38,21 @@ export const adminPaymentParamsSchema = z.object({ params: paymentIdParam });
 /** EP-43. The body is optional. */
 export const approvePaymentSchema = z.object({
   params: paymentIdParam,
-  body: z.object({ note: z.string().trim().max(500).optional() }).default({}),
+  body: z.object({ note: z.string().overwrite(stripControlCharacters).trim().max(500).optional() }).default({}),
 });
 
 /** EP-44 */
 export const rejectPaymentSchema = z.object({
   params: paymentIdParam,
   body: z.object(
-    { reason: z.string({ message: 'reason is required' }).trim().min(5).max(500) },
+    {
+      reason: z
+        .string({ message: 'reason is required' })
+        .overwrite(stripControlCharacters)
+        .trim()
+        .min(5)
+        .max(500),
+    },
     { message: 'reason is required' },
   ),
 });

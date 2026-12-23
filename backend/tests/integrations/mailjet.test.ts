@@ -196,4 +196,22 @@ describe('Mailjet Provider (TC-12 – TC-15, FR-56, FR-59)', () => {
       }),
     ).resolves.not.toThrow();
   });
+
+  it.each([
+    [200, true],
+    [401, false],
+  ])('the provider reports delivery for HTTP %i as %s and uses a time limit', async (status, delivered) => {
+    fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status }));
+    const provider = createMailjetProvider({
+      apiKey: 'test-key',
+      apiSecret: 'test-secret',
+      fromEmail: 'sender@example.com',
+      fromName: 'WorkSim',
+    });
+
+    await expect(
+      provider.send({ to: 'a@x.com', subject: 's', html: 'h', text: 't', type: 'verification' }),
+    ).resolves.toEqual({ delivered });
+    expect(fetchSpy.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
+  });
 });

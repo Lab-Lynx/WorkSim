@@ -13,6 +13,9 @@ export class EnvironmentConfigurationError extends Error {
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  // How many proxies of the host stand in front of the app. Too low: all users share one IP address
+  // and one rate limit. Too high: a user can send a false IP address.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   PORT: z.string().default('3000'),
   DATABASE_URL: z.string(),
 

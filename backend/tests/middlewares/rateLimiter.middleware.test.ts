@@ -10,6 +10,7 @@ import {
   publicCertLimiter,
   certificateLimiter,
   feedbackLimiter,
+  resendVerificationLimiter,
 } from '../../src/middlewares/rateLimiter.middleware.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
 import { API_ERROR_CODES } from '../../src/utils/ApiError.js';
@@ -60,6 +61,10 @@ describe('rateLimiter.middleware — product-phase rate limiters (Doc 14 §14.6)
         res.json({ success: true, message: 'ok' });
       },
     );
+
+    app.post('/test-resend', ...resendVerificationLimiter, (_req, res) => {
+      res.json({ success: true, message: 'ok' });
+    });
 
     app.get('/test-cert', publicCertLimiter, (_req, res) => {
       res.json({ success: true, message: 'ok' });
@@ -162,6 +167,27 @@ describe('rateLimiter.middleware — product-phase rate limiters (Doc 14 §14.6)
       expect(certificateLimiter).toBe(publicCertLimiter);
       const res = await fetch(`${baseUrl}/test-cert`);
       expect(res.status).toBe(200);
+    });
+  });
+
+  describe('resendVerificationLimiter (FR-58)', () => {
+    const resend = (email: string) =>
+      fetch(`${baseUrl}/test-resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+
+    it('allows one request per minute for each address and says how long to wait', async () => {
+      expect((await resend('one@example.com')).status).toBe(200);
+      expect((await resend('two@example.com')).status).toBe(200);
+
+      const throttled = await resend(' ONE@example.com');
+      expect(throttled.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+      expect(await throttled.json()).toMatchObject({
+        code: API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        message: expect.stringMatching(/^Please wait \d+ seconds/),
+      });
     });
   });
 

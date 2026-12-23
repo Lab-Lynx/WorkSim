@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const nodeRoleAuthorizationTemplateV2: TicketTemplateV2 = {
   key: 'node-role-authorization',
-  version: 2,
+  version: 3,
   stack: 'node-express',
   category: 'auth-and-security',
   concepts: ['node.authorization'],
@@ -11,7 +11,7 @@ export const nodeRoleAuthorizationTemplateV2: TicketTemplateV2 = {
   whyItMatters: 'Server-side authorization ensures sensitive operations and resources are strictly confined to permitted roles.',
   starterRequires: ['node.express', 'node.auth-middleware', 'node.jwt', 'node.user-model'],
   starterMustNotContain: [],
-  touchedFilesHint: ['src/middlewares/auth.middleware.ts', 'src/routes/admin.routes.ts'],
+  touchedFilesHint: ['src/middleware/require-auth.ts', 'src/routes/admin.routes.ts'],
   acceptanceCriteriaStructure: [
     'Create an authorization guard checking user role claims from the authenticated context',
     'Reject unauthorized roles with 403 Forbidden and unauthenticated requests with 401 Unauthorized',

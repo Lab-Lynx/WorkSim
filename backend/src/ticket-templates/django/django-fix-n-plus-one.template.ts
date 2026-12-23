@@ -2,7 +2,7 @@ import type { TicketTemplateV2 } from '../index.js';
 
 export const djangoFixNPlusOneTemplateV2: TicketTemplateV2 = {
   key: 'django-fix-n-plus-one',
-  version: 2,
+  version: 3,
   stack: 'django',
   category: 'performance',
   concepts: ['django.query-optimization'],
@@ -11,7 +11,7 @@ export const djangoFixNPlusOneTemplateV2: TicketTemplateV2 = {
   whyItMatters: 'Optimizing N+1 query patterns with select_related and prefetch_related drastically reduces database latency.',
   starterRequires: ['django.models', 'django.related-models', 'django.rest-framework', 'django.pytest'],
   starterMustNotContain: [],
-  touchedFilesHint: ['app/views.py', 'tests/test_performance.py'],
+  touchedFilesHint: ['core/views.py', 'core/tests/test_performance.py'],
   acceptanceCriteriaStructure: [
     'Modify QuerySet evaluation using select_related / prefetch_related to eliminate redundant foreign key lookups',
     'Demonstrate query count reduction using django.test.utils.CaptureQueriesContext',

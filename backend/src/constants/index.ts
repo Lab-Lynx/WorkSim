@@ -1,6 +1,13 @@
 /** Tickets a user may be assigned before a paid subscription is required. */
 export const FREE_TICKET_LIMIT = 3;
 
+/** Requests wait for the email provider, so a slow provider must not hold them. */
+export const EMAIL_TIMEOUT_MS = 10 * 1000;
+
+/** FR-58 */
+export const VERIFICATION_EMAIL_WAIT_MS = 60 * 1000;
+export const VERIFICATION_EMAILS_PER_DAY = 5;
+
 export const HTTP_STATUS = {
   OK: 200,
   CREATED: 201,

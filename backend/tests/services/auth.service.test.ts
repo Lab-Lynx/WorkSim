@@ -11,8 +11,7 @@ const userCreate = vi.fn();
 const userUpdate = vi.fn();
 
 const emailTokenFindUnique = vi.fn();
-const emailTokenFindFirst = vi.fn();
-const emailTokenCount = vi.fn();
+const emailTokenFindMany = vi.fn();
 const emailTokenCreate = vi.fn();
 const emailTokenUpdate = vi.fn();
 const emailTokenUpdateMany = vi.fn();
@@ -40,8 +39,7 @@ vi.mock('../../src/config/db.js', () => ({
     },
     emailVerificationToken: {
       findUnique: emailTokenFindUnique,
-      findFirst: emailTokenFindFirst,
-      count: emailTokenCount,
+      findMany: emailTokenFindMany,
       create: emailTokenCreate,
       update: emailTokenUpdate,
       updateMany: emailTokenUpdateMany,
@@ -119,8 +117,7 @@ const allLoggerCalls = () => [
 describe('auth.service (doc 9 §9.2.1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    emailTokenFindFirst.mockResolvedValue(null);
-    emailTokenCount.mockResolvedValue(0);
+    emailTokenFindMany.mockResolvedValue([]);
     emailTokenUpdateMany.mockResolvedValue({ count: 1 });
     passwordResetTokenUpdateMany.mockResolvedValue({ count: 1 });
 
@@ -606,43 +603,15 @@ describe('auth.service (doc 9 §9.2.1)', () => {
   });
 
   describe('resendVerificationEmail', () => {
-    it('resendVerificationEmail — rejects with 429 and wait time if requested within 60s cooldown (FR-58, TC-20)', async () => {
-      userFindUnique.mockResolvedValue({
-        id: 'user-123',
-        email: 'a@x.com',
-        emailVerifiedAt: null,
-      });
-      // Token created 20 seconds ago
-      emailTokenFindFirst.mockResolvedValue({
-        id: 'recent-tok',
-        createdAt: new Date(Date.now() - 20_000),
-      });
+    it.each([
+      ['one was sent 20 seconds ago (TC-20)', [20_000]],
+      ['5 were sent in the last 24 hours (TC-21)', [120_000, 180_000, 240_000, 300_000, 360_000]],
+    ])('resendVerificationEmail — sends nothing and gives no error when %s (FR-58)', async (_name, ages) => {
+      userFindUnique.mockResolvedValue({ id: 'user-123', email: 'a@x.com', emailVerifiedAt: null });
+      emailTokenFindMany.mockResolvedValue(ages.map((age) => ({ createdAt: new Date(Date.now() - age) })));
 
-      await expect(resendVerificationEmail('a@x.com')).rejects.toMatchObject({
-        statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
-        code: 'TOO_MANY_ATTEMPTS',
-      });
-      expect(emailTokenCreate).not.toHaveBeenCalled();
-      expect(sendVerificationEmail).not.toHaveBeenCalled();
-    });
-
-    it('resendVerificationEmail — rejects with 429 if 5 or more emails sent in the last 24h (FR-58, TC-21)', async () => {
-      userFindUnique.mockResolvedValue({
-        id: 'user-123',
-        email: 'a@x.com',
-        emailVerifiedAt: null,
-      });
-      // Older than 60s
-      emailTokenFindFirst.mockResolvedValue({
-        id: 'old-tok',
-        createdAt: new Date(Date.now() - 120_000),
-      });
-      emailTokenCount.mockResolvedValue(5);
-
-      await expect(resendVerificationEmail('a@x.com')).rejects.toMatchObject({
-        statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
-        code: 'TOO_MANY_ATTEMPTS',
-      });
+      // An error here would show that the account exists.
+      await expect(resendVerificationEmail('a@x.com')).resolves.toBeUndefined();
       expect(emailTokenCreate).not.toHaveBeenCalled();
       expect(sendVerificationEmail).not.toHaveBeenCalled();
     });

@@ -101,7 +101,7 @@ if (process.argv[1]?.includes('grant-admin')) {
       process.exit(0);
     })
     .catch((err) => {
-      logger.error('Failed to grant admin role:', err);
+      logger.error({ err }, 'Failed to grant admin role');
       process.exit(1);
     });
 }

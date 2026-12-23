@@ -193,6 +193,7 @@ export const ENDPOINT_TABLE: EndpointSpec[] = [
     getPath: () => '/subscriptions/checkout',
     implemented: true,
     noSessionExpected: 401,
+    unverifiedExpected: 403,
   },
   {
     id: 'EP-14',

@@ -119,7 +119,7 @@ describe('github.service', () => {
     });
   });
 
-  it('createTicketBranch includes the GitHub provider message in the 502', async () => {
+  it('createTicketBranch gives a clear 502 without the raw GitHub text', async () => {
     gitHubConnectionFindUnique.mockResolvedValue({
       accessTokenEncrypted: encryptGitHubToken('github-token'),
     });
@@ -130,7 +130,7 @@ describe('github.service', () => {
 
     await expect(createTicketBranch('u1', 'ticket/x', 'main')).rejects.toMatchObject({
       statusCode: HTTP_STATUS.BAD_GATEWAY,
-      message: expect.stringContaining('GitHub returned 404: Not Found'),
+      message: 'Could not create the ticket branch on GitHub, please try again',
     });
   });
 

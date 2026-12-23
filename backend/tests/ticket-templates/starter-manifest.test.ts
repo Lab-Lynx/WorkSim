@@ -74,4 +74,18 @@ describe('ticket-templates/starter-manifest.json (PB-020, Doc 15 §15.3, A-98, T
       }
     }
   });
+
+  it('file hints use the folders that the starter repositories really have', () => {
+    const folders: Record<string, RegExp> = {
+      react: /^src\/(app|components|context|features|hooks|lib|pages|stores|test)\//,
+      'node-express': /^(prisma|src\/(controllers|lib|middleware|routes|services|types|utils|validators)|tests)\//,
+      django: /^(config|core)\//,
+    };
+    const wrong = getAllTicketTemplatesV2().flatMap((template) =>
+      (template.touchedFilesHint ?? [])
+        .filter((file) => !folders[template.stack]!.test(file))
+        .map((file) => `${template.key}: ${file}`),
+    );
+    expect(wrong).toEqual([]);
+  });
 });

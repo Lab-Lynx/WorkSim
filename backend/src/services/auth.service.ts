@@ -4,7 +4,11 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import ApiError, { API_ERROR_CODES } from '../utils/ApiError.js';
-import { HTTP_STATUS } from '../constants/index.js';
+import {
+  HTTP_STATUS,
+  VERIFICATION_EMAIL_WAIT_MS,
+  VERIFICATION_EMAILS_PER_DAY,
+} from '../constants/index.js';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -53,6 +57,8 @@ const publicUserSelect = {
   termsAcceptedAt: true,
   termsVersion: true,
 } as const;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase();
 
@@ -288,41 +294,19 @@ export const resendVerificationEmail = async (email: string): Promise<void> => {
     return;
   }
 
-  // Rate limiting (FR-58):
-  // 1) 60-second cooldown from the most recently created verification token
-  const now = new Date();
-  const latestToken = await prisma.emailVerificationToken.findFirst({
-    where: { userId: user.id },
+  // resendVerificationLimiter already told the caller about the limits, for any address. These rows
+  // also count after a restart. No error here: it would show that this account exists (#399).
+  const now = Date.now();
+  const recent = await prisma.emailVerificationToken.findMany({
+    where: { userId: user.id, createdAt: { gt: new Date(now - DAY_MS) } },
     orderBy: { createdAt: 'desc' },
+    take: VERIFICATION_EMAILS_PER_DAY,
+    select: { createdAt: true },
   });
-
-  if (latestToken && (latestToken as { createdAt?: Date }).createdAt) {
-    const elapsedMs = now.getTime() - new Date((latestToken as { createdAt: Date }).createdAt).getTime();
-    if (elapsedMs < 60_000) {
-      const waitSeconds = Math.ceil((60_000 - elapsedMs) / 1000);
-      throw new ApiError(
-        HTTP_STATUS.TOO_MANY_REQUESTS,
-        `Please wait ${waitSeconds} seconds before requesting another verification email`,
-        API_ERROR_CODES.TOO_MANY_ATTEMPTS,
-      );
-    }
-  }
-
-  // 2) 5 verification emails per day limit
-  const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const sentTodayCount = await prisma.emailVerificationToken.count({
-    where: {
-      userId: user.id,
-      createdAt: { gte: oneDayAgo },
-    },
-  });
-
-  if (sentTodayCount >= 5) {
-    throw new ApiError(
-      HTTP_STATUS.TOO_MANY_REQUESTS,
-      'Daily verification email limit reached (maximum 5 per day)',
-      API_ERROR_CODES.TOO_MANY_ATTEMPTS,
-    );
+  const newest = recent[0]?.createdAt.getTime() ?? 0;
+  if (recent.length >= VERIFICATION_EMAILS_PER_DAY || now - newest < VERIFICATION_EMAIL_WAIT_MS) {
+    logger.info({ userId: user.id }, 'Verification email not sent again: limit reached');
+    return;
   }
 
   const rawToken = createRawToken();
