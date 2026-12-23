@@ -430,17 +430,11 @@ export const createStarterRepository = async (
     if (readRateLimit(createRes, errorBody)) {
       throw new ApiError(HTTP_STATUS.BAD_GATEWAY, GITHUB_RATE_LIMITED_MESSAGE);
     }
-    let githubMessage = '';
-    try {
-      githubMessage = (JSON.parse(errorBody) as { message?: string }).message ?? '';
-    } catch {
-      // body was not JSON
-    }
     throw new ApiError(
       HTTP_STATUS.BAD_GATEWAY,
-      githubMessage
-        ? `GitHub could not create the repository (${createRes.status}): ${githubMessage}`
-        : `GitHub could not create the repository (${createRes.status}), please try again`,
+      createRes.status === 403
+        ? 'GitHub did not allow us to create the repository. Reconnect GitHub, then try again'
+        : 'GitHub could not create the repository, please try again',
     );
   }
 

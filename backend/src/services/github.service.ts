@@ -321,7 +321,7 @@ export const createTicketBranch = async (
       throw new ApiError(HTTP_STATUS.BAD_GATEWAY, githubIntegration.GITHUB_RATE_LIMITED_MESSAGE);
     }
     if (err instanceof githubIntegration.GitHubProviderError) {
-      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, `${BRANCH_CREATE_FAILED}. ${err.message}`);
+      logger.error({ err }, 'GitHub refused to create the ticket branch');
     }
     throw new ApiError(HTTP_STATUS.BAD_GATEWAY, BRANCH_CREATE_FAILED);
   }
