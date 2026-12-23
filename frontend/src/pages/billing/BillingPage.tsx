@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Check } from 'lucide-react';
 import ErrorState from '@/components/common/ErrorState';
 import FormRootError from '@/components/common/FormRootError';
+import SectionCard from '@/components/common/SectionCard';
 import PageHeading from '@/components/common/PageHeading';
 import { SUPPORT_EMAIL } from '@/config/app.config';
 import { PLAN } from '@/constants';
@@ -29,18 +30,6 @@ import { friendlyMessage } from '@/lib/api/friendly-error';
 import { getBillingView } from '@/lib/billing-view';
 import { formatAmount } from '@/lib/format';
 import type { PaymentIntent } from '@/types';
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 md:p-7"
-    >
-      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function Loading({ label }: { label: string }) {
   return (
@@ -180,7 +169,7 @@ export function BillingPage(): React.JSX.Element {
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6">
       <PageHeading>Billing</PageHeading>
 
-      <Section title={`${PLAN.NAME} plan`}>
+      <SectionCard title={`${PLAN.NAME} plan`}>
         {info.data?.price && (
           <div className="-mt-3">
             <p className="text-xs text-muted-foreground">One payment, no automatic renewal</p>
@@ -200,9 +189,9 @@ export function BillingPage(): React.JSX.Element {
             </li>
           ))}
         </ul>
-      </Section>
+      </SectionCard>
 
-      <Section title="Subscription">
+      <SectionCard title="Subscription">
         {info.data ? (
           <PassStatusCard
             info={info.data}
@@ -219,13 +208,13 @@ export function BillingPage(): React.JSX.Element {
         ) : (
           <Loading label="Loading pass" />
         )}
-      </Section>
+      </SectionCard>
 
       {hasPaymentSection && (
-        <Section title={info.data?.activePassEndsAt ? 'Renew your pass' : 'Get a pass'}>{renderPayment()}</Section>
+        <SectionCard title={info.data?.activePassEndsAt ? 'Renew your pass' : 'Get a pass'}>{renderPayment()}</SectionCard>
       )}
 
-      <Section title="Payment history">
+      <SectionCard title="Payment history">
         {payments.isPending ? (
           <Loading label="Loading payment history" />
         ) : payments.isError ? (
@@ -237,7 +226,7 @@ export function BillingPage(): React.JSX.Element {
         ) : (
           <PaymentHistory payments={payments.data} />
         )}
-      </Section>
+      </SectionCard>
 
       <p className="text-center text-sm text-muted-foreground">
         A problem with a payment? Email{' '}

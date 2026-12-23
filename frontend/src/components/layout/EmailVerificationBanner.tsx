@@ -1,65 +1,51 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
-import { useMe } from '../../hooks/auth/useMe';
-import { useResendVerification } from '../../hooks/auth/useResendVerification';
+import { useState } from 'react';
+import { MailWarning, X } from 'lucide-react';
+import { useMe } from '@/hooks/auth/useMe';
+import { useResendVerification } from '@/hooks/auth/useResendVerification';
 
-export const EmailVerificationBanner: React.FC = () => {
+export function EmailVerificationBanner(): React.JSX.Element | null {
   const { data: user, isLoading } = useMe();
   const { resend, isPending, cooldownSeconds, isCoolingDown, error, message } =
     useResendVerification();
-  const [dismissed, setDismissed] = useState(false);
+  const [isDismissed, setIsDismissed] = useState(false);
 
-  if (isLoading || !user || user.emailVerifiedAt || dismissed) {
-    return null;
-  }
+  if (isLoading || !user || user.emailVerifiedAt || isDismissed) return null;
 
-  const handleResend = () => {
-    if (user.email) {
-      resend(user.email);
-    }
-  };
+  const resendLabel = isPending
+    ? 'Sending…'
+    : isCoolingDown
+      ? `Resend in ${cooldownSeconds}s`
+      : 'Resend email';
 
   return (
     <div
       role="region"
-      aria-label="Email Verification"
-      className="fixed top-6 right-6 z-50 w-[calc(100%-3rem)] sm:w-auto max-w-md animate-in fade-in slide-in-from-top-6 rounded-xl border border-border bg-sidebar/80 px-4 py-3 text-sm text-muted-foreground backdrop-blur-3xl"
+      aria-label="Email verification"
+      className="relative flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border bg-brand-soft px-12 py-2.5 text-center text-sm"
     >
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-          <span>
-            Please verify your email address (
-            <strong className="font-medium text-foreground/80">{user.email}</strong>) to ensure full account
-            security.
-          </span>
-          {message && <span className="text-primary font-medium">{message}</span>}
-          {error && <span className="text-destructive font-medium">{error.message}</span>}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={isPending || isCoolingDown}
-            className="inline-flex items-center justify-center whitespace-nowrap rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
-          >
-            {isPending
-              ? 'Sending...'
-              : isCoolingDown
-                ? `Resend in ${cooldownSeconds}s`
-                : 'Resend Email'}
-          </button>
-          
-          <button
-            type="button"
-            onClick={() => setDismissed(true)}
-            className="inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Close notification"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      </div>
+      <MailWarning className="size-4 shrink-0 text-brand" aria-hidden="true" />
+      <p className="min-w-0 break-words">
+        Please verify your email. We sent a link to <strong className="font-medium">{user.email}</strong>.
+      </p>
+      <button
+        type="button"
+        onClick={() => void resend(user.email)}
+        disabled={isPending || isCoolingDown}
+        className="font-medium underline underline-offset-4 disabled:text-muted-foreground disabled:no-underline"
+      >
+        {resendLabel}
+      </button>
+      <p role="status" className="empty:hidden">
+        {error ? <span className="text-destructive">{error.message}</span> : message}
+      </p>
+      <button
+        type="button"
+        onClick={() => setIsDismissed(true)}
+        className="absolute top-1.5 right-3 inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+        aria-label="Close notification"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
     </div>
   );
-};
+}

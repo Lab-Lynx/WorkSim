@@ -25,6 +25,7 @@ import { useMe } from '@/hooks/auth/useMe';
 import { useLogout } from '@/hooks/auth/useLogout';
 import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner';
 import { SubscriptionBanner } from '@/features/layout/components/SubscriptionBanner';
+import FeedbackButton from '@/features/feedback/components/FeedbackButton';
 import ThemeToggle from '@/components/common/ThemeToggle';
 import { ROUTES } from '@/constants';
 import { cn } from '@/lib/utils';
@@ -169,6 +170,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
         <span className={cn(collapsed && 'sr-only')}>Settings</span>
       </NavLink>
       <ThemeToggle collapsed={collapsed} />
+      <FeedbackButton collapsed={collapsed} />
       <button
         type="button"
         className={cn(
