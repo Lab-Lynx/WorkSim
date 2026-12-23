@@ -5,6 +5,7 @@ import { LoaderCircle } from 'lucide-react';
 import RequireAuth from './RequireAuth';
 import AdminRoute from './AdminRoute';
 import PublicOnly from './PublicOnly';
+import PublicRoute from './PublicRoute';
 import AdminLayout from '@/features/admin/components/AdminLayout';
 import AppLayout from '@/components/layout/AppLayout';
 import AuthLayout from '@/components/layout/AuthLayout';
@@ -30,6 +31,8 @@ const TicketPage = lazy(() => import('@/pages/tickets/TicketPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ExperienceProfilePage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const SubmissionsPage = lazy(() => import('@/pages/submissions/SubmissionsPage'));
+const CertificatePage = lazy(() => import('@/pages/certificate/CertificatePage'));
+const PublicCertificatePage = lazy(() => import('@/pages/verify/PublicCertificatePage'));
 const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'));
 const AdminPaymentsPage = lazy(() => import('@/pages/admin/AdminPaymentsPage'));
 const AdminPaymentPage = lazy(() => import('@/pages/admin/AdminPaymentPage'));
@@ -101,6 +104,10 @@ const router = createBrowserRouter([
     element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><ContactPage /></Suspense>,
   },
   {
+    element: <PublicRoute />,
+    children: [{ path: ROUTES.VERIFY_CERTIFICATE, element: <PublicCertificatePage /> }],
+  },
+  {
     element: <PublicOnly />,
     children: [
       {
@@ -140,6 +147,7 @@ const router = createBrowserRouter([
           { path: '/tickets', element: <TicketRoute /> },
           { path: ROUTES.TICKET, element: <TicketRoute /> },
           { path: ROUTES.PROFILE, element: withSuspense(<ProfilePage />) },
+          { path: ROUTES.CERTIFICATE, element: withSuspense(<CertificatePage />) },
           { path: ROUTES.SUBMISSIONS, element: withSuspense(<SubmissionsPage />) },
           { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
           {

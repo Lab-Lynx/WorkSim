@@ -6,6 +6,8 @@ import { useExperienceProfile } from '@/hooks/profile/useExperienceProfile';
 import type { ProfileItem } from '@/types';
 
 vi.mock('@/hooks/profile/useExperienceProfile');
+// It has its own tests.
+vi.mock('@/features/profile/components/CertificateProgressCard', () => ({ default: () => null }));
 
 const items: ProfileItem[] = [
   {
