@@ -6,6 +6,7 @@ import RequireAuth from './RequireAuth';
 import AdminRoute from './AdminRoute';
 import PublicOnly from './PublicOnly';
 import PublicRoute from './PublicRoute';
+import RootRedirect from './RootRedirect';
 import AdminLayout from '@/features/admin/components/AdminLayout';
 import AppLayout from '@/components/layout/AppLayout';
 import AuthLayout from '@/components/layout/AuthLayout';
@@ -23,6 +24,7 @@ const TermsPage = lazy(async () => ({ default: (await legalPages()).TermsPage })
 const PrivacyPage = lazy(async () => ({ default: (await legalPages()).PrivacyPage }));
 const RefundsPage = lazy(async () => ({ default: (await legalPages()).RefundsPage }));
 const ContactPage = lazy(() => import('@/pages/public/ContactPage'));
+const PricingPage = lazy(() => import('@/pages/public/PricingPage'));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
@@ -94,11 +96,15 @@ const router = createBrowserRouter([
     children: [
   {
     path: ROUTES.HOME,
-    element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><LandingPage /></Suspense>,
+    element: <Suspense fallback={<div className="min-h-svh bg-background" />}><RootRedirect><LandingPage /></RootRedirect></Suspense>,
   },
   {
     path: ROUTES.CONTACT,
-    element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><ContactPage /></Suspense>,
+    element: <Suspense fallback={<div className="min-h-svh bg-background" />}><ContactPage /></Suspense>,
+  },
+  {
+    path: ROUTES.PRICING,
+    element: <Suspense fallback={<div className="min-h-svh bg-background" />}><PricingPage /></Suspense>,
   },
   {
     element: <PublicRoute />,

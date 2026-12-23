@@ -12,6 +12,7 @@ describe('HowItWorksPage', () => {
     }
     expect(screen.getAllByText(/^Step \d:/)).toHaveLength(7);
     expect(screen.getAllByText('On WorkSim')).toHaveLength(8);
-    expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register');
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register');
   });
 });
