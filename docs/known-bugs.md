@@ -22,6 +22,7 @@ When you fix one, change its status in the same PR.
 | 3 | Resending the verification email answers 429 only for accounts that exist and are not verified | A stranger can find out if an email has an account. #399 asks for one answer for all cases | Resend verification in `auth.service.ts` | reading | open |
 | 4 | The migration that limits `User.role` fails if a user has another role | The deploy stops. Check first: `SELECT role, count(*) FROM "User" GROUP BY role;` | `20261223090200_product_phase_core` | reading | open |
 | 5 | 4 npm advisories are left in the backend, all from the Prisma command line tool | The only fix npm offers is Prisma 8, a major upgrade | `backend/package.json` | test | open |
+| 10 | Paying by Chapa again after a pass has ended fails. The old subscription keeps the status `active`, and the database allows only one such row per user | The user paid but gets no pass. Only matters when Chapa is switched on. The new CBE and Telebirr code handles this: `startOrExtendPass` in `subscription.service.ts` | `payment-settlement.service.ts` | reading (a test showed it in the new code) | open |
 
 ## Small
 

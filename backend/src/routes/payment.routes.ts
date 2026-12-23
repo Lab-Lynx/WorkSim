@@ -5,6 +5,8 @@ import {
   intentCreateLimiter,
   paymentVerifyLimiter,
 } from '../middlewares/rateLimiter.middleware.js';
+import validate from '../middlewares/validate.middleware.js';
+import { createIntentSchema, verifyIntentSchema } from '../validators/payment.validators.js';
 import * as paymentController from '../controllers/payment.controller.js';
 
 const router = Router();
@@ -21,6 +23,7 @@ router.post(
   authMiddleware,
   intentCreateLimiter,
   requireVerifiedEmail,
+  validate(createIntentSchema),
   paymentController.createPaymentIntent,
 );
 
@@ -30,6 +33,7 @@ router.post(
   authMiddleware,
   paymentVerifyLimiter,
   requireVerifiedEmail,
+  validate(verifyIntentSchema),
   paymentController.verifyPaymentIntent,
 );
 

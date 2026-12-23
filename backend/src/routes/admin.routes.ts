@@ -2,6 +2,7 @@ import { Router, type Response } from 'express';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import requireAdmin from '../middlewares/admin.middleware.js';
 import { adminLimiter } from '../middlewares/rateLimiter.middleware.js';
+import adminPaymentRoutes from './admin/payment.routes.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { SuccessResponse } from '../utils/ApiResponse.js';
 import { HTTP_STATUS } from '../constants/index.js';
@@ -36,53 +37,8 @@ router.get(
   }),
 );
 
-// EP-41: GET /admin/payments
-router.get(
-  '/payments',
-  asyncHandler(async (_req: AuthRequest, res: Response) => {
-    res.status(HTTP_STATUS.OK).json(
-      new SuccessResponse(HTTP_STATUS.OK, 'Payments under review', {
-        items: [],
-      }),
-    );
-  }),
-);
-
-// EP-42: GET /admin/payments/:paymentId
-router.get(
-  '/payments/:paymentId',
-  asyncHandler(async (_req: AuthRequest, res: Response) => {
-    res.status(HTTP_STATUS.OK).json(
-      new SuccessResponse(HTTP_STATUS.OK, 'Payment detail', {
-        payment: null,
-      }),
-    );
-  }),
-);
-
-// EP-43: POST /admin/payments/:paymentId/approve
-router.post(
-  '/payments/:paymentId/approve',
-  asyncHandler(async (_req: AuthRequest, res: Response) => {
-    res.status(HTTP_STATUS.OK).json(
-      new SuccessResponse(HTTP_STATUS.OK, 'Payment approved', {
-        approved: true,
-      }),
-    );
-  }),
-);
-
-// EP-44: POST /admin/payments/:paymentId/reject
-router.post(
-  '/payments/:paymentId/reject',
-  asyncHandler(async (_req: AuthRequest, res: Response) => {
-    res.status(HTTP_STATUS.OK).json(
-      new SuccessResponse(HTTP_STATUS.OK, 'Payment rejected', {
-        rejected: true,
-      }),
-    );
-  }),
-);
+// EP-41 to EP-44
+router.use('/payments', adminPaymentRoutes);
 
 // EP-45: GET /admin/users
 router.get(
