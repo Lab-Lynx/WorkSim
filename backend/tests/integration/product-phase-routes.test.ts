@@ -58,6 +58,9 @@ vi.mock('../../src/config/db.js', () => ({
 vi.mock('../../src/services/subscription-renewal.service.js', () => ({
   sendRenewalReminders: vi.fn().mockResolvedValue({ sent: 0, skipped: 0, failed: 0 }),
 }));
+vi.mock('../../src/services/admin-overview.service.js', () => ({
+  getAdminOverview: vi.fn().mockResolvedValue({}),
+}));
 vi.mock('../../src/services/cleanup.service.js', () => ({
   runRetentionCleanup: vi.fn().mockResolvedValue({ deleted: {} }),
 }));
