@@ -672,6 +672,9 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
     ({ default: app } = await import('../../src/app.js'));
     ({ prisma } = await import('../../src/config/db.js'));
     ({ generateAccessToken } = await import('../../src/utils/jwt.js'));
+    // The Chapa routes answer 404 while Chapa is off, which would hide the gates under test.
+    const { env } = await import('../../src/config/env.js');
+    env.PAYMENT_CHAPA_ENABLED = true;
 
     try {
       await prisma.$queryRaw`SELECT 1`;
