@@ -89,8 +89,6 @@ vi.mock('../../src/utils/logger.js', () => ({
 const {
   registerUser,
   authenticateUser,
-  loginAsGuest,
-  isGuestLoginEnabled,
   revokeAllSessions,
   verifyEmail,
   resendVerificationEmail,
@@ -206,6 +204,8 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         role: 'user',
         emailVerifiedAt: null,
         createdAt: baseUserRow.createdAt,
+        termsAcceptedAt: new Date(),
+        termsVersion: env.TERMS_VERSION,
       });
       emailTokenCreate.mockResolvedValue({ id: 'token-1' });
 
@@ -222,7 +222,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
           }),
         }),
       );
-      expect(result.user).toHaveProperty('termsAcceptedAt');
+      expect(result.user.termsAcceptedAt).toBeInstanceOf(Date);
       expect(result.user).toHaveProperty('termsVersion', env.TERMS_VERSION);
       hashSpy.mockRestore();
     });
@@ -388,6 +388,18 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       compareSpy.mockRestore();
     });
 
+    it('authenticateUser — disabled user with a wrong password gets the normal 401', async () => {
+      userFindUnique.mockResolvedValue({ ...baseUserRow, disabledAt: new Date() });
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+
+      await expect(authenticateUser('a@x.com', 'wrong')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid email or password',
+      });
+
+      compareSpy.mockRestore();
+    });
+
     it('authenticateUser — hash never logged', async () => {
       userFindUnique.mockResolvedValue(baseUserRow);
       const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
@@ -398,18 +410,6 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       expect(logs).not.toContain('$2b$10$hashedpasswordstringsample');
 
       compareSpy.mockRestore();
-    });
-  });
-
-  describe('guest login (removed in product-phase FR-54)', () => {
-    it('isGuestLoginEnabled is always false', () => {
-      expect(isGuestLoginEnabled()).toBe(false);
-    });
-
-    it('throws 404 when loginAsGuest is called', async () => {
-      await expect(loginAsGuest()).rejects.toMatchObject({
-        statusCode: HTTP_STATUS.NOT_FOUND,
-      });
     });
   });
 

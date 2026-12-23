@@ -10,6 +10,7 @@ import { hashToken } from '../../src/lib/crypto/token-hash.js';
  * Covers register -> verify (incl. already-used soft success, expired 410),
  * resend non-enumeration, reset revokes all sessions, change-password wrong current password,
  * login rate limiting, session rotation, logout-all, unverified login, Bearer-only 401.
+ * Product phase (Doc 17 TC-01–TC-11, TC-167): guest removal, terms, disabled accounts.
  */
 
 const sendVerificationEmailMock = vi.fn();
@@ -24,7 +25,8 @@ vi.mock('../../src/services/email.service.js', () => ({
 
 const { default: app } = await import('../../src/app.js');
 const { prisma } = await import('../../src/config/db.js');
-const { authLimiter, defaultLimiter } = await import(
+const { env } = await import('../../src/config/env.js');
+const { authLimiter, defaultLimiter, registrationLimiter } = await import(
   '../../src/middlewares/rateLimiter.middleware.js'
 );
 
@@ -121,6 +123,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
     await resetKeys(authLimiter);
     await resetKeys(defaultLimiter);
+    await resetKeys(registrationLimiter);
 
     // Clean DB
     await prisma.$executeRawUnsafe(`
@@ -794,5 +797,107 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     expect(blockedRes.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
     const body = (await blockedRes.json()) as ApiBody;
     expect(body.message).toBe('Too many login attempts, please try again later.');
+  });
+
+  describe('product phase: guest removal, terms and disabled accounts', () => {
+    const post = (path: string, body: unknown, cookie?: string) =>
+      fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    async function registerAda() {
+      const credentials = { email: `ada.${randomUUID()}@example.com`, password: 'password123' };
+      const res = await post('/auth/register', { name: 'Ada', ...credentials, acceptTerms: true });
+      expect(res.status).toBe(HTTP_STATUS.CREATED);
+      const cookie = getSetCookieHeaders(res)
+        .map((header) => header.split(';')[0])
+        .join('; ');
+      return { credentials, cookie };
+    }
+
+    it('TC-01, TC-02: GET and POST /auth/guest return 404', async () => {
+      expect((await fetch(`${baseUrl}/auth/guest`)).status).toBe(HTTP_STATUS.NOT_FOUND);
+      expect((await post('/auth/guest', {})).status).toBe(HTTP_STATUS.NOT_FOUND);
+    });
+
+    it('TC-08: register without acceptTerms: true returns 400 and creates no user', async () => {
+      const body = { name: 'Ada', email: 'no-terms@example.com', password: 'password123' };
+
+      expect((await post('/auth/register', body)).status).toBe(HTTP_STATUS.BAD_REQUEST);
+      expect((await post('/auth/register', { ...body, acceptTerms: false })).status).toBe(
+        HTTP_STATUS.BAD_REQUEST,
+      );
+      expect(await prisma.user.count({ where: { email: body.email } })).toBe(0);
+    });
+
+    it('TC-09: register stores termsAcceptedAt and termsVersion', async () => {
+      const { credentials } = await registerAda();
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { email: credentials.email } });
+      expect(row.termsAcceptedAt).toBeInstanceOf(Date);
+      expect(row.termsVersion).toBe(env.TERMS_VERSION);
+    });
+
+    it('EP-02: a disabled user gets 403 ACCOUNT_DISABLED only with the right password', async () => {
+      const { credentials } = await registerAda();
+      await prisma.user.update({
+        where: { email: credentials.email },
+        data: { disabledAt: new Date(), disabledReason: 'private admin note' },
+      });
+
+      const wrong = await post('/auth/login', { ...credentials, password: 'wrong-password' });
+      expect(wrong.status).toBe(HTTP_STATUS.UNAUTHORIZED);
+
+      const right = await post('/auth/login', credentials);
+      expect(right.status).toBe(HTTP_STATUS.FORBIDDEN);
+      expect(getSetCookieHeaders(right)).toEqual([]);
+      const text = await right.text();
+      expect(text).toContain('ACCOUNT_DISABLED');
+      expect(text).not.toContain('private admin note');
+    });
+
+    it('TC-167: a disabled user cannot keep using an existing access token', async () => {
+      const { credentials, cookie } = await registerAda();
+      const me = () => fetch(`${baseUrl}/users/me`, { headers: { Cookie: cookie } });
+      expect((await me()).status).toBe(HTTP_STATUS.OK);
+
+      await prisma.user.update({
+        where: { email: credentials.email },
+        data: { disabledAt: new Date() },
+      });
+
+      expect((await me()).status).toBe(HTTP_STATUS.FORBIDDEN);
+    });
+
+    it('TC-11, EP-59: only the current terms version is accepted, with no verified-email gate', async () => {
+      const { credentials, cookie } = await registerAda();
+      const where = { email: credentials.email };
+      await prisma.user.update({ where, data: { termsVersion: 'old', termsAcceptedAt: null } });
+
+      const stale = await post('/users/me/accept-terms', { version: 'old' }, cookie);
+      expect(stale.status).toBe(HTTP_STATUS.BAD_REQUEST);
+      expect((await post('/users/me/accept-terms', {}, cookie)).status).toBe(
+        HTTP_STATUS.BAD_REQUEST,
+      );
+      expect(await prisma.user.findUnique({ where })).toMatchObject({
+        termsVersion: 'old',
+        termsAcceptedAt: null,
+      });
+
+      const current = await post(
+        '/users/me/accept-terms',
+        { version: env.TERMS_VERSION },
+        cookie,
+      );
+      expect(current.status).toBe(HTTP_STATUS.OK);
+      expect(((await current.json()) as ApiBody).data).toMatchObject({
+        user: { emailVerifiedAt: null, termsVersion: env.TERMS_VERSION },
+      });
+      const row = await prisma.user.findUniqueOrThrow({ where });
+      expect(row.termsVersion).toBe(env.TERMS_VERSION);
+      expect(row.termsAcceptedAt).toBeInstanceOf(Date);
+    });
   });
 });

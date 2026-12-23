@@ -15,12 +15,8 @@ const requestPasswordReset = vi.fn();
 const resetPassword = vi.fn();
 const changePassword = vi.fn();
 const sendVerificationEmail = vi.fn();
-const loginAsGuest = vi.fn();
-const isGuestLoginEnabled = vi.fn();
 
 vi.mock('../../src/services/auth.service.js', () => ({
-  loginAsGuest,
-  isGuestLoginEnabled,
   registerUser,
   issueTokens,
   validateCredentials,
@@ -49,8 +45,6 @@ vi.mock('../../src/utils/cookies.js', () => ({
 const {
   register,
   login,
-  guestLogin,
-  guestStatus,
   refresh,
   logout,
   logoutAll,
@@ -77,6 +71,8 @@ const safeUser = {
   role: 'user',
   emailVerifiedAt: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  termsAcceptedAt: new Date('2026-01-01T00:00:00.000Z'),
+  termsVersion: '2026-11-01',
 };
 
 describe('auth.controller (EP-06–EP-10 + register verification)', () => {
@@ -92,13 +88,13 @@ describe('auth.controller (EP-06–EP-10 + register verification)', () => {
     });
     sendVerificationEmail.mockResolvedValue(undefined);
 
-    const req = { body: { name: 'Ada', email: 'ada@example.com', password: 'password1' } };
+    const req = { body: { name: 'Ada', email: 'ada@example.com', password: 'password1', acceptTerms: true } };
     const res = mockRes();
     const next = vi.fn();
 
     await register(req as never, res as never, next);
 
-    expect(registerUser).toHaveBeenCalledWith('Ada', 'ada@example.com', 'password1');
+    expect(registerUser).toHaveBeenCalledWith('Ada', 'ada@example.com', 'password1', true);
     expect(sendVerificationEmail).toHaveBeenCalledWith('ada@example.com', 'raw-token');
     expect(setAuthCookies).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(HTTP_STATUS.CREATED);
@@ -110,6 +106,8 @@ describe('auth.controller (EP-06–EP-10 + register verification)', () => {
             id: 'user-1',
             name: 'Ada',
             email: 'ada@example.com',
+            termsAcceptedAt: '2026-01-01T00:00:00.000Z',
+            termsVersion: '2026-11-01',
           }),
         },
       }),
@@ -122,7 +120,7 @@ describe('auth.controller (EP-06–EP-10 + register verification)', () => {
     registerUser.mockResolvedValue({ user: safeUser, verificationToken: 'raw-token' });
     sendVerificationEmail.mockRejectedValue(new Error('smtp down'));
 
-    const req = { body: { name: 'Ada', email: 'ada@example.com', password: 'password1' } };
+    const req = { body: { name: 'Ada', email: 'ada@example.com', password: 'password1', acceptTerms: true } };
     const res = mockRes();
     const next = vi.fn();
 
@@ -265,43 +263,26 @@ describe('auth.controller (EP-06–EP-10 + register verification)', () => {
     expect(clearAuthCookies).not.toHaveBeenCalled();
   });
 
-  it('guestStatus reports whether guest login is enabled without exposing credentials', async () => {
-    isGuestLoginEnabled.mockReturnValue(true);
-    const res = mockRes();
-
-    await guestStatus({} as never, res as never, vi.fn());
-
-    expect(res.status).toHaveBeenCalledWith(HTTP_STATUS.OK);
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { enabled: true } }),
-    );
-  });
-
-  it('guestLogin signs in the demo account, sets cookies and never returns passwordHash', async () => {
-    loginAsGuest.mockResolvedValue({ ...safeUser, passwordHash: 'secret' });
-    const res = mockRes();
-
-    await guestLogin({ body: {} } as never, res as never, vi.fn());
-
-    expect(loginAsGuest).toHaveBeenCalledTimes(1);
-    expect(issueTokens).toHaveBeenCalled();
-    expect(setAuthCookies).toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(HTTP_STATUS.OK);
-    const payload = JSON.stringify(res.json.mock.calls[0][0]);
-    expect(payload).not.toContain('secret');
-    expect(payload).not.toContain('accessToken');
-  });
-
-  it('guestLogin forwards service errors to next and sets no cookies', async () => {
-    const error = new ApiError(HTTP_STATUS.NOT_FOUND, 'Guest login is not available');
-    loginAsGuest.mockRejectedValue(error);
+  it('login passes 403 ACCOUNT_DISABLED to next and starts no session (EP-02)', async () => {
+    const error = new ApiError(HTTP_STATUS.FORBIDDEN, 'Account is disabled', 'ACCOUNT_DISABLED');
+    validateCredentials.mockRejectedValue(error);
     const res = mockRes();
     const next = vi.fn();
 
-    await guestLogin({ body: {} } as never, res as never, next);
+    await login(
+      { body: { email: 'ada@example.com', password: 'password1' } } as never,
+      res as never,
+      next,
+    );
 
     expect(next).toHaveBeenCalledWith(error);
+    expect(issueTokens).not.toHaveBeenCalled();
     expect(setAuthCookies).not.toHaveBeenCalled();
+  });
+
+  it('has no guest handlers left (TC-01, TC-02, FR-54)', async () => {
+    const controller = await import('../../src/controllers/auth.controller.js');
+    expect(Object.keys(controller).filter((name) => /guest/i.test(name))).toEqual([]);
   });
 
   it('login validates credentials, sets cookies and returns 200 with user', async () => {

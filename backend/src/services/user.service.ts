@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { env } from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 
@@ -15,6 +16,8 @@ const publicUserSelect = {
   role: true,
   emailVerifiedAt: true,
   createdAt: true,
+  termsAcceptedAt: true,
+  termsVersion: true,
 } as const;
 
 export type PublicUser = {
@@ -24,6 +27,8 @@ export type PublicUser = {
   role: string;
   emailVerifiedAt: Date | null;
   createdAt: Date;
+  termsAcceptedAt: Date | null;
+  termsVersion: string | null;
 };
 
 export const getCurrentUser = async (userId: string): Promise<PublicUser> => {
@@ -41,14 +46,15 @@ export const getCurrentUser = async (userId: string): Promise<PublicUser> => {
   return user;
 };
 
-export const updateDisplayName = async (
+/** Shared by the update functions so a missing user is always a 404. */
+const updateUser = async (
   userId: string,
-  name: string,
+  data: Prisma.UserUpdateInput,
 ): Promise<PublicUser> => {
   try {
     return await prisma.user.update({
       where: { id: userId },
-      data: { name },
+      data,
       select: publicUserSelect,
     });
   } catch (err) {
@@ -57,4 +63,16 @@ export const updateDisplayName = async (
     }
     throw err;
   }
+};
+
+export const updateDisplayName = async (userId: string, name: string): Promise<PublicUser> =>
+  updateUser(userId, { name });
+
+/** EP-59 (FR-107) — only the current terms version can be accepted. */
+export const acceptTerms = async (userId: string, version: string): Promise<PublicUser> => {
+  if (version !== env.TERMS_VERSION) {
+    throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Invalid terms version', 'INVALID_TERMS_VERSION');
+  }
+
+  return updateUser(userId, { termsAcceptedAt: new Date(), termsVersion: version });
 };

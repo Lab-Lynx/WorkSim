@@ -28,36 +28,20 @@ export type SafeUser = {
   role: string;
   emailVerifiedAt: Date | null;
   createdAt: Date;
-  termsAcceptedAt?: Date | null;
-  termsVersion?: string | null;
+  termsAcceptedAt: Date | null;
+  termsVersion: string | null;
 };
 
-const toSafeUser = (user: {
-  id: string;
-  name: string | null;
-  email: string;
-  role: string;
-  emailVerifiedAt: Date | null;
-  createdAt: Date;
-  termsAcceptedAt?: Date | null;
-  termsVersion?: string | null;
-}): SafeUser => {
-  const safe: SafeUser = {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    emailVerifiedAt: user.emailVerifiedAt,
-    createdAt: user.createdAt,
-  };
-  if (user.termsAcceptedAt) {
-    safe.termsAcceptedAt = user.termsAcceptedAt;
-  }
-  if (user.termsVersion) {
-    safe.termsVersion = user.termsVersion;
-  }
-  return safe;
-};
+const toSafeUser = (user: SafeUser): SafeUser => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  emailVerifiedAt: user.emailVerifiedAt,
+  createdAt: user.createdAt,
+  termsAcceptedAt: user.termsAcceptedAt,
+  termsVersion: user.termsVersion,
+});
 
 const publicUserSelect = {
   id: true,
@@ -66,6 +50,8 @@ const publicUserSelect = {
   role: true,
   emailVerifiedAt: true,
   createdAt: true,
+  termsAcceptedAt: true,
+  termsVersion: true,
 } as const;
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase();
@@ -82,7 +68,7 @@ export const registerUser = async (
   name: string,
   email: string,
   password: string,
-  acceptTerms?: boolean,
+  acceptTerms: boolean,
 ): Promise<{ user: SafeUser; verificationToken: string }> => {
   const normalizedEmail = normalizeEmail(email);
   const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
@@ -95,20 +81,16 @@ export const registerUser = async (
 
   try {
     const user = await prisma.$transaction(async (tx) => {
-      const userData: Record<string, unknown> = {
-        name,
-        email: normalizedEmail,
-        passwordHash,
-      };
-
-      // Store terms acceptance if terms accepted (EP-01, FR-103)
-      if (acceptTerms) {
-        (userData as Record<string, unknown>).termsAcceptedAt = new Date();
-        (userData as Record<string, unknown>).termsVersion = env.TERMS_VERSION;
-      }
-
       const created = await tx.user.create({
-        data: userData as Prisma.UserCreateInput,
+        data: {
+          name,
+          email: normalizedEmail,
+          passwordHash,
+          // EP-01, FR-103
+          ...(acceptTerms
+            ? { termsAcceptedAt: new Date(), termsVersion: env.TERMS_VERSION }
+            : {}),
+        },
         select: publicUserSelect,
       });
 
@@ -120,11 +102,7 @@ export const registerUser = async (
         },
       });
 
-      return {
-        ...created,
-        termsAcceptedAt: (userData.termsAcceptedAt as Date) ?? null,
-        termsVersion: (userData.termsVersion as string) ?? null,
-      };
+      return created;
     });
 
     return { user: toSafeUser(user), verificationToken: rawToken };
@@ -147,15 +125,6 @@ export const validateCredentials = async (
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid email or password');
   }
 
-  // A disabled user gets 403 ACCOUNT_DISABLED (EP-02, TC-15)
-  if ((user as { disabledAt?: Date | null })?.disabledAt) {
-    throw new ApiError(
-      HTTP_STATUS.FORBIDDEN,
-      'Account is disabled',
-      API_ERROR_CODES.ACCOUNT_DISABLED,
-    );
-  }
-
   let isValid = false;
   try {
     isValid = await bcrypt.compare(password, user.passwordHash);
@@ -168,17 +137,16 @@ export const validateCredentials = async (
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid email or password');
   }
 
+  // EP-02: checked after the password, so a stranger cannot learn that an account is disabled.
+  if (user.disabledAt) {
+    throw new ApiError(
+      HTTP_STATUS.FORBIDDEN,
+      'Account is disabled',
+      API_ERROR_CODES.ACCOUNT_DISABLED,
+    );
+  }
+
   return toSafeUser(user);
-};
-
-export const isGuestLoginEnabled = (): boolean => false;
-
-/**
- * Guest login is removed in product phase (FR-54, D-P07).
- * Returns 404 Not Found.
- */
-export const loginAsGuest = async (): Promise<SafeUser> => {
-  throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Guest login is not available');
 };
 
 export const getUserById = async (id: string): Promise<SafeUser> => {
