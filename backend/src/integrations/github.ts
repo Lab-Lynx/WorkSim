@@ -326,6 +326,12 @@ const readText = async (response: Response): Promise<string> => {
   }
 };
 
+// The browser waits 60 seconds for a new repository. These add up to less than that.
+const GENERATE_TIMEOUT_MS = 25_000;
+const BRANCH_WAIT_MS = 12_000;
+const BRANCH_READ_TIMEOUT_MS = 5_000;
+const HOOK_TIMEOUT_MS = 8_000;
+
 const STARTER_TEMPLATE_REPOS: Record<string, string> = {
   react: 'Lab-Lynx/react_starter_template',
   django: 'Lab-Lynx/django_starter_template',
@@ -338,12 +344,13 @@ const waitForBranch = async (
   fullName: string,
   branch: string,
   accessToken: string,
-  attempts = 10,
 ): Promise<void> => {
-  for (let i = 0; i < attempts; i += 1) {
+  const end = Date.now() + BRANCH_WAIT_MS;
+  while (Date.now() < end) {
     try {
       const res = await fetch(`https://api.github.com/repos/${fullName}/git/ref/heads/${branch}`, {
         headers: { ...GITHUB_API_HEADERS, Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(BRANCH_READ_TIMEOUT_MS),
       });
       if (res.ok) return;
     } catch {
@@ -398,6 +405,7 @@ export const createStarterRepository = async (
         private: true,
         description: 'Work Simulator Starter Project',
       }),
+      signal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
     });
   } catch (fetchErr) {
     logger.error({ err: fetchErr }, 'Failed to connect to GitHub API for repository creation');
@@ -471,6 +479,7 @@ export const createStarterRepository = async (
           secret: input.webhookSecret,
         },
       }),
+      signal: AbortSignal.timeout(HOOK_TIMEOUT_MS),
     });
     if (!hookRes.ok) {
       logger.warn(

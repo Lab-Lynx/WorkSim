@@ -76,9 +76,25 @@ describe('FE-068 · LoginPage (doc 10 §10.22 PG-02; doc 6 PG-02; doc 11 §11.2.
             expect(screen.getByRole('alert')).toHaveTextContent(text);
         });
 
-        it('never shows a text from the address', () => {
-            renderLoginPage(queryClient, ['/login?social=call+this+number']);
-            expect(screen.getByRole('alert')).toHaveTextContent(SOCIAL_ERROR_MESSAGES.failed);
+        it.each(['call+this+number', 'constructor', '__proto__', 'toString'])(
+            'shows the normal text for the unknown reason %s',
+            (reason) => {
+                renderLoginPage(queryClient, [`/login?social=${reason}`]);
+                expect(screen.getByRole('alert')).toHaveTextContent(SOCIAL_ERROR_MESSAGES.failed);
+            },
+        );
+
+        it('removes the message when the form is sent', async () => {
+            apiRequestSpy.mockRejectedValue(new ApiError(401, 'Invalid email or password', 'api'));
+            renderLoginPage(queryClient, ['/login?social=failed']);
+            fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'a@example.com' } });
+            fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'wrong' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+            await waitFor(() =>
+                expect(screen.getByRole('alert')).toHaveTextContent('Invalid email or password'),
+            );
+            expect(screen.queryByText(SOCIAL_ERROR_MESSAGES.failed)).not.toBeInTheDocument();
         });
     });
 
