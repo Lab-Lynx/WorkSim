@@ -31,6 +31,7 @@ const TicketPage = lazy(() => import('@/pages/tickets/TicketPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ExperienceProfilePage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const SubmissionsPage = lazy(() => import('@/pages/submissions/SubmissionsPage'));
+const SubmissionDetailsPage = lazy(() => import('@/pages/submissions/SubmissionDetailsPage'));
 const CertificatePage = lazy(() => import('@/pages/certificate/CertificatePage'));
 const PublicCertificatePage = lazy(() => import('@/pages/verify/PublicCertificatePage'));
 const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'));
@@ -149,6 +150,7 @@ const router = createBrowserRouter([
           { path: ROUTES.PROFILE, element: withSuspense(<ProfilePage />) },
           { path: ROUTES.CERTIFICATE, element: withSuspense(<CertificatePage />) },
           { path: ROUTES.SUBMISSIONS, element: withSuspense(<SubmissionsPage />) },
+          { path: ROUTES.SUBMISSION_DETAILS, element: withSuspense(<SubmissionDetailsPage />) },
           { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
           {
             element: <AdminRoute />,

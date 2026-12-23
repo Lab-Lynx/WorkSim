@@ -8,6 +8,7 @@ export const ROUTES = {
   PROFILE: '/profile',
   SETTINGS: '/settings',
   SUBMISSIONS: '/submissions',
+  SUBMISSION_DETAILS: '/submissions/:ticketId',
   TICKET: '/tickets/:ticketId',
   FORGOT_PASSWORD: '/forgot-password',
   RESET_PASSWORD: '/reset-password',

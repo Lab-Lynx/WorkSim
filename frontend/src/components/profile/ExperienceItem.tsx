@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProfileItem } from '@/types';
 import { formatDate } from '@/lib/format';
+import FormattedText from '@/components/common/FormattedText';
 import ScoreBreakdown from '@/features/tickets/components/ScoreBreakdown';
 
 export interface ExperienceItemProps {
@@ -16,7 +17,7 @@ export default function ExperienceItem({ item }: ExperienceItemProps): React.JSX
     <article className="space-y-4 border-b border-border py-5 last:border-b-0">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-heading text-lg font-medium text-foreground">{item.title}</h2>
+          <h2 className="text-base font-semibold text-foreground">{item.title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">Completed {formatDate(item.completedAt)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -33,15 +34,15 @@ export default function ExperienceItem({ item }: ExperienceItemProps): React.JSX
 
       <section aria-label="Final feedback" className="space-y-2">
         <h3 className="text-sm font-semibold">Final feedback</h3>
-        <p className={`whitespace-pre-line text-sm leading-6 text-foreground ${hasLongFeedback && !showFullFeedback ? 'line-clamp-3' : ''}`}>
-          {item.evaluation.feedback}
-        </p>
+        <div className={hasLongFeedback && !showFullFeedback ? 'max-h-[4.5rem] overflow-hidden' : ''}>
+          <FormattedText text={item.evaluation.feedback} className="leading-6 text-muted-foreground" />
+        </div>
         {hasLongFeedback && (
           <button
             type="button"
             aria-expanded={showFullFeedback}
             onClick={() => setShowFullFeedback((expanded) => !expanded)}
-            className="text-sm font-medium text-primary underline"
+            className="text-sm font-medium underline underline-offset-4"
           >
             {showFullFeedback ? 'Show less feedback' : 'Show full feedback'}
           </button>
@@ -50,7 +51,7 @@ export default function ExperienceItem({ item }: ExperienceItemProps): React.JSX
 
       <Link
         to={`/tickets/${item.ticketId}?tab=submissions`}
-        className="inline-flex text-sm font-medium text-primary underline"
+        className="inline-flex text-sm font-medium underline underline-offset-4"
       >
         See feedback history and diff
       </Link>
