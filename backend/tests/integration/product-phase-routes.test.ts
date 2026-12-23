@@ -51,6 +51,7 @@ vi.mock('../../src/config/db.js', () => ({
         return Promise.resolve({ ...u, ...data });
       }),
     },
+    certificate: { findUnique: vi.fn().mockResolvedValue(null) },
   },
 }));
 
@@ -231,8 +232,8 @@ describe('Product Phase Route Wiring & Access Levels (Doc 14 §14.7, Sub-issue #
 
     it('GET /api/v1/public/certificates/:publicId is public with no-store and noindex headers', async () => {
       const res = await fetch(`${baseUrl}/api/v1/public/certificates/sample-pub-id`);
-      expect(res.status).not.toBe(401);
-      expect(res.status).not.toBe(403);
+      // The database mock has no certificates. The 200 answer is in certificates.integration.test.ts.
+      expect(res.status).toBe(404);
       expect(res.headers.get('cache-control') || '').toContain('no-store');
       expect(res.headers.get('x-robots-tag') || '').toContain('noindex');
     });

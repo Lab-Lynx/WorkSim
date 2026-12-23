@@ -893,7 +893,19 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
       });
 
       it('user B cannot access user A certificate through private endpoint', async () => {
+        const userA = await createFullyProvisionedUser('user', true);
         const userB = await createFullyProvisionedUser('user', true);
+        await prisma.certificate.create({
+          data: {
+            userId: userA.id,
+            publicId: randomUUID().slice(0, 22),
+            displayName: 'User A',
+            taskCount: 5,
+            averageScore: '80.00',
+            rubricAverages: {},
+            taskSummaries: [],
+          },
+        });
 
         // User B queries their own certificates endpoint
         const res = await api('GET', '/certificates/me', {
@@ -1157,12 +1169,13 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
     });
 
     // TC-169: Public certificate privacy
+    // The valid and revoked states are in certificates.integration.test.ts.
     describe('TC-169: Public certificate endpoint never leaks private fields under any state', () => {
-      it('GET /public/certificates/:publicId returns disclaimer and no private user fields', async () => {
+      it('GET /public/certificates/:publicId for an unknown ID returns 404 and no private user fields', async () => {
         const dummyPublicId = `cert_${randomUUID()}`;
         const res = await api('GET', `/public/certificates/${dummyPublicId}`);
 
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(404);
         expect(res.headers.get('cache-control')).toContain('no-store');
         expect(res.headers.get('x-robots-tag')).toContain('noindex');
 
