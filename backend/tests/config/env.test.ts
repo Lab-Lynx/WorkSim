@@ -25,6 +25,17 @@ describe('loadEnv', () => {
     ({ loadEnv } = await import('../../src/config/env.js'));
   });
 
+  it('starts without the keys for sign-in with Google and GitHub, and reads them when set', () => {
+    expect(loadEnv(requiredEnvironment).GOOGLE_SIGNIN_CLIENT_ID).toBeUndefined();
+    const keys = {
+      GOOGLE_SIGNIN_CLIENT_ID: 'a',
+      GOOGLE_SIGNIN_CLIENT_SECRET: 'b',
+      GITHUB_SIGNIN_CLIENT_ID: 'c',
+      GITHUB_SIGNIN_CLIENT_SECRET: 'd',
+    };
+    expect(loadEnv({ ...requiredEnvironment, ...keys })).toMatchObject(keys);
+  });
+
   it('loads required provider configuration and typed boundary values', () => {
     const result = loadEnv({
       ...requiredEnvironment,

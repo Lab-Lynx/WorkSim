@@ -1,4 +1,4 @@
-import type { Response, CookieOptions } from 'express';
+import type { Request, Response, CookieOptions } from 'express';
 import { env } from '../config/env.js';
 
 const isProd = env.NODE_ENV === 'production';
@@ -61,4 +61,41 @@ export const setAuthCookies = (res: Response, tokens: AuthTokens): void => {
 export const clearAuthCookies = (res: Response): void => {
   res.clearCookie('accessToken', { ...baseCookieOptions, path: '/' });
   res.clearCookie('refreshToken', { ...baseCookieOptions, path: '/api/v1/auth' });
+};
+
+const SOCIAL_FLOW_TTL_MS = 10 * 60 * 1000;
+const socialFlowCookie = (provider: string) => ({
+  name: `socialFlow_${provider}`,
+  // Lax and not None: the browser sends it when the provider sends the user back, and never with
+  // a request that another website makes.
+  options: {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'lax',
+    path: `/api/v1/auth/social/${provider}`,
+  } satisfies CookieOptions,
+});
+
+export const setSocialFlowCookie = (
+  res: Response,
+  provider: string,
+  flow: { state: string; codeVerifier: string },
+): void => {
+  const { name, options } = socialFlowCookie(provider);
+  res.cookie(name, `${flow.state}.${flow.codeVerifier}`, {
+    ...options,
+    maxAge: SOCIAL_FLOW_TTL_MS,
+  });
+};
+
+/** Reads the cookie and removes it, so that each sign-in works once. */
+export const takeSocialFlowCookie = (
+  req: Request,
+  res: Response,
+  provider: string,
+): { state: string; codeVerifier: string } | null => {
+  const { name, options } = socialFlowCookie(provider);
+  res.clearCookie(name, options);
+  const [state, codeVerifier] = String(req.cookies?.[name] ?? '').split('.');
+  return state && codeVerifier ? { state, codeVerifier } : null;
 };

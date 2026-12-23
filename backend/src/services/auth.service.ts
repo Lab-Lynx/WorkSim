@@ -127,7 +127,9 @@ export const validateCredentials = async (
   const normalizedEmail = normalizeEmail(email);
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
 
-  if (!user) {
+  // No password: the account was made with Google or GitHub. The message is the same, so a stranger
+  // cannot learn that the account exists. "Forgot password" gives it a password.
+  if (!user?.passwordHash) {
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid email or password');
   }
 
@@ -406,6 +408,13 @@ export const changePassword = async (
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) {
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'User no longer exists');
+  }
+
+  if (!user.passwordHash) {
+    throw new ApiError(
+      HTTP_STATUS.BAD_REQUEST,
+      'Your account has no password yet. Log out and use "Forgot password" to make one',
+    );
   }
 
   let matches = false;
