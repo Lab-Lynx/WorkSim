@@ -17,9 +17,9 @@ export interface RepoCreateFormProps {
 }
 
 const TEMPLATE_OPTIONS = [
-    { id: 'react', label: 'React (Vite + TypeScript)' },
-    { id: 'node_express', label: 'Node.js (Express + TypeScript)' },
-    { id: 'django', label: 'Python (Django)' },
+    { id: 'react', kind: 'Frontend', label: 'React', detail: 'Vite, TypeScript' },
+    { id: 'node_express', kind: 'Backend', label: 'Node.js', detail: 'Express, TypeScript' },
+    { id: 'django', kind: 'Backend', label: 'Django', detail: 'Python' },
 ] as const;
 
 export default function RepoCreateForm({
@@ -76,23 +76,25 @@ export default function RepoCreateForm({
 
             <fieldset disabled={isPending} className="space-y-3">
                 <legend className="text-sm font-semibold text-foreground">
-                    Starter Template <span className="text-destructive">*</span>
+                    Track <span className="text-destructive">*</span>
                 </legend>
-                <div className="space-y-2">
+                <div className="grid gap-3 sm:grid-cols-3">
                     {TEMPLATE_OPTIONS.map((option) => (
                         <label
                             key={option.id}
                             htmlFor={`template-${option.id}`}
-                            className="flex items-center gap-3 rounded-lg border border-input p-3 hover:bg-accent hover:text-accent-foreground cursor-pointer"
+                            className="flex cursor-pointer flex-col gap-1 rounded-xl border border-input bg-card p-4 transition-colors hover:bg-accent has-checked:border-foreground has-checked:ring-1 has-checked:ring-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring"
                         >
                             <input
                                 type="radio"
                                 id={`template-${option.id}`}
                                 value={option.id}
                                 {...register('starterTemplate')}
-                                className="h-4 w-4 text-primary border-input focus:ring-primary"
+                                className="sr-only"
                             />
-                            <span className="text-sm font-medium">{option.label}</span>
+                            <span className="text-xs text-muted-foreground">{option.kind}</span>
+                            <span className="font-heading text-2xl leading-tight">{option.label}</span>
+                            <span className="text-xs text-muted-foreground">{option.detail}</span>
                         </label>
                     ))}
                 </div>
@@ -113,7 +115,7 @@ export default function RepoCreateForm({
                     disabled={isPending}
                     placeholder="e.g. my-awesome-project"
                     {...register('repoName')}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+                    className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
                 {errors.repoName?.message && (
                     <p className="text-sm text-destructive font-medium">{errors.repoName.message}</p>

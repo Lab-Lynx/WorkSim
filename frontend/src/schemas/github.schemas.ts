@@ -12,7 +12,7 @@ const repoNameSchema = z
 
 export const createRepoSchema = z.object({
   starterTemplate: z.enum(['react', 'node_express', 'django'], {
-    error: 'Choose a starter template',
+    error: 'Choose a track',
   }),
   repoName: z.preprocess(
     (value) => (typeof value === 'string' ? value.trim() || undefined : value),

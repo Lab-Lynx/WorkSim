@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import CurrentTicketCard from '@/components/dashboard/CurrentTicketCard';
+import CurrentTicketCard from '@/features/dashboard/components/CurrentTicketCard';
 import type { Ticket } from '@/types';
 
 const ticket: Ticket = {
@@ -62,7 +62,7 @@ describe('CurrentTicketCard (FE-081)', () => {
     expect(screen.getByText(ticket.category)).toBeInTheDocument();
     expect(screen.getByText(ticket.difficulty)).toBeInTheDocument();
     expect(screen.getByText('In progress')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /continue/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Go to ticket' })).toHaveAttribute(
       'href',
       '/tickets/ticket-123'
     );

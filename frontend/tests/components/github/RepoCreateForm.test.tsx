@@ -60,7 +60,7 @@ describe('RepoCreateForm', () => {
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
-            expect(screen.getByText(/choose a starter template/i)).toBeInTheDocument();
+            expect(screen.getByText(/choose a track/i)).toBeInTheDocument();
         });
         expect(onSubmit).not.toHaveBeenCalled();
     });
