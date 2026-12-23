@@ -4,7 +4,7 @@ import StatusBadge from '@/components/common/StatusBadge';
 import { Button } from '@/components/ui/button';
 import GetTicketAction, { GetTicketError } from './GetTicketAction';
 import type { UiError } from '@/lib/api/errors';
-import type { Ticket } from '@/types';
+import type { StarterTemplate, Ticket } from '@/types';
 
 export interface CurrentTicketCardProps {
   query: {
@@ -14,16 +14,18 @@ export interface CurrentTicketCardProps {
     refetch: () => void;
   };
   canGetTicket: boolean;
+  tracks: StarterTemplate[];
   getBlockedReason: string | null;
   isGetting: boolean;
   getError: UiError | null;
   getErrorLink: { to: string; label: string } | null;
-  onGetTicket: () => void;
+  onGetTicket: (track?: StarterTemplate) => void;
 }
 
 export default function CurrentTicketCard({
   query,
   canGetTicket,
+  tracks,
   getBlockedReason,
   isGetting,
   getError,
@@ -85,6 +87,7 @@ export default function CurrentTicketCard({
         <div className="flex flex-1 items-center justify-center py-6">
           <GetTicketAction
             label="Get your next ticket"
+            tracks={tracks}
             isGetting={isGetting}
             error={getError}
             errorLink={getErrorLink}

@@ -20,7 +20,7 @@ import PullRequestList from '@/features/submissions/components/PullRequestList';
 import { mapApiError, type UiError } from '@/lib/api/errors';
 import { formatDate } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
-import type { GitHubConnectionSummary, SubscriptionStatusResponse, Ticket } from '@/types';
+import type { GitHubConnectionSummary, SubscriptionStatusResponse, StarterTemplate, Ticket } from '@/types';
 
 const TREND_LIMIT = 10;
 const PULL_REQUEST_LIMIT = 4;
@@ -67,12 +67,12 @@ export default function DashboardPage() {
   const isFirstRun = !hasHistory && !currentTicket.data && !progress.needsPass;
   const showsSetup = !progress.setupComplete || (isFirstRun && progress.canGetTicket);
 
-  const handleGetTicket = async () => {
+  const handleGetTicket = async (track?: StarterTemplate) => {
     setGetError(null);
     setGetErrorLink(null);
 
     try {
-      const ticket = await assignTicket.mutateAsync();
+      const ticket = await assignTicket.mutateAsync(track);
       navigate(`/tickets/${ticket.id}`);
     } catch (error: unknown) {
       const uiError = mapApiError(error);
@@ -108,10 +108,11 @@ export default function DashboardPage() {
   };
 
   const getTicket = {
+    tracks: progress.tracks,
     isGetting: assignTicket.isPending,
     error: getError,
     errorLink: getErrorLink,
-    onGetTicket: () => void handleGetTicket(),
+    onGetTicket: (track?: StarterTemplate) => void handleGetTicket(track),
   };
 
   return (
@@ -171,6 +172,7 @@ export default function DashboardPage() {
                   refetch: () => void currentTicket.refetch(),
                 }}
                 canGetTicket={progress.canGetTicket}
+                tracks={getTicket.tracks}
                 getBlockedReason={
                   !progress.setupComplete
                     ? 'Finish setup to get a ticket.'

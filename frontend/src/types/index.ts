@@ -79,7 +79,10 @@ export interface Repo {
 export interface GitHubConnectionSummary {
   connected: boolean;
   githubLogin: string | null;
+  /** The oldest repository. */
   repo: Repo | null;
+  /** One for each track, the oldest first. Read it with `userRepos`. */
+  repos?: Repo[];
 }
 
 export type TicketStatus =
