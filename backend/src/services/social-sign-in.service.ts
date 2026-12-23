@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Prisma, type SocialProvider } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { NO_MAIL_DOMAIN } from './email.service.js';
 import logger from '../utils/logger.js';
 import * as social from '../integrations/social-sign-in.js';
 import type { SocialIdentity } from '../integrations/social-sign-in.js';
@@ -26,6 +27,8 @@ export class SocialSignInError extends Error {
 export interface SocialSignInFlow {
   state: string;
   codeVerifier: string;
+  /** The page that the user wanted before the login. */
+  returnTo: string | null;
 }
 
 export interface SocialCallback {
@@ -46,9 +49,10 @@ export const getEnabledProviders = (): SocialProvider[] =>
 
 export const startSocialSignIn = (
   provider: SocialProvider,
+  returnTo: string | null = null,
 ): { authorizeUrl: string; flow: SocialSignInFlow } => {
   if (!social.isProviderConfigured(provider)) throw new SocialSignInError('unavailable');
-  const flow = { state: randomText(), codeVerifier: randomText() };
+  const flow = { state: randomText(), codeVerifier: randomText(), returnTo };
   const codeChallenge = createHash('sha256').update(flow.codeVerifier).digest('base64url');
   return {
     authorizeUrl: social.buildAuthorizeUrl(provider, { state: flow.state, codeChallenge }),
@@ -60,6 +64,42 @@ const isSameState = (expected: string, received: string | undefined): boolean =>
   const a = Buffer.from(expected);
   const b = Buffer.from(received ?? '');
   return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/** The account changed while we looked at it, so look again. */
+class AccountChangedError extends Error {}
+
+export const REPLACED_ACCOUNT_REASON =
+  'Replaced: the owner of this email signed in with Google or GitHub, and nobody had verified the email here. The owner has a new account. Do not enable this one.';
+
+/**
+ * Nobody proved that they own the email of this account until now. A stranger may have registered it
+ * and may be inside right now, so the owner gets a new account and never this one. Anything the
+ * stranger still does, also a request that is running at this moment, only reaches the old account.
+ * The email tokens go first, in the same order as in verifyEmail and resetPassword (no deadlock).
+ */
+const retireUnverifiedAccount = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+): Promise<void> => {
+  await tx.emailVerificationToken.deleteMany({ where: { userId } });
+  await tx.passwordResetToken.deleteMany({ where: { userId } });
+  const { count } = await tx.user.updateMany({
+    where: { id: userId, emailVerifiedAt: null, disabledAt: null },
+    data: {
+      email: `replaced-${userId}@${NO_MAIL_DOMAIN}`,
+      disabledAt: now,
+      disabledReason: REPLACED_ACCOUNT_REASON,
+    },
+  });
+  if (count !== 1) throw new AccountChangedError();
+  await tx.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: now },
+  });
+  await tx.gitHubOAuthState.deleteMany({ where: { userId } });
+  await tx.gitHubConnection.deleteMany({ where: { userId } });
 };
 
 const findOrCreateUser = (provider: SocialProvider, identity: SocialIdentity): Promise<SafeUser> =>
@@ -82,38 +122,24 @@ const findOrCreateUser = (provider: SocialProvider, identity: SocialIdentity): P
     const now = new Date();
 
     const existing = await tx.user.findUnique({ where: { email } });
-    if (!existing) {
-      // The Terms stay open: the app asks for them after the sign-in (EP-59).
-      return tx.user.create({ data: { email, name, emailVerifiedAt: now, socialAccounts } });
-    }
-    if (existing.disabledAt) throw new SocialSignInError('disabled');
-    if (existing.emailVerifiedAt) {
+    if (existing?.disabledAt) throw new SocialSignInError('disabled');
+    if (existing?.emailVerifiedAt) {
       return tx.user.update({ where: { id: existing.id }, data: { socialAccounts } });
     }
-
-    // Nobody proved that they own this email until now. A stranger may have registered it and may
-    // know the password, so everything that lets them in, or that they decided, goes away.
-    await tx.refreshToken.updateMany({
-      where: { userId: existing.id, revokedAt: null },
-      data: { revokedAt: now },
-    });
-    await tx.gitHubConnection.deleteMany({ where: { userId: existing.id } });
-    logger.info({ userId: existing.id, provider }, 'Unverified account taken over by its owner');
-    return tx.user.update({
-      where: { id: existing.id },
-      data: {
-        passwordHash: null,
-        name: name ?? existing.name,
-        emailVerifiedAt: now,
-        termsAcceptedAt: null,
-        termsVersion: null,
-        socialAccounts,
-      },
-    });
+    if (existing) {
+      await retireUnverifiedAccount(tx, existing.id, now);
+      logger.info({ userId: existing.id, provider }, 'Unverified account replaced by its owner');
+    }
+    // The Terms stay open: the app asks for them after the sign-in (EP-59).
+    return tx.user.create({ data: { email, name, emailVerifiedAt: now, socialAccounts } });
   });
 
-const isUniqueConflict = (err: unknown): boolean =>
-  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+/** Another request made or changed the same account a moment ago. */
+const isConflict = (err: unknown): boolean =>
+  err instanceof AccountChangedError ||
+  (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002');
+
+const MAX_ATTEMPTS = 3;
 
 /** Finds, links or creates the account of a person that Google or GitHub sent back to us. */
 export const completeSocialSignIn = async (
@@ -139,11 +165,11 @@ export const completeSocialSignIn = async (
     throw new SocialSignInError('failed');
   }
 
-  try {
-    return await findOrCreateUser(provider, identity);
-  } catch (err) {
-    if (!isUniqueConflict(err)) throw err;
-    // Another request made the same account a moment ago. Now it is there to be found.
-    return findOrCreateUser(provider, identity);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await findOrCreateUser(provider, identity);
+    } catch (err) {
+      if (!isConflict(err) || attempt === MAX_ATTEMPTS) throw err;
+    }
   }
 };
