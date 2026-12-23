@@ -3,6 +3,9 @@ import bcrypt from 'bcrypt';
 import { prisma } from '../../backend/src/config/db.js';
 import { encryptGitHubToken } from '../../backend/src/lib/crypto/github-token.js';
 
+/** The version is the same as TERMS_VERSION in the backend. */
+const TERMS = { termsAcceptedAt: new Date(), termsVersion: '2026-11-01' };
+
 export interface SeededUser {
   id: string;
   email: string;
@@ -25,6 +28,7 @@ export async function seedAdminUser(email = `admin-${randomUUID().slice(0, 8)}@e
       role: 'admin',
       passwordHash,
       emailVerifiedAt: new Date(),
+      ...TERMS,
     },
   });
 
@@ -49,6 +53,7 @@ export async function seedVerifiedUser(email = `verified-${randomUUID().slice(0,
       role: 'user',
       passwordHash,
       emailVerifiedAt: new Date(),
+      ...TERMS,
     },
   });
 
