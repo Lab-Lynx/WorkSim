@@ -81,7 +81,10 @@ export interface RepoSummary {
 export interface GitHubConnectionSummary {
   connected: boolean;
   githubLogin: string | null;
+  /** The oldest one. */
   repo: RepoSummary | null;
+  /** At most one for each track. */
+  repos: RepoSummary[];
 }
 
 /**

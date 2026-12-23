@@ -10,12 +10,10 @@ import {
 
 const generateTicketWording = vi.fn();
 const callTicketGenerationModel = vi.fn();
-const starterRepoFindUnique = vi.fn();
 const ticketFindMany = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
-    starterRepo: { findUnique: starterRepoFindUnique },
     ticket: { findMany: ticketFindMany },
   },
 }));
@@ -38,7 +36,6 @@ const template = loadTicketTemplate('react-add-button');
 describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
     ticketFindMany.mockResolvedValue([]);
     if (typeof resetTicketTemplateSelectionStrategy === 'function') {
       resetTicketTemplateSelectionStrategy();
@@ -93,7 +90,7 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
 
   describe('selectNextTicketTemplate (Q-09, Doc 8 §8.7, Doc 9 §9.2.7)', () => {
     it('selectNextTicketTemplate — returns a loadable key', async () => {
-      const selection = await selectNextTicketTemplate('user-1');
+      const selection = await selectNextTicketTemplate('user-1', 'react');
       expect(selection).toBeDefined();
       expect(typeof selection.templateKey).toBe('string');
       const loaded = loadTicketTemplate(selection.templateKey);
@@ -107,12 +104,12 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
         return { templateKey: 'django-custom-action' };
       });
 
-      const selection = await selectNextTicketTemplate('user-swappable');
+      const selection = await selectNextTicketTemplate('user-swappable', 'react');
       expect(selection.templateKey).toBe('django-custom-action');
     });
 
     it('selectNextTicketTemplate — no side effects (no DB writes)', async () => {
-      const selection = await selectNextTicketTemplate('user-no-writes');
+      const selection = await selectNextTicketTemplate('user-no-writes', 'react');
       expect(selection).toBeDefined();
     });
 
@@ -120,33 +117,24 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
       ['react', 'react-'],
       ['node_express', 'node-'],
       ['django', 'django-'],
-    ])('selectNextTicketTemplate — %s repo only gets %s templates', async (stack, prefix) => {
-      starterRepoFindUnique.mockResolvedValue({ starterTemplate: stack });
-      const selection = await selectNextTicketTemplate('user-stack');
+    ] as const)('selectNextTicketTemplate — %s repo only gets %s templates', async (stack, prefix) => {
+      const selection = await selectNextTicketTemplate('user-stack', stack);
       expect(selection.templateKey.startsWith(prefix)).toBe(true);
     });
 
     it('selectNextTicketTemplate — skips templates the user already completed', async () => {
-      starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'node_express' });
       ticketFindMany.mockResolvedValue([{ templateKey: 'node-add-route' }]);
-      const selection = await selectNextTicketTemplate('user-done-one');
+      const selection = await selectNextTicketTemplate('user-done-one', 'node_express');
       expect(selection.templateKey.startsWith('node-')).toBe(true);
       expect(selection.templateKey).not.toBe('node-add-route');
     });
 
-    it('selectNextTicketTemplate — falls back to all templates when no repo exists', async () => {
-      starterRepoFindUnique.mockResolvedValue(null);
-      const selection = await selectNextTicketTemplate('user-no-repo');
-      expect(loadTicketTemplate(selection.templateKey).key).toBe(selection.templateKey);
-    });
-
     describe('Doc 15 §15.4 / FR-83 fixed selection rule (TC-98..TC-103)', () => {
       it('TC-98: Same inputs give the same template and the same scenario domain', async () => {
-        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
         ticketFindMany.mockResolvedValue([]);
 
-        const first = await selectNextTicketTemplate('user-tc98');
-        const second = await selectNextTicketTemplate('user-tc98');
+        const first = await selectNextTicketTemplate('user-tc98', 'react');
+        const second = await selectNextTicketTemplate('user-tc98', 'react');
 
         expect(first.templateKey).toBe(second.templateKey);
         expect(first.scenarioDomain).toBe(second.scenarioDomain);
@@ -163,7 +151,6 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
         [4, 3],
         [5, 3],
       ])('TC-99: Tier boundaries: completed %d gives Tier %d', async (completedCount, expectedTier) => {
-        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
         const doneTickets = Array.from({ length: completedCount }, (_, i) => ({
           status: TicketStatus.done,
           templateKey: `other-ticket-${i}`,
@@ -171,12 +158,11 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
         }));
         ticketFindMany.mockResolvedValue(doneTickets);
 
-        const selection = await selectNextTicketTemplate('user-tc99');
+        const selection = await selectNextTicketTemplate('user-tc99', 'react');
         expect(selection.tier).toBe(expectedTier);
       });
 
       it('TC-100: A user is not given a template they already finished', async () => {
-        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
         ticketFindMany.mockResolvedValue([
           {
             status: TicketStatus.done,
@@ -185,14 +171,13 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
           },
         ]);
 
-        const selection = await selectNextTicketTemplate('user-tc100');
+        const selection = await selectNextTicketTemplate('user-tc100', 'react');
         expect(selection.templateKey).not.toBe('react-add-button');
       });
 
       it('TC-101: After abandoning, the next ticket is a different template', async () => {
-        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
         ticketFindMany.mockResolvedValue([]);
-        const first = await selectNextTicketTemplate('user-tc101');
+        const first = await selectNextTicketTemplate('user-tc101', 'react');
 
         // Abandon first template
         ticketFindMany.mockResolvedValue([
@@ -204,12 +189,11 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
           },
         ]);
 
-        const second = await selectNextTicketTemplate('user-tc101');
+        const second = await selectNextTicketTemplate('user-tc101', 'react');
         expect(second.templateKey).not.toBe(first.templateKey);
       });
 
       it('TC-102: An empty pool moves up a tier, and an empty Tier 3 pool logs template_pool_exhausted', async () => {
-        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
         const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
 
         // User is at Tier 1 (completed = 0), but all Tier 1 react templates are finished
@@ -225,7 +209,7 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
         );
 
         // Moves up to Tier 2
-        const selectionT2 = await selectNextTicketTemplate('user-empty-tier1');
+        const selectionT2 = await selectNextTicketTemplate('user-empty-tier1', 'react');
         expect(selectionT2.tier).toBe(2);
 
         // When all Tier 1, 2, and 3 are finished, Tier 3 pool is exhausted
@@ -238,16 +222,15 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
           })),
         );
 
-        const selectionT3 = await selectNextTicketTemplate('user-empty-all');
+        const selectionT3 = await selectNextTicketTemplate('user-empty-all', 'react');
         expect(selectionT3.tier).toBe(3);
         expect(warnSpy).toHaveBeenCalledWith('template_pool_exhausted');
         warnSpy.mockRestore();
       });
 
       it('TC-103: The scenario domain differs from the user\'s previous ticket', async () => {
-        starterRepoFindUnique.mockResolvedValue({ starterTemplate: 'react' });
         ticketFindMany.mockResolvedValue([]);
-        const first = await selectNextTicketTemplate('user-tc103');
+        const first = await selectNextTicketTemplate('user-tc103', 'react');
 
         // Previous ticket had first.scenarioDomain
         ticketFindMany.mockResolvedValue([
@@ -259,7 +242,7 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
           },
         ]);
 
-        const second = await selectNextTicketTemplate('user-tc103');
+        const second = await selectNextTicketTemplate('user-tc103', 'react');
         expect(second.scenarioDomain).not.toBe(first.scenarioDomain);
       });
     });

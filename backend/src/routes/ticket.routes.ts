@@ -8,6 +8,7 @@ import {
 } from '../middlewares/access.middleware.js';
 import {
   abandonTicketParamsSchema,
+  assignTicketSchema,
   getTicketParamsSchema,
   startTicketParamsSchema,
 } from '../validators/ticket.validators.js';
@@ -23,6 +24,7 @@ router.post(
   requireVerifiedEmail,
   requireGitHubConnection,
   requireStarterRepo,
+  validate(assignTicketSchema),
   ticketAssignmentLimiter,
   ticketController.assignTicket,
 );
