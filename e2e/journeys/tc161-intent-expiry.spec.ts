@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { seedVerifiedUser } from '../helpers/seeds.js';
 import { advanceIntentClock } from '../helpers/clock.js';
@@ -12,11 +13,9 @@ test.describe('TC-161: Intent Expiry & Re-creation Journey', () => {
       data: {
         userId: user.id,
         amount: 450.0,
-        provider: 'manual_cbe',
+        currency: 'ETB',
         status: 'pending',
-        chapaTxRef: 'tx_exp123',
-        intentCode: 'WS-EXP123',
-        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+        chapaTxRef: `tx_${randomUUID()}`,
       },
     });
 

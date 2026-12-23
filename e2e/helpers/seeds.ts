@@ -1,11 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcrypt';
-import {
-  SubscriptionStatus,
-  StarterTemplate,
-  TicketStatus,
-  SubmissionStatus,
-} from '@prisma/client';
 import { prisma } from '../../backend/src/config/db.js';
 import { encryptGitHubToken } from '../../backend/src/lib/crypto/github-token.js';
 
@@ -61,7 +55,7 @@ export async function seedVerifiedUser(email = `verified-${randomUUID().slice(0,
   await prisma.subscription.create({
     data: {
       userId: user.id,
-      status: SubscriptionStatus.active,
+      status: 'active',
       currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     },
   });
@@ -79,7 +73,7 @@ export async function seedVerifiedUser(email = `verified-${randomUUID().slice(0,
   await prisma.starterRepo.create({
     data: {
       userId: user.id,
-      starterTemplate: StarterTemplate.react,
+      starterTemplate: 'react',
       githubRepoId: `repo-${user.id}`,
       fullName: 'octocat/starter-repo',
       defaultBranch: 'main',
@@ -117,7 +111,7 @@ export async function seedFiveCompletedTicketsUser(
       data: {
         userId: user.id,
         templateKey: `react/react-ticket-${i}`,
-        status: TicketStatus.completed,
+        status: 'done',
         content: {
           title: `Task ${i}: Implement feature ${i}`,
           scenario: `Scenario for task ${i}`,
@@ -140,7 +134,7 @@ export async function seedFiveCompletedTicketsUser(
         headSha: `sha-${randomUUID()}`,
         diff: 'diff --git a/src/App.tsx b/src/App.tsx',
         ciPassed: true,
-        status: SubmissionStatus.evaluated,
+        status: 'completed',
       },
     });
 
