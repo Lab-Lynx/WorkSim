@@ -28,6 +28,7 @@ export function useRegister(
           name: input.name,
           email: input.email,
           password: input.password,
+          acceptTerms: input.acceptTerms,
         },
       });
       return response.data.user;
