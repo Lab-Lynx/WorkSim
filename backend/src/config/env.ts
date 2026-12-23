@@ -83,7 +83,7 @@ const envSchema = z.object({
   COST_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
   COST_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   MENTOR_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-  // Transactional email via Resend / Mailjet. Without an API key emails are only logged.
+  // Used when EMAIL_PROVIDER=resend. Provider settings are in the product-phase block below.
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).default('WorkSim <onboarding@resend.dev>'),
 
@@ -105,10 +105,10 @@ const envSchema = z.object({
     .preprocess((val) => val === true || val === 'true', z.boolean())
     .default(false),
   PAYMENT_VERIFIER: z.enum(['verify_et', 'manual_only']).default('verify_et'),
-  EMAIL_PROVIDER: z.enum(['mailjet', 'resend', 'log']).default('mailjet'),
+  EMAIL_PROVIDER: z.enum(['mailjet', 'resend', 'console']).default('mailjet'),
   MAILJET_API_KEY: z.string().min(1).optional(),
   MAILJET_API_SECRET: z.string().min(1).optional(),
-  EMAIL_FROM_ADDRESS: z.string().email().optional(),
+  EMAIL_FROM_ADDRESS: z.string().email().default('no-reply@worksim.dev'),
   EMAIL_FROM_NAME: z.string().min(1).default('WorkSim'),
   EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
   RENEWAL_REMINDER_DAYS: z.coerce.number().int().positive().default(7),

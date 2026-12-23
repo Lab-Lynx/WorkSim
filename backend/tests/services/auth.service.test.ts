@@ -11,6 +11,8 @@ const userCreate = vi.fn();
 const userUpdate = vi.fn();
 
 const emailTokenFindUnique = vi.fn();
+const emailTokenFindFirst = vi.fn();
+const emailTokenCount = vi.fn();
 const emailTokenCreate = vi.fn();
 const emailTokenUpdate = vi.fn();
 const emailTokenUpdateMany = vi.fn();
@@ -38,6 +40,8 @@ vi.mock('../../src/config/db.js', () => ({
     },
     emailVerificationToken: {
       findUnique: emailTokenFindUnique,
+      findFirst: emailTokenFindFirst,
+      count: emailTokenCount,
       create: emailTokenCreate,
       update: emailTokenUpdate,
       updateMany: emailTokenUpdateMany,
@@ -117,6 +121,8 @@ const allLoggerCalls = () => [
 describe('auth.service (doc 9 §9.2.1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    emailTokenFindFirst.mockResolvedValue(null);
+    emailTokenCount.mockResolvedValue(0);
     emailTokenUpdateMany.mockResolvedValue({ count: 1 });
     passwordResetTokenUpdateMany.mockResolvedValue({ count: 1 });
 
@@ -187,6 +193,37 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       const createCallStr = JSON.stringify(userCreate.mock.calls);
       expect(createCallStr).not.toContain('password1');
 
+      hashSpy.mockRestore();
+    });
+
+    it('registerUser — stores termsAcceptedAt and termsVersion when acceptTerms is true (EP-01, FR-103)', async () => {
+      userFindUnique.mockResolvedValue(null);
+      const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('hash123' as never);
+      userCreate.mockResolvedValue({
+        id: 'user-123',
+        name: 'Abel',
+        email: 'a@x.com',
+        role: 'user',
+        emailVerifiedAt: null,
+        createdAt: baseUserRow.createdAt,
+      });
+      emailTokenCreate.mockResolvedValue({ id: 'token-1' });
+
+      const result = await registerUser('Abel', 'a@x.com', 'password1', true);
+
+      expect(userCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'Abel',
+            email: 'a@x.com',
+            passwordHash: 'hash123',
+            termsAcceptedAt: expect.any(Date),
+            termsVersion: env.TERMS_VERSION,
+          }),
+        }),
+      );
+      expect(result.user).toHaveProperty('termsAcceptedAt');
+      expect(result.user).toHaveProperty('termsVersion', env.TERMS_VERSION);
       hashSpy.mockRestore();
     });
 
@@ -332,6 +369,21 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       const user = await authenticateUser('a@x.com', 'password1');
       expect(user.id).toBe('user-123');
       expect(user.emailVerifiedAt).toBeNull();
+
+      compareSpy.mockRestore();
+    });
+
+    it('authenticateUser — disabled user throws 403 ACCOUNT_DISABLED (EP-02, TC-15)', async () => {
+      userFindUnique.mockResolvedValue({
+        ...baseUserRow,
+        disabledAt: new Date(),
+      });
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      await expect(authenticateUser('a@x.com', 'password1')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        code: 'ACCOUNT_DISABLED',
+      });
 
       compareSpy.mockRestore();
     });
@@ -554,6 +606,47 @@ describe('auth.service (doc 9 §9.2.1)', () => {
   });
 
   describe('resendVerificationEmail', () => {
+    it('resendVerificationEmail — rejects with 429 and wait time if requested within 60s cooldown (FR-58, TC-20)', async () => {
+      userFindUnique.mockResolvedValue({
+        id: 'user-123',
+        email: 'a@x.com',
+        emailVerifiedAt: null,
+      });
+      // Token created 20 seconds ago
+      emailTokenFindFirst.mockResolvedValue({
+        id: 'recent-tok',
+        createdAt: new Date(Date.now() - 20_000),
+      });
+
+      await expect(resendVerificationEmail('a@x.com')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
+        code: 'TOO_MANY_ATTEMPTS',
+      });
+      expect(emailTokenCreate).not.toHaveBeenCalled();
+      expect(sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    it('resendVerificationEmail — rejects with 429 if 5 or more emails sent in the last 24h (FR-58, TC-21)', async () => {
+      userFindUnique.mockResolvedValue({
+        id: 'user-123',
+        email: 'a@x.com',
+        emailVerifiedAt: null,
+      });
+      // Older than 60s
+      emailTokenFindFirst.mockResolvedValue({
+        id: 'old-tok',
+        createdAt: new Date(Date.now() - 120_000),
+      });
+      emailTokenCount.mockResolvedValue(5);
+
+      await expect(resendVerificationEmail('a@x.com')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
+        code: 'TOO_MANY_ATTEMPTS',
+      });
+      expect(emailTokenCreate).not.toHaveBeenCalled();
+      expect(sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
     it('resendVerificationEmail — unverified user creates hashed token and sends email', async () => {
       userFindUnique.mockResolvedValue({
         id: 'user-123',

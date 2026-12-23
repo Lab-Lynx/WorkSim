@@ -8,6 +8,7 @@ import {
   sendPasswordResetEmail,
   sendPaymentFailureEmail,
   sendRenewalReminderEmail,
+  sendPaymentResultEmail,
   emailProvider,
 } from '../../src/services/email.service.js';
 
@@ -198,7 +199,7 @@ describe('email.service (Doc 9 §9.2.3)', () => {
   });
 
   describe('sendRenewalReminderEmail', () => {
-    it('sendRenewalReminderEmail — content: includes renewal date and contains no payment secrets', async () => {
+    it('sendRenewalReminderEmail — content: includes renewal date, billing link, and contains no payment secrets', async () => {
       const recipient = 'a@x.com';
       const renewalDate = new Date('2026-10-22T08:30:00.000Z');
 
@@ -208,9 +209,11 @@ describe('email.service (Doc 9 §9.2.3)', () => {
       const payload = providerSpy.mock.calls[0][0];
       expect(payload.to).toBe(recipient);
       expect(payload.subject).toMatch(/renew/i);
+      expect(payload.type).toBe('renewal_reminder');
 
       const combinedBody = `${payload.html} ${payload.text}`;
       expect(combinedBody).toMatch(/2026-10-22|October 22, 2026/);
+      expect(combinedBody).toMatch(/\/billing/i);
 
       const sentinelSecrets = [
         env.CHAPA_SECRET_KEY,
@@ -231,6 +234,84 @@ describe('email.service (Doc 9 §9.2.3)', () => {
       providerSpy.mockRejectedValue(providerError);
 
       await expect(sendRenewalReminderEmail('a@x.com', renewalDate)).rejects.toThrow(providerError);
+    });
+  });
+
+  describe('sendPaymentResultEmail (TC-26, PB-015)', () => {
+    it('sendPaymentResultEmail — pass_started sends pass activation email', async () => {
+      await sendPaymentResultEmail({
+        to: 'buyer@example.com',
+        status: 'pass_started',
+        passDurationDays: 30,
+      });
+
+      expect(providerSpy).toHaveBeenCalledTimes(1);
+      const payload = providerSpy.mock.calls[0][0];
+      expect(payload.to).toBe('buyer@example.com');
+      expect(payload.type).toBe('payment_result');
+      expect(payload.subject).toMatch(/pass|active/i);
+      expect(payload.html).toContain('30');
+    });
+
+    it('sendPaymentResultEmail — approved sends payment approval confirmation', async () => {
+      await sendPaymentResultEmail({
+        to: 'buyer@example.com',
+        status: 'approved',
+      });
+
+      expect(providerSpy).toHaveBeenCalledTimes(1);
+      const payload = providerSpy.mock.calls[0][0];
+      expect(payload.to).toBe('buyer@example.com');
+      expect(payload.type).toBe('payment_result');
+      expect(payload.subject).toMatch(/approved/i);
+    });
+
+    it('sendPaymentResultEmail — rejected escapes user-provided reason HTML and contains no secrets', async () => {
+      const maliciousReason = '<script>alert("xss")</script> & <b>Invalid ref</b>';
+
+      await sendPaymentResultEmail({
+        to: 'buyer@example.com',
+        status: 'rejected',
+        reason: maliciousReason,
+      });
+
+      expect(providerSpy).toHaveBeenCalledTimes(1);
+      const payload = providerSpy.mock.calls[0][0];
+      expect(payload.type).toBe('payment_result');
+      expect(payload.subject).toMatch(/rejected|could not be approved/i);
+
+      // Verify HTML escaping
+      expect(payload.html).not.toContain('<script>');
+      expect(payload.html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+      expect(payload.html).toContain('&amp;');
+
+      // Verify no payment secrets
+      const combined = `${payload.html} ${payload.text}`;
+      expect(combined).not.toContain('chapa_sec_');
+      expect(combined).not.toContain('VERIFY_ET_API_KEY');
+    });
+
+    it('sendPaymentResultEmail — under_review informs user of pending review', async () => {
+      await sendPaymentResultEmail({
+        to: 'buyer@example.com',
+        status: 'under_review',
+      });
+
+      expect(providerSpy).toHaveBeenCalledTimes(1);
+      const payload = providerSpy.mock.calls[0][0];
+      expect(payload.type).toBe('payment_result');
+      expect(payload.subject).toMatch(/review/i);
+    });
+
+    it('sendPaymentResultEmail — provider failure rejects', async () => {
+      providerSpy.mockRejectedValue(new Error('Network error'));
+
+      await expect(
+        sendPaymentResultEmail({
+          to: 'buyer@example.com',
+          status: 'approved',
+        }),
+      ).rejects.toThrow('Network error');
     });
   });
 });

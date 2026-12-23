@@ -32,7 +32,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60000,
       env: {
-        EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || 'log',
+        EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || 'console',
         GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET || 'ci-github-webhook-secret-not-for-production',
       },
     },

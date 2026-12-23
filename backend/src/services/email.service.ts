@@ -23,16 +23,27 @@
 import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
 import { sendResendEmail } from '../integrations/resend.js';
+import { sendMailjetEmail } from '../integrations/mailjet.js';
+import { recordEmailLog, type EmailType } from './email-log.service.js';
 import { renderVerificationEmail } from '../emails/verification/verification-email.js';
 import { renderPasswordResetEmail } from '../emails/password-reset/password-reset-email.js';
 import { renderPaymentFailedEmail } from '../emails/payment/payment-failed-email.js';
 import { renderRenewalReminderEmail } from '../emails/payment/renewal-reminder-email.js';
+import {
+  renderPaymentResultEmail,
+  type PaymentResultStatus,
+} from '../emails/payment/payment-result-email.js';
+
+export type { PaymentResultStatus };
 
 export interface EmailPayload {
   to: string;
   subject: string;
   html: string;
   text: string;
+  name?: string;
+  type?: EmailType;
+  userId?: string | null;
 }
 
 export interface EmailProvider {
@@ -41,22 +52,91 @@ export interface EmailProvider {
 
 /**
  * Pluggable email provider instance.
- * Defaults to logging dispatch in development/test.
- * In production or staging, this connects to the configured email transport.
+ * Dispatches via Mailjet, Resend, or Console based on EMAIL_PROVIDER.
+ * Defaults to logging dispatch in development/test/console.
  */
 export const emailProvider: EmailProvider = {
   send: async (payload: EmailPayload): Promise<void> => {
-    if (env.RESEND_API_KEY) {
-      await sendResendEmail(payload, { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM });
+    const emailType: EmailType = payload.type ?? 'verification';
+
+    if (env.EMAIL_PROVIDER === 'mailjet') {
+      if (env.MAILJET_API_KEY && env.MAILJET_API_SECRET) {
+        const result = await sendMailjetEmail(payload, {
+          apiKey: env.MAILJET_API_KEY,
+          apiSecret: env.MAILJET_API_SECRET,
+          fromEmail: env.EMAIL_FROM_ADDRESS,
+          fromName: env.EMAIL_FROM_NAME,
+        });
+        await recordEmailLog({
+          userId: payload.userId,
+          type: emailType,
+          provider: 'mailjet',
+          status: result.success ? 'sent' : 'failed',
+          providerMessageId: result.messageId,
+          errorCode: result.errorCode,
+        });
+        return;
+      }
+      if (env.NODE_ENV === 'production') {
+        logger.warn(
+          { subject: payload.subject },
+          'MAILJET_API_KEY / MAILJET_API_SECRET not set, Mailjet email not delivered',
+        );
+      }
+      await recordEmailLog({
+        userId: payload.userId,
+        type: emailType,
+        provider: 'mailjet',
+        status: 'failed',
+        errorCode: 'MISSING_CREDENTIALS',
+      });
+      return;
+    } else if (env.EMAIL_PROVIDER === 'resend') {
+      if (env.RESEND_API_KEY) {
+        try {
+          await sendResendEmail(payload, { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM });
+          await recordEmailLog({
+            userId: payload.userId,
+            type: emailType,
+            provider: 'resend',
+            status: 'sent',
+          });
+          return;
+        } catch (err) {
+          await recordEmailLog({
+            userId: payload.userId,
+            type: emailType,
+            provider: 'resend',
+            status: 'failed',
+            errorCode: err instanceof Error ? err.name : 'RESEND_ERROR',
+          });
+          throw err;
+        }
+      }
+      if (env.NODE_ENV === 'production') {
+        logger.warn(
+          { subject: payload.subject },
+          'RESEND_API_KEY is not set, so this email was not delivered',
+        );
+      }
+      await recordEmailLog({
+        userId: payload.userId,
+        type: emailType,
+        provider: 'resend',
+        status: 'failed',
+        errorCode: 'MISSING_API_KEY',
+      });
       return;
     }
-    if (env.NODE_ENV === 'production') {
-      logger.warn(
-        { subject: payload.subject },
-        'RESEND_API_KEY is not set, so this email was not delivered',
-      );
-    }
-    logger.debug({ to: payload.to, subject: payload.subject }, 'Email logged by default provider');
+
+    logger.debug({ to: payload.to, subject: payload.subject }, 'Email logged by console provider');
+    await recordEmailLog({
+      userId: payload.userId,
+      type: emailType,
+      provider: 'console',
+      status: 'sent',
+    });
+
     if (env.NODE_ENV === 'development') {
       const linkMatch = payload.text.match(/https?:\/\/[^\s]+/);
       if (linkMatch) {
@@ -87,6 +167,7 @@ export const sendVerificationEmail = async (to: string, token: string): Promise<
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      type: 'verification',
     });
     logger.info({ to, kind: 'verification' }, 'Verification email dispatched');
   } catch (error) {
@@ -111,6 +192,7 @@ export const sendPasswordResetEmail = async (to: string, token: string): Promise
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      type: 'password_reset',
     });
     logger.info({ to, kind: 'password_reset' }, 'Password reset email dispatched');
   } catch (error) {
@@ -135,6 +217,7 @@ export const sendPaymentFailureEmail = async (
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      type: 'payment_result',
     });
     logger.info({ to, kind: 'payment_failure' }, 'Payment failure email dispatched');
   } catch (error) {
@@ -151,7 +234,9 @@ export const sendRenewalReminderEmail = async (
   to: string,
   currentPeriodEnd: Date,
 ): Promise<void> => {
-  const rendered = renderRenewalReminderEmail({ currentPeriodEnd });
+  const baseUrl = env.CLIENT_URL.replace(/\/+$/, '');
+  const billingUrl = `${baseUrl}/billing`;
+  const rendered = renderRenewalReminderEmail({ currentPeriodEnd, billingUrl });
 
   try {
     await emailProvider.send({
@@ -159,10 +244,56 @@ export const sendRenewalReminderEmail = async (
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,
+      type: 'renewal_reminder',
     });
     logger.info({ to, kind: 'renewal_reminder' }, 'Renewal reminder email dispatched');
   } catch (error) {
     logger.error({ to, kind: 'renewal_reminder', err: error }, 'Failed to dispatch renewal reminder email');
+    throw error;
+  }
+};
+
+export interface SendPaymentResultEmailOptions {
+  to: string;
+  status: PaymentResultStatus;
+  reason?: string;
+  passDurationDays?: number;
+  userId?: string | null;
+}
+
+/**
+ * Send a notification when a payment result is determined (started, approved, rejected, under review).
+ * Doc 14 §14.2 / FR-66, FR-70, FR-72 / TC-26.
+ */
+export const sendPaymentResultEmail = async ({
+  to,
+  status,
+  reason,
+  passDurationDays,
+  userId,
+}: SendPaymentResultEmailOptions): Promise<void> => {
+  const baseUrl = env.CLIENT_URL.replace(/\/+$/, '');
+  const billingUrl = `${baseUrl}/billing`;
+
+  const rendered = renderPaymentResultEmail({
+    status,
+    reason,
+    passDurationDays,
+    billingUrl,
+  });
+
+  try {
+    await emailProvider.send({
+      to,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      type: 'payment_result',
+      userId,
+    });
+    logger.info({ to, status, kind: 'payment_result' }, 'Payment result email dispatched');
+  } catch (error) {
+    logger.error({ to, status, kind: 'payment_result', err: error }, 'Failed to dispatch payment result email');
     throw error;
   }
 };
