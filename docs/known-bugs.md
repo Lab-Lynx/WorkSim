@@ -30,6 +30,7 @@ When you fix one, change its status in the same PR.
 | 15 | Some new tickets point to folders that the starters do not have: `src/middlewares/` (it is `src/middleware/`) and `app/` in Django (it is `core/`) | The student looks for files in the wrong place | `touchedFilesHint` in the tier 2 and 3 templates | reading | open |
 | 16 | The React starter has no server, but some tickets ask to load data from an API | The student can test with a fake `fetch`, but sees no data in the browser | React starter | reading | open |
 | 17 | When GitHub refuses to create a repository or branch, its own error text is shown to the user | Confusing text. Rate limits are already fixed | `createStarterRepository`, `createTicketBranch` | reading | open |
+| 18 | When a student retries after failed CI, the new code is judged with the pull request text from the first try. This follows decision D-6 | A student who improves the description before the retry gets no credit for it | `retrySubmission` | reading | open, needs a decision |
 
 ## Small
 

@@ -11,6 +11,13 @@ import type { SubmissionAttempt, SubmissionView } from '../types/domain.js';
 import * as githubService from './github.service.js';
 import { serializeSubmission } from '../serializers/submission.serializer.js';
 import { applyCiResult, startSubmissionPipeline } from './submission-pipeline.js';
+import {
+  MAX_COMMITS_COUNT,
+  MAX_COMMIT_MESSAGE_CHARS,
+  MAX_PR_DESCRIPTION_CHARS,
+  MAX_PR_TITLE_CHARS,
+  stripControlCharacters,
+} from '../lib/ai/untrusted-text.js';
 import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
 
@@ -40,10 +47,10 @@ const requireOwnedTicket = async (userId: string, ticketId: string) => {
   return ticket;
 };
 
-const readBranchState = async (userId: string, branchName: string) => {
-  let branchState;
+/** Anything unexpected while we read from GitHub becomes an error the user can retry. */
+const readFromGitHub = async <T>(read: () => Promise<T>): Promise<T> => {
   try {
-    branchState = await githubService.getBranchSubmissionState(userId, branchName);
+    return await read();
   } catch (err) {
     if (err instanceof ApiError) {
       if (
@@ -56,6 +63,12 @@ const readBranchState = async (userId: string, branchName: string) => {
     }
     throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your pull request from GitHub, please try again');
   }
+};
+
+const readBranchState = async (userId: string, branchName: string) => {
+  const branchState = await readFromGitHub(() =>
+    githubService.getBranchSubmissionState(userId, branchName),
+  );
 
   if (Buffer.byteLength(branchState.diff, 'utf8') > env.DIFF_MAX_BYTES) {
     throw new ApiError(
@@ -64,6 +77,46 @@ const readBranchState = async (userId: string, branchName: string) => {
     );
   }
   return branchState;
+};
+
+/** The change since attempt 1 is extra context. The full diff is saved on its own. */
+const MAX_ATTEMPT_DIFF_CHARS = 200_000;
+
+/**
+ * Cut student text to a size, and remove what Postgres refuses inside JSON: control characters
+ * and half of an emoji.
+ */
+const clip = (text: string, maxChars: number): string =>
+  stripControlCharacters(text)
+    .slice(0, maxChars)
+    .replace(/[\uD800-\uDBFF]$/, '');
+
+/** Saved with the submission, and read by the evaluator (Doc 15 §15.6). */
+export type SubmissionEvidence = {
+  title: string;
+  description: string;
+  commits: { sha: string; message: string }[];
+  /** Only on attempt 2, when it can be known. */
+  attemptDiff?: string;
+  capturedAt: string;
+};
+
+const captureEvidence = async (
+  userId: string,
+  input: { prNumber: number; headSha: string; previousHeadSha?: string },
+): Promise<SubmissionEvidence> => {
+  const evidence = await readFromGitHub(() => githubService.getPullRequestEvidence(userId, input));
+  return {
+    title: clip(evidence.title, MAX_PR_TITLE_CHARS),
+    description: clip(evidence.description, MAX_PR_DESCRIPTION_CHARS),
+    commits: evidence.commits
+      .slice(-MAX_COMMITS_COUNT)
+      .map(({ sha, message }) => ({ sha, message: clip(message, MAX_COMMIT_MESSAGE_CHARS) })),
+    ...(evidence.attemptDiff
+      ? { attemptDiff: clip(evidence.attemptDiff, MAX_ATTEMPT_DIFF_CHARS) }
+      : {}),
+    capturedAt: new Date().toISOString(),
+  };
 };
 
 /**
@@ -114,6 +167,7 @@ export const submitWork = async (
     throw new ApiError(HTTP_STATUS.CONFLICT, WRONG_TICKET_STATE);
   }
 
+  let previousHeadSha: string | undefined;
   if (attempt === 2) {
     const first = await prisma.submission.findUnique({
       where: { ticketId_attempt: { ticketId, attempt: 1 } },
@@ -121,13 +175,20 @@ export const submitWork = async (
     if (!first || first.status !== SubmissionStatus.completed) {
       throw new ApiError(HTTP_STATUS.CONFLICT, WAIT_FOR_FEEDBACK);
     }
+    previousHeadSha = first.headSha;
   }
 
   if (!ticket.branchName) {
     throw new ApiError(HTTP_STATUS.CONFLICT, WRONG_TICKET_STATE);
   }
 
+  // Read everything from GitHub before we write anything, so a failure here saves nothing.
   const branchState = await readBranchState(userId, ticket.branchName);
+  const evidence = await captureEvidence(userId, {
+    prNumber: branchState.prNumber,
+    headSha: branchState.headSha,
+    previousHeadSha,
+  });
 
   const expectedStatus =
     attempt === 1 ? TicketStatus.in_progress : TicketStatus.submitted_v1;
@@ -152,6 +213,7 @@ export const submitWork = async (
           prNumber: branchState.prNumber,
           headSha: branchState.headSha,
           diff: branchState.diff,
+          evidence,
         },
       });
     });
@@ -242,6 +304,7 @@ export const getSubmission = async (
 
 /**
  * Re-run CI/evaluator for a failed submission (EP-32) — same row, not a new attempt.
+ * The evidence from the first try is kept on purpose, so every retry judges the same text (D-6).
  */
 export const retrySubmission = async (
   userId: string,

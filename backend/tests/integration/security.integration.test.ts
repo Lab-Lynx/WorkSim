@@ -85,6 +85,12 @@ vi.mock('../../src/services/github.service.js', async (importOriginal) => {
   return {
     ...actual,
     getBranchSubmissionState: (...args: unknown[]) => mockGetBranchSubmissionState(...args),
+    getPullRequestEvidence: async () => ({
+      title: 'Add a button',
+      description: 'Why and how',
+      commits: [{ sha: 'a1b2c3d', message: 'feat: add a button' }],
+      attemptDiff: null,
+    }),
   };
 });
 
