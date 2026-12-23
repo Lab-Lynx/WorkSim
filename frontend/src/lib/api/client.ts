@@ -4,24 +4,9 @@ import {
   REQUEST_TIMEOUT_LONG_MS,
 } from '@/config/app.config';
 import type { ApiEnvelope, ApiResult } from '@/types';
-import { ClientConfigurationError } from './errors';
+import { ApiError, ClientConfigurationError, type ApiErrorKind } from './errors';
 
-export type ApiErrorKind = 'api' | 'network' | 'timeout' | 'unexpected_response';
-
-export class ApiError extends Error {
-  status: number;
-  kind: ApiErrorKind;
-  errors?: unknown;
-
-  constructor(status: number, message: string, kind: ApiErrorKind, errors?: unknown) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.kind = kind;
-    this.errors = errors;
-    Object.setPrototypeOf(this, ApiError.prototype);
-  }
-}
+export { ApiError, type ApiErrorKind };
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
@@ -266,7 +251,7 @@ export async function apiRequest<T>(
       if (cleanPath === '/auth/refresh') {
         handleSessionExpired();
       }
-      throw new ApiError(status, envelope.message, 'api');
+      throw new ApiError(status, envelope.message, 'api', envelope.errors, envelope.code);
     }
 
     try {
@@ -274,7 +259,7 @@ export async function apiRequest<T>(
     } catch (refreshErr) {
       if (refreshErr instanceof ApiError && refreshErr.status === 401) {
         handleSessionExpired();
-        throw new ApiError(status, envelope.message, 'api');
+        throw new ApiError(status, envelope.message, 'api', envelope.errors, envelope.code);
       }
       throw refreshErr;
     }
@@ -293,7 +278,7 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok || !envelope.success || status < 200 || status >= 300) {
-    throw new ApiError(status, envelope.message, 'api', envelope.errors);
+    throw new ApiError(status, envelope.message, 'api', envelope.errors, envelope.code);
   }
 
   return {

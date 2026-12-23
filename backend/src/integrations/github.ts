@@ -644,6 +644,18 @@ export const getPullRequestEvidence = async (
   };
 };
 
+/** GitHub ID of the account that owns a repository. Null when this account cannot see it. */
+export const getRepoOwnerId = async (repoId: string, accessToken: string): Promise<string | null> => {
+  const response = await fetch(`https://api.github.com/repositories/${encodeURIComponent(repoId)}`, {
+    headers: { ...GITHUB_API_HEADERS, Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+  });
+  if (response.status === 403 || response.status === 404) return null;
+  if (!response.ok) throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read your repository from GitHub');
+  const repo = (await response.json()) as { owner?: { id?: number } };
+  return repo.owner?.id === undefined ? null : String(repo.owner.id);
+};
+
 export type CommitCiState =
   | { state: 'none' }
   | { state: 'pending' }
@@ -674,6 +686,7 @@ export const getCommitCiState = async (input: GetCommitCiStateInput): Promise<Co
   try {
     response = await fetch(url.toString(), {
       headers: { ...GITHUB_API_HEADERS, Authorization: `Bearer ${input.accessToken}` },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
   } catch {
     throw new ApiError(HTTP_STATUS.BAD_GATEWAY, 'Could not read CI results from GitHub');

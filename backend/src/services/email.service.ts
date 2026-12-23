@@ -297,6 +297,7 @@ export const sendPaymentResultEmail = async ({
     reason,
     passDurationDays,
     billingUrl,
+    supportEmail: env.SUPPORT_EMAIL,
   });
 
   try {

@@ -62,6 +62,10 @@ export function getGitHubOAuthErrorMessage(reason: string | null): string {
       return 'GitHub rejected the app credentials. This is a server setup problem, so contact support.';
     case 'redirect_mismatch':
       return 'GitHub rejected the callback address. This is a server setup problem, so contact support.';
+    case 'access_denied':
+      return 'You cancelled the GitHub connection. Connect again when you are ready.';
+    case 'account_mismatch':
+      return 'Your repository belongs to another GitHub account. Sign in to GitHub with that account, then connect again.';
     case 'exchange_failed':
       return "Couldn't connect to GitHub. Try again.";
     default:

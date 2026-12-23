@@ -5,6 +5,7 @@ export interface PaymentResultEmailProps {
   reason?: string;
   passDurationDays?: number;
   billingUrl?: string;
+  supportEmail?: string;
 }
 
 export interface RenderedEmail {
@@ -27,6 +28,7 @@ export const renderPaymentResultEmail = ({
   reason,
   passDurationDays = 30,
   billingUrl,
+  supportEmail,
 }: PaymentResultEmailProps): RenderedEmail => {
   const safeBillingUrl = billingUrl ? escapeHtml(billingUrl) : '/billing';
 
@@ -55,7 +57,9 @@ export const renderPaymentResultEmail = ({
       headline = 'Payment Verification Failed';
       const safeReason = reason ? escapeHtml(reason) : 'Payment details could not be verified.';
       messageText = `Your payment could not be approved. Reason: ${reason ?? 'Payment details could not be verified.'}\n\nYou can review your payment history or submit a new payment attempt at: ${safeBillingUrl}`;
+      if (supportEmail) messageText += `\n\nIf you think this is a mistake, write to ${supportEmail}.`;
       messageHtml = `<p>We were unable to verify and approve your payment.</p><div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 12px 16px; margin: 20px 0; border-radius: 0 4px 4px 0; font-size: 14px; color: #991b1b;"><strong>Reason:</strong> ${safeReason}</div><p>You can review your payment details or try submitting again by visiting your <a href="${safeBillingUrl}">Billing page</a>.</p>`;
+      if (supportEmail) messageHtml += `<p>If you think this is a mistake, write to ${escapeHtml(supportEmail)}.</p>`;
       break;
     }
     case 'under_review': {

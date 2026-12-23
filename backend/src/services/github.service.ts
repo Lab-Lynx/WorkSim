@@ -28,6 +28,22 @@ const OAUTH_REJECTION_REASONS: Record<string, string> = {
   redirect_uri_mismatch: 'redirect_mismatch',
 };
 
+/**
+ * The repository stays with the GitHub account that made it, so another account could not open or
+ * submit work there. The name can change, the ID cannot, so the ID decides when the names differ.
+ */
+const ownsStarterRepo = async (
+  userId: string,
+  identity: { accessToken: string; githubUserId: string; githubLogin: string },
+): Promise<boolean> => {
+  const repo = await prisma.starterRepo.findUnique({ where: { userId } });
+  if (!repo) return true;
+  const owner = repo.fullName.split('/')[0]!;
+  if (owner.toLowerCase() === identity.githubLogin.toLowerCase()) return true;
+  const ownerId = await githubIntegration.getRepoOwnerId(repo.githubRepoId, identity.accessToken);
+  return ownerId === identity.githubUserId;
+};
+
 const frontendOAuthRedirect = (status: 'connected' | 'error', reason?: string): string => {
   const url = new URL('/github', env.CLIENT_URL);
   url.searchParams.set('github', status);
@@ -62,7 +78,9 @@ export const createGitHubAuthorization = async (userId: string): Promise<string>
 export const completeGitHubAuthorization = async (
   state: string | undefined,
   code: string | undefined,
+  githubError?: string,
 ): Promise<string> => {
+  if (githubError === 'access_denied') return frontendOAuthRedirect('error', 'access_denied');
   if (!state || !code) return frontendOAuthRedirect('error', 'state_invalid');
   const claimed = await prisma.gitHubOAuthState.updateMany({
     where: {
@@ -80,6 +98,9 @@ export const completeGitHubAuthorization = async (
       select: { userId: true },
     });
     const identity = await githubIntegration.exchangeOAuthCode(code);
+    if (!(await ownsStarterRepo(oauthState.userId, identity))) {
+      return frontendOAuthRedirect('error', 'account_mismatch');
+    }
     await prisma.gitHubConnection.upsert({
       where: { userId: oauthState.userId },
       create: {
@@ -431,7 +452,7 @@ export const getBranchSubmissionState = (
 
 /**
  * PR title, description, commits and, on attempt 2, what changed since attempt 1. The submission
- * calls this once and saves the answer, so a retry judges the same text (D-6, FR-86).
+ * saves the answer. A retry after failed CI reads it again (FR-86).
  */
 export const getPullRequestEvidence = (
   userId: string,

@@ -505,3 +505,39 @@ describe('API errors and retry policy — frontend/src/lib/api/errors.ts', () =>
   });
 });
 
+describe('error codes', () => {
+  const withCode = (status: number, message: string, code?: string) =>
+    new ApiError(status, message, 'api', undefined, code);
+
+  it('prefers the text and the action of a known code', () => {
+    expect(mapApiError(withCode(403, 'Email not verified', 'EMAIL_NOT_VERIFIED'))).toMatchObject({
+      message: 'Please verify your email first. Use the link we sent you.',
+      action: 'verify_email',
+      code: 'EMAIL_NOT_VERIFIED',
+    });
+  });
+
+  it('shows the server message when the code has no text of its own', () => {
+    expect(mapApiError(withCode(409, 'This payment was already approved', 'ALREADY_DECIDED'))).toMatchObject({
+      message: 'This payment was already approved',
+      action: 'refetch',
+    });
+  });
+
+  it('keeps the server message of a 422 without a code', () => {
+    expect(mapApiError(withCode(422, 'The amount is too low')).message).toBe('The amount is too low');
+  });
+
+  it('asks to reconnect GitHub only for a 403 without a code', () => {
+    expect(mapApiError(withCode(403, 'No access')).action).toBe('reconnect_github');
+    expect(mapApiError(withCode(403, 'No access', 'SOMETHING_NEW')).action).toBe('none');
+  });
+
+  it('refreshes the user, not GitHub, when the email is not verified', () => {
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    handleGlobalApiError(withCode(403, 'x', 'EMAIL_NOT_VERIFIED'), client);
+    handleGlobalApiError(withCode(403, 'x', 'ADMIN_ONLY'), client);
+    expect(spy.mock.calls).toEqual([[{ queryKey: queryKeys.me }]]);
+  });
+});

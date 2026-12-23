@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import logger from '../../src/utils/logger.js';
 import { env } from '../../src/config/env.js';
+import { renderPaymentResultEmail } from '../../src/emails/payment/payment-result-email.js';
 
 // We dynamically import after setting up mocks/spies if needed
 import {
@@ -284,6 +285,13 @@ describe('email.service (Doc 9 §9.2.3)', () => {
       expect(payload.to).toBe('buyer@example.com');
       expect(payload.type).toBe('payment_result');
       expect(payload.subject).toMatch(/approved/i);
+    });
+
+    it('tells the user where to write when a payment is rejected', () => {
+      const email = renderPaymentResultEmail({ status: 'rejected', supportEmail: 'help@example.com' });
+      expect(email.text).toContain('write to help@example.com');
+      expect(email.html).toContain('write to help@example.com');
+      expect(renderPaymentResultEmail({ status: 'rejected' }).text).not.toContain('write to');
     });
 
     it('sendPaymentResultEmail — rejected escapes user-provided reason HTML and contains no secrets', async () => {

@@ -57,8 +57,32 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      # The server does not start without these four. Set the values in the Render dashboard.
+      - key: JOB_SECRET
+        sync: false
+      - key: MAILJET_API_KEY
+        sync: false
+      - key: MAILJET_API_SECRET
+        sync: false
+      - key: VERIFY_ET_API_KEY
+        sync: false
+      # The sender address must be verified in Mailjet.
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      # Payments. Without an account the payment method is off.
+      - key: PASS_PRICE_ETB
+        value: 450
+      - key: PAYMENT_CBE_ACCOUNT_NUMBER
+        sync: false
+      - key: PAYMENT_CBE_ACCOUNT_NAME
+        sync: false
+      - key: PAYMENT_TELEBIRR_NUMBER
+        sync: false
+      - key: PAYMENT_TELEBIRR_NAME
+        sync: false
+      - key: SUPPORT_EMAIL
+        value: messibre27@gmail.com
       # Optional configurations (uncomment/add in dashboard if needed)
-      # Demo login (sync: false, optional): GUEST_LOGIN_EMAIL, GUEST_LOGIN_PASSWORD
       # Observability (all sync: false): SENTRY_DSN, SENTRY_ENVIRONMENT, SENTRY_TRACES_SAMPLE_RATE, METRICS_TOKEN
       # AI fallback keys: GEMINI_API_KEY_2, GEMINI_MENTOR_API_KEY, GEMINI_MENTOR_API_KEY_2,
       # GEMINI_TICKET_API_KEY, GEMINI_TICKET_API_KEY_2, GROQ_API_KEY_2 (all sync: false)

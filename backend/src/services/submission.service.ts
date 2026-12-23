@@ -127,17 +127,20 @@ const settleFinishedCi = async (
   userId: string,
   submissionId: string,
   headSha: string,
-): Promise<void> => {
+): Promise<boolean> => {
   try {
     const ci = await githubService.getCommitCiState(userId, headSha);
     if (ci.state === 'passed') {
       await applyCiResult(submissionId, { passed: true, runUrl: ci.runUrl });
-    } else if (ci.state === 'failed') {
+      return true;
+    }
+    if (ci.state === 'failed') {
       await applyCiResult(submissionId, {
         passed: false,
         runUrl: ci.runUrl,
         conclusion: ci.conclusion,
       });
+      return true;
     }
   } catch (error) {
     logger.warn(
@@ -145,6 +148,51 @@ const settleFinishedCi = async (
       'Could not check existing CI result; waiting for the webhook',
     );
   }
+  return false;
+};
+
+const CI_CHECK_INTERVAL_MS = 60_000;
+const lastCiCheck = new Map<string, number>();
+
+/** GitHub is asked at most once a minute for each submission, because the page polls every few seconds. */
+const mayCheckCi = (submissionId: string, now: number): boolean => {
+  for (const [id, at] of lastCiCheck) if (now - at >= CI_CHECK_INTERVAL_MS) lastCiCheck.delete(id);
+  if (lastCiCheck.has(submissionId)) return false;
+  lastCiCheck.set(submissionId, now);
+  return true;
+};
+
+/**
+ * Helps a submission that waits too long: the CI webhook got lost, or the server stopped during the
+ * evaluation. Without this the user could not retry and could not abandon the ticket. It runs when
+ * the user looks at the submission, so it needs no scheduler.
+ */
+const recoverWaitingSubmission = async (
+  userId: string,
+  row: { id: string; status: SubmissionStatus; headSha: string; updatedAt: Date },
+): Promise<void> => {
+  const waitsForCi = row.status === SubmissionStatus.awaiting_ci;
+  if (!waitsForCi && row.status !== SubmissionStatus.evaluating) return;
+
+  const now = Date.now();
+  const waited = now - row.updatedAt.getTime();
+  if (waitsForCi) {
+    if (waited < CI_CHECK_INTERVAL_MS || !mayCheckCi(row.id, now)) return;
+    if (await settleFinishedCi(userId, row.id, row.headSha)) return;
+  }
+  if (waited < env.SUBMISSION_CI_TIMEOUT_MS) return;
+
+  const minutes = Math.round(env.SUBMISSION_CI_TIMEOUT_MS / 60_000);
+  // updatedAt is part of the condition, so a retry or a webhook at this moment wins.
+  await prisma.submission.updateMany({
+    where: { id: row.id, status: row.status, updatedAt: row.updatedAt },
+    data: {
+      status: SubmissionStatus.failed,
+      failureReason: waitsForCi
+        ? `GitHub sent no test result within ${minutes} minutes. Check the Actions tab of your repository, then try again`
+        : `The feedback was not ready within ${minutes} minutes. Please try again`,
+    },
+  });
 };
 
 /**
@@ -250,6 +298,12 @@ export const getSubmission = async (
     throw new ApiError(HTTP_STATUS.NOT_FOUND, SUBMISSION_NOT_FOUND);
   }
 
+  const waiting = await prisma.submission.findUnique({
+    where: { ticketId_attempt: { ticketId, attempt } },
+    select: { id: true, status: true, headSha: true, updatedAt: true },
+  });
+  if (waiting) await recoverWaitingSubmission(userId, waiting);
+
   const row = await prisma.submission.findUnique({
     where: { ticketId_attempt: { ticketId, attempt } },
     select: {
@@ -304,7 +358,8 @@ export const getSubmission = async (
 
 /**
  * Re-run CI/evaluator for a failed submission (EP-32) — same row, not a new attempt.
- * The evidence from the first try is kept on purpose, so every retry judges the same text (D-6).
+ * After failed CI the pull request is read again, code and text. After an evaluator failure
+ * nothing changed on the student's side, so the saved copy is used.
  */
 export const retrySubmission = async (
   userId: string,
@@ -348,6 +403,15 @@ export const retrySubmission = async (
     throw new ApiError(HTTP_STATUS.CONFLICT, WRONG_TICKET_STATE);
   }
   const branchState = await readBranchState(userId, ticket.branchName);
+  const first =
+    attempt === 2
+      ? await prisma.submission.findUnique({ where: { ticketId_attempt: { ticketId, attempt: 1 } } })
+      : null;
+  const evidence = await captureEvidence(userId, {
+    prNumber: branchState.prNumber,
+    headSha: branchState.headSha,
+    previousHeadSha: first?.headSha,
+  });
 
   const updated = await prisma.submission.updateMany({
     where: { id: existing.id, status: SubmissionStatus.failed },
@@ -359,6 +423,7 @@ export const retrySubmission = async (
       prNumber: branchState.prNumber,
       headSha: branchState.headSha,
       diff: branchState.diff,
+      evidence,
     },
   });
 
