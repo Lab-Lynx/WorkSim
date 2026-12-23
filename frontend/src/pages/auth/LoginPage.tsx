@@ -13,12 +13,24 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import PasswordInput from '@/components/common/PasswordInput';
 import FormRootError from '@/components/common/FormRootError';
-import SubmitButton from '@/components/common/SubmitButton';
+import { AuthHeading, AuthSubmitButton, AuthSwitch } from '@/features/auth/components/AuthParts';
+import { SocialSignIn } from '@/features/auth/components/SocialSignIn';
 
 export const LOGIN_NOTICE_MESSAGES: Record<string, string> = {
   session_expired: 'Your session expired. Log in again.',
   password_reset: 'Password reset. Log in with your new password.',
   logged_out_all: "You've been logged out of all devices.",
+};
+
+/** The server opens /login?social=<reason> when the sign-in with Google or GitHub did not work. */
+export const SOCIAL_ERROR_MESSAGES: Record<string, string> = {
+  cancelled: 'You cancelled the sign-in. Try again, or use your email and password.',
+  expired: 'The sign-in took too long. Try again.',
+  email_not_verified:
+    'Your email is not verified there. Verify it first, or use your email and password here.',
+  disabled: 'Your account is disabled. Contact support if you think this is a mistake.',
+  unavailable: 'This sign-in is not available now. Use your email and password.',
+  failed: 'The sign-in did not work. Try again, or use your email and password.',
 };
 
 export default function LoginPage(): React.JSX.Element {
@@ -32,6 +44,14 @@ export default function LoginPage(): React.JSX.Element {
   const noticeMessage = noticeKey ? LOGIN_NOTICE_MESSAGES[noticeKey] : null;
 
   const login = useLogin();
+
+  // Only until the form is sent. Then the answer to the form is the news.
+  const socialReason = login.isIdle ? searchParams.get('social') : null;
+  const socialError =
+    socialReason &&
+    SOCIAL_ERROR_MESSAGES[
+      Object.hasOwn(SOCIAL_ERROR_MESSAGES, socialReason) ? socialReason : 'failed'
+    ];
 
   const {
     register,
@@ -72,15 +92,13 @@ export default function LoginPage(): React.JSX.Element {
         </div>
       )}
 
-      <div className="mb-7">
-        <h1
-          tabIndex={-1}
-          className="text-xl font-semibold tracking-tight text-foreground outline-none"
-        >
-          Welcome back
-        </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">Please enter your details.</p>
-      </div>
+      <AuthHeading title="Welcome back">Please enter your details.</AuthHeading>
+
+      {socialError && (
+        <div className="mb-4">
+          <FormRootError message={socialError} />
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -131,25 +149,19 @@ export default function LoginPage(): React.JSX.Element {
 
         <FormRootError message={errors.root?.message} />
 
-        <SubmitButton
+        <AuthSubmitButton
           isPending={login.isPending}
           pendingLabel="Logging in…"
-          className="mt-1 h-10 w-full rounded-lg bg-foreground text-background hover:bg-foreground/90"
         >
           Log in
-        </SubmitButton>
+        </AuthSubmitButton>
       </form>
 
+      <SocialSignIn />
 
-      <p className="mt-6 text-sm text-muted-foreground">
-        Don&apos;t have an account?{' '}
-        <Link
-          to={ROUTES.REGISTER}
-          className="font-semibold text-foreground underline underline-offset-4 hover:text-foreground/80"
-        >
-          Create an account
-        </Link>
-      </p>
+      <AuthSwitch text="Don't have an account?" to={ROUTES.REGISTER}>
+        Create an account
+      </AuthSwitch>
     </div>
   );
 }

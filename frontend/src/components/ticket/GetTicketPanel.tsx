@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import SubmitButton from '@/components/common/SubmitButton';
+import { VerifiedGate } from '@/features/layout/components/VerifiedGate';
 import TrackPicker from '@/components/github/TrackPicker';
 import { useGitHubConnection } from '@/hooks/github/useGitHubConnection';
 import { useAssignTicket } from '@/hooks/tickets/useAssignTicket';
@@ -73,14 +74,19 @@ export default function GetTicketPanel(): React.JSX.Element {
         onChange={setTrack}
         disabled={assignTicket.isPending}
       />
-      <SubmitButton
-        type="button"
-        isPending={assignTicket.isPending}
-        pendingLabel="Getting your ticket…"
-        onClick={handleGetTicket}
-      >
-        Get your next ticket
-      </SubmitButton>
+      <VerifiedGate>
+        {(isBlocked) => (
+          <SubmitButton
+            type="button"
+            disabled={isBlocked}
+            isPending={assignTicket.isPending}
+            pendingLabel="Getting your ticket…"
+            onClick={handleGetTicket}
+          >
+            Get your next ticket
+          </SubmitButton>
+        )}
+      </VerifiedGate>
 
       {error && (
         <div

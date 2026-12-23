@@ -44,8 +44,9 @@ describe('auth schemas', () => {
       password: 'x',
     });
     expect(forgotPasswordSchema.parse({ email: validEmail })).toEqual({ email: validEmail });
-    expect(resetPasswordSchema.parse({ newPassword: validPassword })).toEqual({
+    expect(resetPasswordSchema.parse({ newPassword: validPassword, confirmPassword: validPassword })).toEqual({
       newPassword: validPassword,
+      confirmPassword: validPassword,
     });
     expect(
       changePasswordSchema.parse({ currentPassword: 'old', newPassword: validPassword })

@@ -48,6 +48,8 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
                 mutations: { retry: false },
             },
         });
+        // The Google and GitHub buttons have their own test.
+        queryClient.setQueryData(queryKeys.signInProviders, []);
         apiRequestSpy = vi.spyOn(apiClient, 'apiRequest');
     });
 
@@ -68,7 +70,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         expect(heading).toHaveAttribute('tabIndex', '-1');
 
         // Name, email, and password fields
-        expect(screen.getByLabelText(/^name$/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/^full name$/i)).toBeInTheDocument();
         expect(screen.getByLabelText(/^email$/i)).toBeInTheDocument();
         expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
 
@@ -76,7 +78,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
 
         // Submit button
-        expect(screen.getByRole('button', { name: /create account/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument();
 
         // Login link
         const loginLink = screen.getByRole('link', { name: /log in|sign in/i });
@@ -98,7 +100,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
     it('validation: prevents submission on invalid fields and displays client validation errors', async () => {
         renderRegisterPage(queryClient);
 
-        const submitBtn = screen.getByRole('button', { name: /create account/i });
+        const submitBtn = screen.getByRole('button', { name: 'Register' });
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
@@ -120,12 +122,12 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         renderRegisterPage(queryClient);
 
-        fireEvent.change(screen.getByLabelText(/^name$/i), { target: { value: 'Taylor Dev' } });
+        fireEvent.change(screen.getByLabelText(/^full name$/i), { target: { value: 'Taylor Dev' } });
         fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'taylor@example.com' } });
         fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password123' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
-        const submitBtn = screen.getByRole('button', { name: /create account/i });
+        const submitBtn = screen.getByRole('button', { name: 'Register' });
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
@@ -150,7 +152,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         renderRegisterPage(queryClient);
 
-        const nameInput = screen.getByLabelText(/^name$/i);
+        const nameInput = screen.getByLabelText(/^full name$/i);
         const emailInput = screen.getByLabelText(/^email$/i);
         const passwordInput = screen.getByLabelText(/^password$/i);
 
@@ -159,7 +161,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         fireEvent.change(passwordInput, { target: { value: 'password123' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
-        const submitBtn = screen.getByRole('button', { name: /create account/i });
+        const submitBtn = screen.getByRole('button', { name: 'Register' });
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
@@ -181,7 +183,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         renderRegisterPage(queryClient);
 
-        const nameInput = screen.getByLabelText(/^name$/i);
+        const nameInput = screen.getByLabelText(/^full name$/i);
         const emailInput = screen.getByLabelText(/^email$/i);
         const passwordInput = screen.getByLabelText(/^password$/i);
 
@@ -190,7 +192,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         fireEvent.change(passwordInput, { target: { value: 'password123' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
-        const submitBtn = screen.getByRole('button', { name: /create account/i });
+        const submitBtn = screen.getByRole('button', { name: 'Register' });
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
