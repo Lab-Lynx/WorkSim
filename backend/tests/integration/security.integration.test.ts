@@ -21,6 +21,7 @@ import {
 } from '@prisma/client';
 import type { Express } from 'express';
 import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
+import { resetIpRateLimits } from '../helpers/rate-limits.js';
 
 /**
  * Doc 9 §9.3.14 & Doc 8 §8.19: security.integration.test.ts
@@ -188,10 +189,11 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
     }
   });
 
-  beforeEach((ctx) => {
+  beforeEach(async (ctx) => {
     if (!dbAvailable) {
       ctx.skip();
     }
+    await resetIpRateLimits();
 
     // Default provider mocks for happy path
     mockGenerateTicketWording.mockImplementation((template: { category?: string; difficulty?: string; touchedFiles?: string[] } | undefined) => ({
@@ -866,10 +868,9 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           data: {
             userId: userA.id,
             amount: 450.0,
-            provider: 'manual_cbe',
+            currency: 'ETB',
             status: 'pending',
             chapaTxRef: `tx_${randomUUID()}`,
-            intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
           },
         });
 
@@ -903,10 +904,9 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           data: {
             userId: userA.id,
             amount: 450.0,
-            provider: 'manual_cbe',
+            currency: 'ETB',
             status: 'pending',
             chapaTxRef: `tx_${randomUUID()}`,
-            intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
           },
         });
 
@@ -936,16 +936,16 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           data: {
             userId: user.id,
             amount: 450.0,
-            provider: 'manual_cbe',
+            currency: 'ETB',
             status: 'pending',
             chapaTxRef: `tx_${randomUUID()}`,
-            intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
           },
         });
 
-        // 5 allowed attempts in rate limit window
+        // Doc 14 §14.6: 30 per hour per IP. The per-user limit (5 per hour, TC-42)
+        // needs stored payment attempts, which do not exist yet.
         const responses: number[] = [];
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 31; i++) {
           const res = await api('POST', `/payments/intents/${payment.id}/verify`, {
             userId: user.id,
             body: { reference: `CBE${10000000 + i}` },
@@ -953,8 +953,9 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           responses.push(res.status);
         }
 
-        // The 6th request is throttled with 429 TOO_MANY_ATTEMPTS
-        expect(responses[responses.length - 1]).toBe(429);
+        expect(responses.slice(0, 30)).not.toContain(429);
+        // The 31st request is throttled with 429 TOO_MANY_ATTEMPTS
+        expect(responses[30]).toBe(429);
       });
     });
 

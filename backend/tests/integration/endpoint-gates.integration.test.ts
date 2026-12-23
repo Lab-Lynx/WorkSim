@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import type { Express } from 'express';
 import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
+import { resetIpRateLimits } from '../helpers/rate-limits.js';
 
 /**
  * Doc 9 §9.3.13 endpoint-gates.integration.test.ts
@@ -736,10 +737,12 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
     }
   });
 
-  beforeEach((ctx) => {
+  beforeEach(async (ctx) => {
     if (!dbAvailable) {
       ctx.skip();
     }
+    // Every request here comes from loopback, so IP-keyed limits would mask the gate under test.
+    await resetIpRateLimits();
   });
 
   function authCookie(userId: string, role = 'user') {
@@ -1090,10 +1093,9 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
             data: {
               userId: userA.id,
               amount: 450.0,
-              provider: 'manual_cbe',
+              currency: 'ETB',
               status: 'pending',
               chapaTxRef: `tx_${randomUUID()}`,
-              intentCode: `WS-${randomUUID().slice(0, 6).toUpperCase()}`,
             },
           });
           resourceId = payment.id;
