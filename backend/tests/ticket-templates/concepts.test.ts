@@ -4,6 +4,7 @@ import {
   CROSS_STACK_TAGS,
   TOPIC_CATEGORIES,
   getConcept,
+  getConceptName,
   hasConcept,
   getConceptsByStack,
   getHighestConceptLevel,
@@ -307,5 +308,12 @@ describe('ticket-templates/concepts.ts (PB-018, Doc 15 §15.2, FR-81, TC-94)', (
       expect(hasConcept('invalid.concept')).toBe(false);
       expect(hasConcept('debugging')).toBe(false); // tag, not concept
     });
+  });
+
+  it('getConceptName returns the plain name for concepts, tags and unknown IDs', () => {
+    expect(getConceptName('react.state-management')).toBe('state management');
+    expect(getConceptName('node.routing')).toBe('routing');
+    expect(getConceptName('security-fix')).toBe('security fix');
+    expect(getConceptName('react.retired-idea')).toBe('retired idea');
   });
 });

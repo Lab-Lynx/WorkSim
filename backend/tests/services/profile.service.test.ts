@@ -207,6 +207,7 @@ describe('profile.service (doc 9 §9.2.14)', () => {
       completedAt: completedAt.toISOString(),
       evaluation: {
         feedback: 'Solid final pass.',
+        communication: null,
         scores: {
           requirementsMet: 80,
           correctnessTests: 70,

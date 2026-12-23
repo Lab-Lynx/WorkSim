@@ -204,6 +204,7 @@ export const getTicketById = async (
       codeQualityScore: number | null;
       problemSolvingScore: number | null;
       totalScore: Prisma.Decimal | null;
+      communicationBreakdown: Prisma.JsonValue;
       createdAt: Date;
     } | null;
   }>;
@@ -248,6 +249,7 @@ export const getTicketById = async (
             codeQualityScore: s.evaluation.codeQualityScore,
             problemSolvingScore: s.evaluation.problemSolvingScore,
             totalScore: s.evaluation.totalScore,
+            communicationBreakdown: s.evaluation.communicationBreakdown,
             createdAt: s.evaluation.createdAt,
           }
         : null,

@@ -12,6 +12,7 @@ describe('serializeEvaluation (doc 8 §8.15, D-25)', () => {
       codeQualityScore: 80,
       problemSolvingScore: 75,
       totalScore: new Prisma.Decimal('83.25'),
+      communicationBreakdown: null,
       createdAt,
     });
 
@@ -24,6 +25,7 @@ describe('serializeEvaluation (doc 8 §8.15, D-25)', () => {
         problemSolving: 75,
         total: 83.25,
       },
+      communication: null,
       createdAt: createdAt.toISOString(),
     });
     expect(result).not.toHaveProperty('requirementsMetScore');
@@ -39,17 +41,63 @@ describe('serializeEvaluation (doc 8 §8.15, D-25)', () => {
       codeQualityScore: null,
       problemSolvingScore: null,
       totalScore: null,
+      communicationBreakdown: null,
       createdAt,
     });
 
     expect(result).toEqual({
       feedback: 'Fix the tests first',
       scores: null,
+      communication: null,
       createdAt: createdAt.toISOString(),
     });
   });
 
   it('returns null when evaluation is absent', () => {
     expect(serializeEvaluation(null)).toBeNull();
+  });
+
+  describe('communication (Doc 14 §14.8, FR-95)', () => {
+    const withBreakdown = (communicationBreakdown: Prisma.JsonValue) =>
+      serializeEvaluation({
+        feedback: 'ok',
+        requirementsMetScore: null,
+        correctnessTestsScore: null,
+        codeQualityScore: null,
+        problemSolvingScore: null,
+        totalScore: null,
+        communicationBreakdown,
+        createdAt: new Date(),
+      })!.communication;
+
+    it('returns only the public keys and hides evaluator-only data', () => {
+      expect(
+        withBreakdown({
+          mentorQuestions: 72,
+          prAndCommits: 55,
+          responseToFeedback: 60,
+          totalScore: 62,
+          tips: ['Say what you tried.'],
+          flags: { suspiciousText: true },
+        }),
+      ).toEqual({
+        mentorQuestions: 72,
+        prAndCommits: 55,
+        responseToFeedback: 60,
+        tips: ['Say what you tried.'],
+      });
+    });
+
+    it('keeps responseToFeedback null after the first review', () => {
+      expect(
+        withBreakdown({ mentorQuestions: 0, prAndCommits: 40, responseToFeedback: null, tips: [] }),
+      ).toMatchObject({ mentorQuestions: 0, responseToFeedback: null });
+    });
+
+    it('returns null when the breakdown is missing or malformed', () => {
+      for (const value of [null, 'text', [], {}, { mentorQuestions: '72', prAndCommits: 1 }]) {
+        expect(withBreakdown(value)).toBeNull();
+      }
+    });
   });
 });

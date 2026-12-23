@@ -194,9 +194,19 @@ export interface EvaluationScores {
   total: number;
 }
 
+/** Doc 14 §14.8 Communication object; responseToFeedback is null after the first review. */
+export interface CommunicationView {
+  mentorQuestions: number;
+  prAndCommits: number;
+  responseToFeedback: number | null;
+  tips: string[];
+}
+
 export interface EvaluationView {
   feedback: string;
   scores: EvaluationScores | null;
+  /** null for evaluations saved before communication scoring existed. */
+  communication: CommunicationView | null;
   createdAt: string;
 }
 
@@ -228,6 +238,10 @@ export interface TicketView {
   touchedFiles: string[];
   acceptanceCriteria: string[];
   testChecklist: string[];
+  tier: 1 | 2 | 3 | null;
+  /** Plain names, not catalog IDs. */
+  concepts: string[];
+  whyItMatters: string | null;
   branchName: string;
   repo: {
     fullName: string;
