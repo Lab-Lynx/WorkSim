@@ -495,8 +495,8 @@ export const listSubmissions = async (userId: string): Promise<SubmissionListIte
     },
   });
 
-  return rows.map((row) => {
-    const repo = row.ticket.starterRepo;
+  return Promise.all(rows.map(async (row) => {
+    const repo = row.ticket.starterRepo ?? (await githubService.getTicketRepo(row.ticket.id));
     const content =
       row.ticket.content && typeof row.ticket.content === 'object' && !Array.isArray(row.ticket.content)
         ? (row.ticket.content as { title?: string; category?: string })
@@ -527,5 +527,5 @@ export const listSubmissions = async (userId: string): Promise<SubmissionListIte
       },
       baseBranch: repo?.defaultBranch ?? null,
     };
-  });
+  }));
 };

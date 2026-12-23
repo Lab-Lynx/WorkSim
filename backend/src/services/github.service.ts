@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
-import type { StarterRepo, StarterTemplate } from '@prisma/client';
+import { Prisma, type StarterRepo, type StarterTemplate } from '@prisma/client';
 import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import logger from '../utils/logger.js';
@@ -13,6 +13,7 @@ import type {
 import * as githubIntegration from '../integrations/github.js';
 import { decryptGitHubToken, encryptGitHubToken } from '../lib/crypto/github-token.js';
 import { hashToken } from '../lib/crypto/token-hash.js';
+import { trackOfTemplate } from '../ticket-templates/index.js';
 
 const GITHUB_NOT_CONNECTED = 'GitHub is not connected. Connect GitHub to continue';
 const BRANCH_CREATE_FAILED =
@@ -179,15 +180,34 @@ export const pickStarterRepo = async (
   return repos.find((r) => r.id === last?.starterRepoId) ?? repos[0]!;
 };
 
-/** The repository of one ticket. It is null for old tickets of users without a repository. */
-export const getTicketRepo = async (
-  ticketId: string,
-): Promise<{ fullName: string; defaultBranch: string } | null> => {
+/**
+ * The repository of one ticket. It is null when the user has no repository for its track.
+ *
+ * During a deploy the old server can still create tickets, and those do not name their repository.
+ * Such a ticket gets it here, the first time somebody uses it.
+ */
+export const getTicketRepo = async (ticketId: string): Promise<RepoSummary | null> => {
   const ticket = await prisma.ticket.findUnique({
     where: { id: ticketId },
-    select: { starterRepo: { select: { fullName: true, defaultBranch: true } } },
+    select: { userId: true, templateKey: true, starterRepo: { select: REPO_SUMMARY } },
   });
-  return ticket?.starterRepo ?? null;
+  if (!ticket) return null;
+  if (ticket.starterRepo) return ticket.starterRepo;
+
+  const starterTemplate = trackOfTemplate(ticket.templateKey);
+  if (!starterTemplate) return null;
+  const repo = await prisma.starterRepo.findUnique({
+    where: { userId_starterTemplate: { userId: ticket.userId, starterTemplate } },
+    select: { id: true, ...REPO_SUMMARY },
+  });
+  if (!repo) return null;
+
+  await prisma.ticket.updateMany({
+    where: { id: ticketId, starterRepoId: null },
+    data: { starterRepoId: repo.id },
+  });
+  const { fullName, defaultBranch } = repo;
+  return { fullName, starterTemplate, defaultBranch };
 };
 
 /**
@@ -239,35 +259,33 @@ const TRACK_TAKEN = 'You already have a repository for this track';
 const defaultRepoName = (starterTemplate: string, isFirst: boolean): string =>
   isFirst ? 'work-simulator' : `work-simulator-${starterTemplate.replace('_', '-')}`;
 
-/** Longer than GitHub needs to make a repository and its first branch. */
-const CREATE_REPO_LIMIT_MS = 120_000;
+/** The repositories that this server creates right now, as `user:track`. */
+const creating = new Set<string>();
 
 /**
  * Create starter repository from template in user's GitHub account (EP-22 / Doc 8 createStarterRepo).
- * Two requests for one track at the same moment must not make two repositories on GitHub, so the
- * first one holds a lock until its repository is saved. The database drops the lock by itself when
- * the server stops.
+ * GitHub can need many seconds, so we do not hold a database connection or lock while we wait.
+ * The unique index refuses a second repository that another server saves at the same moment.
  */
 export const createStarterRepo = async (
   userId: string,
   starterTemplate: StarterTemplate | string,
   repoName?: string,
-): Promise<RepoSummary> =>
-  prisma.$transaction(
-    async (tx) => {
-      const key = `starter-repo:${userId}:${starterTemplate}`;
-      const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) AS locked`;
-      if (!lock?.locked) {
-        throw new ApiError(
-          HTTP_STATUS.CONFLICT,
-          'Your repository for this track is already being created',
-        );
-      }
-      return createRepoForTrack(userId, starterTemplate, repoName);
-    },
-    { timeout: CREATE_REPO_LIMIT_MS },
-  );
+): Promise<RepoSummary> => {
+  const key = `${userId}:${starterTemplate}`;
+  if (creating.has(key)) {
+    throw new ApiError(
+      HTTP_STATUS.CONFLICT,
+      'Your repository for this track is already being created',
+    );
+  }
+  creating.add(key);
+  try {
+    return await createRepoForTrack(userId, starterTemplate, repoName);
+  } finally {
+    creating.delete(key);
+  }
+};
 
 const createRepoForTrack = async (
   userId: string,
@@ -287,10 +305,19 @@ const createRepoForTrack = async (
 
   const existing = await prisma.starterRepo.findMany({
     where: { userId },
-    select: { starterTemplate: true },
+    select: { starterTemplate: true, fullName: true },
   });
   if (existing.some((repo) => repo.starterTemplate === starterTemplate)) {
     throw new ApiError(HTTP_STATUS.CONFLICT, TRACK_TAKEN);
+  }
+  // After a rename or delete on GitHub the old name is free there, but another track still uses it.
+  const newName = repoName || defaultRepoName(starterTemplate, existing.length === 0);
+  const newFullName = `${connection.githubLogin}/${newName}`.toLowerCase();
+  if (existing.some((repo) => repo.fullName.toLowerCase() === newFullName)) {
+    throw new ApiError(
+      HTTP_STATUS.CONFLICT,
+      `Another track already uses a repository named '${newName}'. Choose another name`,
+    );
   }
 
   const accessToken = decryptGitHubToken(connection.accessTokenEncrypted);
@@ -302,7 +329,7 @@ const createRepoForTrack = async (
   try {
     repoResult = await githubIntegration.createStarterRepository({
       starterTemplate,
-      repoName: repoName || defaultRepoName(starterTemplate, existing.length === 0),
+      repoName: newName,
       accessToken,
       webhookUrl,
       webhookSecret: env.GITHUB_WEBHOOK_SECRET,
@@ -335,6 +362,10 @@ const createRepoForTrack = async (
       defaultBranch: created.defaultBranch,
     };
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      logger.warn({ userId, unusedRepo: repoResult.fullName }, 'Second starter repo for one track');
+      throw new ApiError(HTTP_STATUS.CONFLICT, TRACK_TAKEN);
+    }
     logger.error({ err: error }, 'Failed to persist starter repo to database');
     throw new ApiError(
       HTTP_STATUS.BAD_GATEWAY,
