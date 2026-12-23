@@ -433,3 +433,18 @@ model FeedbackMessage {
 
   @@index([createdAt])
 }
+
+/// Messages from the public contact form. The sender may have no account.
+model ContactMessage {
+  id        String    @id @default(uuid())
+  firstName String    @db.VarChar(80)
+  lastName  String    @db.VarChar(80)
+  email     String    @db.VarChar(254)
+  topic     String    @db.VarChar(20)
+  message   String    @db.VarChar(2000)
+  /// Empty when the email to support was not sent. Then a person must read it here.
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+}

@@ -233,3 +233,22 @@ export const feedbackLimiter = rateLimit({
         ),
       ),
 });
+
+// Contact form: 5 per hour per IP. It runs after validation, so a typing mistake costs nothing.
+export const contactLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) =>
+    res
+      .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+      .json(
+        new ErrorResponse(
+          HTTP_STATUS.TOO_MANY_REQUESTS,
+          'Too many messages. Please try again in one hour.',
+          [],
+          API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+        ),
+      ),
+});

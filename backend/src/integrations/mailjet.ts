@@ -55,6 +55,7 @@ export async function sendMailjetEmail(
             ...(escapedRecipientName ? { Name: escapedRecipientName } : {}),
           },
         ],
+        ...(payload.replyTo ? { ReplyTo: { Email: payload.replyTo } } : {}),
         Subject: payload.subject,
         TextPart: payload.text,
         HTMLPart: payload.html,
