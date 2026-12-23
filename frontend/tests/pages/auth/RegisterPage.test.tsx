@@ -84,6 +84,14 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         expect(loginLink).toBeInTheDocument();
         expect(loginLink).toHaveAttribute('href', '/login');
 
+        // Terms and Privacy open in a new tab, so the form is not lost
+        for (const [name, href] of [['Terms', '/terms'], ['Privacy Policy', '/privacy']] as const) {
+            const link = screen.getByRole('link', { name });
+            expect(link).toHaveAttribute('href', href);
+            expect(link).toHaveAttribute('target', '_blank');
+        }
+        expect(screen.getByRole('checkbox', { name: /i agree to the terms/i })).not.toBeChecked();
+
         // Success view not present
         expect(screen.queryByRole('heading', { name: /check your email/i })).not.toBeInTheDocument();
     });
@@ -98,6 +106,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
             expect(screen.getByText(/name must be at least 2 characters/i)).toBeInTheDocument();
             expect(screen.getByText(/email is required|enter a valid email/i)).toBeInTheDocument();
             expect(screen.getByText(/password must be at least 8 characters/i)).toBeInTheDocument();
+            expect(screen.getByText(/you must accept the terms/i)).toBeInTheDocument();
         });
 
         expect(apiRequestSpy).not.toHaveBeenCalled();
@@ -115,12 +124,18 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         fireEvent.change(screen.getByLabelText(/^name$/i), { target: { value: 'Taylor Dev' } });
         fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'taylor@example.com' } });
         fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password123' } });
+        fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
         const submitBtn = screen.getByRole('button', { name: /create account/i });
         fireEvent.click(submitBtn);
 
         await waitFor(() => {
             expect(screen.getByTestId('current-location')).toHaveTextContent('/verify-email?email=taylor%40example.com');
+        });
+
+        // The backend refuses a sign-up without this
+        expect(apiRequestSpy).toHaveBeenCalledWith('POST', '/auth/register', {
+            body: { name: 'Taylor Dev', email: 'taylor@example.com', password: 'password123', acceptTerms: true },
         });
 
         // Seeds queryKeys.me (D-10) and auth store
@@ -143,6 +158,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         fireEvent.change(nameInput, { target: { value: 'Taylor Dev' } });
         fireEvent.change(emailInput, { target: { value: 'taylor@example.com' } });
         fireEvent.change(passwordInput, { target: { value: 'password123' } });
+        fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
         const submitBtn = screen.getByRole('button', { name: /create account/i });
         fireEvent.click(submitBtn);
@@ -173,6 +189,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         fireEvent.change(nameInput, { target: { value: 'Taylor Dev' } });
         fireEvent.change(emailInput, { target: { value: 'taylor@example.com' } });
         fireEvent.change(passwordInput, { target: { value: 'password123' } });
+        fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
         const submitBtn = screen.getByRole('button', { name: /create account/i });
         fireEvent.click(submitBtn);
