@@ -2,6 +2,7 @@ import { Code, GitBranch } from 'lucide-react';
 import type { Ticket } from '@/types';
 import type { TicketPhaseInfo } from '@/lib/ticket-phase';
 import StatusBadge from '@/components/common/StatusBadge';
+import PageHeading from '@/components/common/PageHeading';
 
 export interface TicketHeaderProps {
   ticket: Ticket;
@@ -19,12 +20,9 @@ export default function TicketHeader({ ticket, phase }: TicketHeaderProps): Reac
         <span>{ticket.difficulty}</span>
         <StatusBadge domain="ticket_phase" phase={phase.key} />
       </div>
-      <h1
-        tabIndex={-1}
-        className="font-heading text-2xl font-medium tracking-tight text-balance outline-none md:text-3xl"
-      >
+      <PageHeading>
         {ticket.title}
-      </h1>
+      </PageHeading>
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         {ticket.repo?.fullName && (
           <span className="flex items-center gap-1.5">

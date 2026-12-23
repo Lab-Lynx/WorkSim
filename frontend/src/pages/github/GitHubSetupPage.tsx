@@ -33,6 +33,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import type { GitHubConnectionSummary } from '@/types';
+import PageHeading from '@/components/common/PageHeading';
 
 const RECENT_PR_LIMIT = 5;
 
@@ -140,18 +141,9 @@ export default function GitHubSetupPage(): React.JSX.Element {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div>
-        <h1
-          tabIndex={-1}
-          className="font-heading text-2xl font-medium tracking-tight text-foreground outline-none"
-        >
-          GitHub and repository
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your repositories are provisioned automatically for each ticket and kept in sync with your
-          submissions.
-        </p>
-      </div>
+      <PageHeading description="Your repositories are provisioned automatically for each ticket and kept in sync with your submissions.">
+        GitHub and repository
+      </PageHeading>
 
       <Card id="github-connection">
         <CardContent className="flex flex-col gap-4 py-2 sm:flex-row sm:items-center sm:justify-between">

@@ -18,6 +18,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import PageHeading from '@/components/common/PageHeading';
 
 function initials(name?: string) {
   if (!name) return 'WS';
@@ -71,15 +72,7 @@ export default function ExperienceProfilePage(): React.JSX.Element {
       <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <Avatar fallback={initials(name)} size="lg" />
-          <div className="flex flex-col gap-1">
-            <h1
-              tabIndex={-1}
-              className="font-heading text-2xl font-medium tracking-tight outline-none"
-            >
-              Your experience profile
-            </h1>
-            <p className="text-sm text-muted-foreground">{name}</p>
-          </div>
+          <PageHeading description={name}>Your experience profile</PageHeading>
         </div>
         <Badge variant="secondary" className="w-fit gap-1.5 self-start sm:self-auto">
           <Award className="size-3.5" />

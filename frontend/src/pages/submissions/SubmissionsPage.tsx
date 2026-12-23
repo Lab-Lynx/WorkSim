@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import type { SubmissionListItem, SubmissionStatus } from '@/types';
+import PageHeading from '@/components/common/PageHeading';
 
 const STATUS_LABEL: Record<SubmissionStatus, string> = {
   awaiting_ci: 'Waiting for CI',
@@ -162,9 +163,9 @@ export default function SubmissionsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <h1 tabIndex={-1} className="font-heading text-2xl font-medium tracking-tight outline-none">
+      <PageHeading>
         Submissions
-      </h1>
+      </PageHeading>
 
       {submissions.isLoading ? (
         <div role="status" aria-label="Loading submissions" className="space-y-4">
