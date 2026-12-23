@@ -1,25 +1,19 @@
-import { Router, type Response } from 'express';
+import { Router } from 'express';
+import * as feedbackController from '../controllers/feedback.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import { feedbackLimiter } from '../middlewares/rateLimiter.middleware.js';
-import asyncHandler from '../utils/asyncHandler.js';
-import { SuccessResponse } from '../utils/ApiResponse.js';
-import { HTTP_STATUS } from '../constants/index.js';
-import type { AuthRequest } from '../types/index.js';
+import validate from '../middlewares/validate.middleware.js';
+import { createFeedbackSchema } from '../validators/feedback.validators.js';
 
 const router = Router();
 
-// EP-55: POST /feedback
+// EP-55
 router.post(
   '/',
   authMiddleware,
   feedbackLimiter,
-  asyncHandler(async (_req: AuthRequest, res: Response) => {
-    res.status(HTTP_STATUS.CREATED).json(
-      new SuccessResponse(HTTP_STATUS.CREATED, 'Feedback received', {
-        received: true,
-      }),
-    );
-  }),
+  validate(createFeedbackSchema),
+  feedbackController.createFeedback,
 );
 
 export default router;
