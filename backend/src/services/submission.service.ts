@@ -56,6 +56,7 @@ const readFromGitHub = async <T>(read: () => Promise<T>): Promise<T> => {
       if (
         err.statusCode === HTTP_STATUS.BAD_REQUEST ||
         err.statusCode === HTTP_STATUS.FORBIDDEN ||
+        err.statusCode === HTTP_STATUS.CONFLICT ||
         err.statusCode === HTTP_STATUS.BAD_GATEWAY
       ) {
         throw err;
@@ -65,9 +66,9 @@ const readFromGitHub = async <T>(read: () => Promise<T>): Promise<T> => {
   }
 };
 
-const readBranchState = async (userId: string, branchName: string) => {
+const readBranchState = async (userId: string, ticketId: string, branchName: string) => {
   const branchState = await readFromGitHub(() =>
-    githubService.getBranchSubmissionState(userId, branchName),
+    githubService.getBranchSubmissionState(userId, ticketId, branchName),
   );
 
   if (Buffer.byteLength(branchState.diff, 'utf8') > env.DIFF_MAX_BYTES) {
@@ -103,9 +104,12 @@ export type SubmissionEvidence = {
 
 const captureEvidence = async (
   userId: string,
+  ticketId: string,
   input: { prNumber: number; headSha: string; previousHeadSha?: string },
 ): Promise<SubmissionEvidence> => {
-  const evidence = await readFromGitHub(() => githubService.getPullRequestEvidence(userId, input));
+  const evidence = await readFromGitHub(() =>
+    githubService.getPullRequestEvidence(userId, ticketId, input),
+  );
   return {
     title: clip(evidence.title, MAX_PR_TITLE_CHARS),
     description: clip(evidence.description, MAX_PR_DESCRIPTION_CHARS),
@@ -125,11 +129,12 @@ const captureEvidence = async (
  */
 const settleFinishedCi = async (
   userId: string,
-  submissionId: string,
-  headSha: string,
+  ticketId: string,
+  submission: { id: string; headSha: string },
 ): Promise<boolean> => {
+  const { id: submissionId, headSha } = submission;
   try {
-    const ci = await githubService.getCommitCiState(userId, headSha);
+    const ci = await githubService.getCommitCiState(userId, ticketId, headSha);
     if (ci.state === 'passed') {
       await applyCiResult(submissionId, { passed: true, runUrl: ci.runUrl });
       return true;
@@ -169,6 +174,7 @@ const mayCheckCi = (submissionId: string, now: number): boolean => {
  */
 const recoverWaitingSubmission = async (
   userId: string,
+  ticketId: string,
   row: { id: string; status: SubmissionStatus; headSha: string; updatedAt: Date },
 ): Promise<void> => {
   const waitsForCi = row.status === SubmissionStatus.awaiting_ci;
@@ -178,7 +184,7 @@ const recoverWaitingSubmission = async (
   const waited = now - row.updatedAt.getTime();
   if (waitsForCi) {
     if (waited < CI_CHECK_INTERVAL_MS || !mayCheckCi(row.id, now)) return;
-    if (await settleFinishedCi(userId, row.id, row.headSha)) return;
+    if (await settleFinishedCi(userId, ticketId, row)) return;
   }
   if (waited < env.SUBMISSION_CI_TIMEOUT_MS) return;
 
@@ -203,7 +209,6 @@ export const submitWork = async (
   ticketId: string,
 ): Promise<Submission> => {
   await githubService.assertGitHubConnected(userId);
-  await githubService.assertStarterRepo(userId);
 
   const ticket = await requireOwnedTicket(userId, ticketId);
 
@@ -231,8 +236,8 @@ export const submitWork = async (
   }
 
   // Read everything from GitHub before we write anything, so a failure here saves nothing.
-  const branchState = await readBranchState(userId, ticket.branchName);
-  const evidence = await captureEvidence(userId, {
+  const branchState = await readBranchState(userId, ticketId, ticket.branchName);
+  const evidence = await captureEvidence(userId, ticketId, {
     prNumber: branchState.prNumber,
     headSha: branchState.headSha,
     previousHeadSha,
@@ -266,7 +271,7 @@ export const submitWork = async (
       });
     });
 
-    void settleFinishedCi(userId, created.id, created.headSha);
+    void settleFinishedCi(userId, ticketId, created);
     return created;
   } catch (err) {
     if (err instanceof ApiError) throw err;
@@ -302,7 +307,7 @@ export const getSubmission = async (
     where: { ticketId_attempt: { ticketId, attempt } },
     select: { id: true, status: true, headSha: true, updatedAt: true },
   });
-  if (waiting) await recoverWaitingSubmission(userId, waiting);
+  if (waiting) await recoverWaitingSubmission(userId, ticketId, waiting);
 
   const row = await prisma.submission.findUnique({
     where: { ticketId_attempt: { ticketId, attempt } },
@@ -336,7 +341,7 @@ export const getSubmission = async (
     throw new ApiError(HTTP_STATUS.NOT_FOUND, SUBMISSION_NOT_FOUND);
   }
 
-  const repo = await githubService.getStarterRepoSummary(userId);
+  const repo = await githubService.getTicketRepo(ticketId);
 
   return serializeSubmission(
     {
@@ -402,12 +407,12 @@ export const retrySubmission = async (
   if (!ticket.branchName) {
     throw new ApiError(HTTP_STATUS.CONFLICT, WRONG_TICKET_STATE);
   }
-  const branchState = await readBranchState(userId, ticket.branchName);
+  const branchState = await readBranchState(userId, ticketId, ticket.branchName);
   const first =
     attempt === 2
       ? await prisma.submission.findUnique({ where: { ticketId_attempt: { ticketId, attempt: 1 } } })
       : null;
-  const evidence = await captureEvidence(userId, {
+  const evidence = await captureEvidence(userId, ticketId, {
     prNumber: branchState.prNumber,
     headSha: branchState.headSha,
     previousHeadSha: first?.headSha,
@@ -435,7 +440,7 @@ export const retrySubmission = async (
     where: { id: existing.id },
   });
 
-  void settleFinishedCi(userId, row.id, row.headSha);
+  void settleFinishedCi(userId, ticketId, row);
   return row;
 };
 
@@ -479,15 +484,19 @@ export const listSubmissions = async (userId: string): Promise<SubmissionListIte
           createdAt: true,
         },
       },
-      ticket: { select: { id: true, branchName: true, content: true } },
+      ticket: {
+        select: {
+          id: true,
+          branchName: true,
+          content: true,
+          starterRepo: { select: { fullName: true, defaultBranch: true } },
+        },
+      },
     },
   });
 
-  if (rows.length === 0) return [];
-
-  const repo = await githubService.getStarterRepoSummary(userId);
-
-  return rows.map((row) => {
+  return Promise.all(rows.map(async (row) => {
+    const repo = row.ticket.starterRepo ?? (await githubService.getTicketRepo(row.ticket.id));
     const content =
       row.ticket.content && typeof row.ticket.content === 'object' && !Array.isArray(row.ticket.content)
         ? (row.ticket.content as { title?: string; category?: string })
@@ -518,5 +527,5 @@ export const listSubmissions = async (userId: string): Promise<SubmissionListIte
       },
       baseBranch: repo?.defaultBranch ?? null,
     };
-  });
+  }));
 };

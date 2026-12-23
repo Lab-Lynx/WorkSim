@@ -282,7 +282,7 @@ describeDb('submission-pipeline (Doc 9 §9.3.12)', () => {
       where: { ticketId_attempt: { ticketId, attempt: 1 } },
     });
     expect(row.diff).toBe(branchState.diff);
-    await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(user.id, row.headSha));
+    await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(user.id, ticketId, row.headSha));
     expect(startSubmissionPipeline).not.toHaveBeenCalled();
   });
 

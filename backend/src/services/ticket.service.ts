@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Prisma, TicketStatus } from '@prisma/client';
+import { Prisma, TicketStatus, type StarterTemplate } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
@@ -19,6 +19,7 @@ const ACTIVE_STATUSES: TicketStatus[] = [
 export type TicketRecord = {
   id: string;
   userId: string;
+  starterRepoId: string | null;
   templateKey: string;
   status: TicketStatus;
   content: TicketContent;
@@ -39,6 +40,7 @@ const asTicketContent = (value: Prisma.JsonValue): TicketContent => {
 const toTicketRecord = (row: {
   id: string;
   userId: string;
+  starterRepoId: string | null;
   templateKey: string;
   status: TicketStatus;
   content: Prisma.JsonValue;
@@ -65,14 +67,15 @@ const findActiveTicket = async (userId: string) =>
 
 /**
  * Assign the next ticket (EP-23 / Doc 8 assignNextTicket).
- * Order: access → connection → repo → active check → template → generate → branch → insert.
+ * Order: access → connection → repo (of the chosen track) → active check → template → generate → branch → insert.
  */
 export const assignNextTicket = async (
   userId: string,
+  starterTemplate?: StarterTemplate,
   now: Date = new Date(),
 ): Promise<TicketRecord> => {
   await githubService.assertGitHubConnected(userId);
-  const repo = await githubService.assertStarterRepo(userId);
+  const repo = await githubService.pickStarterRepo(userId, starterTemplate);
 
   const active = await findActiveTicket(userId);
   if (active) {
@@ -97,7 +100,7 @@ export const assignNextTicket = async (
     );
   }
 
-  const selection = await ticketGeneration.selectNextTicketTemplate(userId);
+  const selection = await ticketGeneration.selectNextTicketTemplate(userId, repo.starterTemplate);
   const template = ticketGeneration.loadTicketTemplate(selection.templateKey);
 
   let content: TicketContent;
@@ -121,7 +124,7 @@ export const assignNextTicket = async (
   const branchName = buildBranchName(template.key);
 
   try {
-    await githubService.createTicketBranch(userId, branchName, repo.defaultBranch);
+    await githubService.createTicketBranch(userId, repo, branchName);
   } catch (err) {
     if (err instanceof ApiError) throw err;
     throw new ApiError(
@@ -134,6 +137,7 @@ export const assignNextTicket = async (
     const created = await prisma.ticket.create({
       data: {
         userId,
+        starterRepoId: repo.id,
         templateKey: template.key,
         status: TicketStatus.assigned,
         content: {
@@ -213,6 +217,7 @@ export const getTicketById = async (
   const row = await prisma.ticket.findFirst({
     where: { id: ticketId, userId },
     include: {
+      starterRepo: { select: { fullName: true, defaultBranch: true } },
       submissions: {
         orderBy: { attempt: 'asc' },
         include: { evaluation: true },
@@ -223,11 +228,6 @@ export const getTicketById = async (
   if (!row) {
     throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Ticket not found');
   }
-
-  const repo = await prisma.starterRepo.findUnique({
-    where: { userId },
-    select: { fullName: true, defaultBranch: true },
-  });
 
   return {
     ticket: toTicketRecord(row),
@@ -254,7 +254,7 @@ export const getTicketById = async (
           }
         : null,
     })),
-    repo,
+    repo: row.starterRepo ?? (await githubService.getTicketRepo(row.id)),
   };
 };
 
@@ -282,7 +282,6 @@ export const abandonTicket = async (
   ticketId: string,
 ): Promise<{ abandonedTicketId: string; newTicket: TicketRecord | null }> => {
   await githubService.assertGitHubConnected(userId);
-  await githubService.assertStarterRepo(userId);
 
   const existing = await prisma.ticket.findFirst({ where: { id: ticketId, userId } });
   if (!existing) {
@@ -318,7 +317,9 @@ export const abandonTicket = async (
 
   let newTicket: TicketRecord | null = null;
   try {
-    newTicket = await assignNextTicket(userId);
+    // The next ticket stays on the same track.
+    const repo = await githubService.getTicketRepo(ticketId);
+    newTicket = await assignNextTicket(userId, repo?.starterTemplate);
   } catch {
     // Abandon stands even if replacement fails (Doc 5 A-31 / EP-27).
     newTicket = null;

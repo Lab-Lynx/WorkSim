@@ -684,12 +684,13 @@ This relies on the browser sending the login cookie on this cross-site redirect,
   "data": {
     "connected": true,
     "githubLogin": "string | null",
-    "repo": "Repo | null"
+    "repo": "Repo | null",
+    "repos": ["Repo"]
   }
 }
 ```
 
-`githubLogin` is `null` when not connected. `repo` is `null` until EP-22 has run, and it stays visible after a disconnect because the repo record survives (A-07).
+`githubLogin` is `null` when not connected. `repos` has at most one repo for each track, the oldest first. `repo` is the first of them, kept for older clients, and `null` until EP-22 has run. Both stay visible after a disconnect because the repo records survive (A-07).
 
 **Error responses:** 401 no session.
 
@@ -714,13 +715,13 @@ This relies on the browser sending the login cookie on this cross-site redirect,
 
 #### EP-22 · POST /github/repo
 
-**Purpose:** Create the user's single repo from a starter template in their GitHub account (FR-27). One repo per user. After the repo is successfully created, the platform registers a `workflow_run` webhook on that repo pointed at EP-33 (`POST /webhooks/github`), using the `write:repo_hook` scope granted at connect time (Q-08 resolved).
+**Purpose:** Create a repo from a starter template in the user's GitHub account (FR-27). One repo for each track, so at most three. After the repo is successfully created, the platform registers a `workflow_run` webhook on that repo pointed at EP-33 (`POST /webhooks/github`), using the `write:repo_hook` scope granted at connect time (Q-08 resolved).
 
 **Request body:**
 ```json
 {
   "starterTemplate": "react | node_express | django",
-  "repoName": "string, optional, default \"work-simulator\""
+  "repoName": "string, optional. Default: \"work-simulator\" for the first repo, then \"work-simulator-<track>\""
 }
 ```
 
@@ -741,7 +742,9 @@ This relies on the browser sending the login cookie on this cross-site redirect,
 | 400 | Validation failure (e.g. unsupported template) | field-specific |
 | 403 | GitHub not connected | "GitHub is not connected. Connect GitHub to continue" |
 | 403 | GitHub rejected the stored token (the connection row is deleted, FR-29) | "Your GitHub connection is no longer valid. Reconnect GitHub to continue" |
-| 409 | User already has a repo | "You already have a starter repository" |
+| 409 | User already has a repo for this track | "You already have a repository for this track" |
+| 409 | The same repo is being created by another request | "Your repository for this track is already being created" |
+| 409 | The repo of another track has this name | "Another track already uses a repository named '<repoName>'. Choose another name" |
 | 409 | A repo with that name already exists in the user's GitHub account (FR-28) | "A repository named '<repoName>' already exists in your GitHub account. Choose another name or delete it, then try again" |
 | 502 | GitHub API error creating the repo or registering the webhook (FR-28) | "GitHub could not create the repository, please try again" |
 
@@ -755,15 +758,19 @@ If the repo is created but webhook registration fails, the endpoint must not rep
 
 #### EP-23 · POST /tickets
 
-**Purpose:** Assign the user's next ticket (FR-30). Only one active ticket exists at a time (DR-01).
+**Purpose:** Assign the user's next ticket (FR-30). Only one active ticket exists at a time, over all tracks (DR-01).
 
 **Behavior:**
-1. The server picks a ticket template (selection rule: doc 15 §15.4, FR-83).
-2. Gemini fills in the specific wording inside the template's fixed structure (FR-31).
-3. The platform creates the ticket's branch in the user's repo from `defaultBranch`.
-4. The `Ticket` row is created with status `assigned`. It is created only if both earlier steps succeeded.
+1. The server picks the repo: the one of `starterTemplate`, or else the repo of the last ticket, or else the oldest repo.
+2. It picks a ticket template of that track (selection rule: doc 15 §15.4, FR-83).
+3. Gemini fills in the specific wording inside the template's fixed structure (FR-31).
+4. The platform creates the ticket's branch in that repo from `defaultBranch`.
+5. The `Ticket` row is created with status `assigned` and the repo. It is created only if both earlier steps succeeded.
 
-**Request body:** none.
+**Request body:** optional.
+```json
+{ "starterTemplate": "react | node_express | django, optional" }
+```
 
 **Success response — 201:**
 ```json
@@ -781,7 +788,9 @@ If the repo is created but webhook registration fails, the endpoint must not rep
 |---|---|---|
 | 402 | No free tickets left and no active pass (FR-15) | "You have used your 3 free tickets. An active subscription is required to continue" |
 | 403 | GitHub not connected, or the token is no longer valid | as EP-22 |
+| 400 | Unknown track | field-specific |
 | 409 | No repo yet | "Create your starter repository before requesting a ticket" |
+| 409 | No repo for the asked track | "Create a repository for this track first" |
 | 409 | User already has an active ticket (FR-34) | "You already have an active ticket" |
 | 502 | Ticket wording generation failed | "Could not generate a ticket, please try again" |
 | 502 | Branch creation failed | "Could not create the ticket branch on GitHub, please try again" |
@@ -857,7 +866,7 @@ If the repo is created but webhook registration fails, the endpoint must not rep
 
 #### EP-27 · POST /tickets/:ticketId/abandon
 
-**Purpose:** Abandon the ticket and immediately issue a new one (FR-35). Only possible while the ticket is `assigned` or `in_progress` (before any submission). The abandoned row and its mentor history are kept, and its branch stays in the user's repo (A-31). No body.
+**Purpose:** Abandon the ticket and immediately issue a new one on the same track (FR-35). Only possible while the ticket is `assigned` or `in_progress` (before any submission). The abandoned row and its mentor history are kept, and its branch stays in the user's repo (A-31). No body.
 
 If the abandon succeeds but issuing the new ticket fails (any of the failures in EP-23), the abandon stands and `newTicket` is `null`. The user can call EP-23.
 
@@ -1109,7 +1118,7 @@ Numbering continues from doc 4 (A-01 to A-18). Correct any that are wrong before
 | A-21 | Use case links are the real `UC-##` IDs from doc 3. File ownership is in doc 7 | 5.2, all endpoints |
 | A-22 | **Replaced.** Only EP-23 needs a pass, after 3 free tickets (FR-15). The old rule put a "+ Sub" gate on most endpoints | 5.1 |
 | A-23 | Status code meanings are fixed in 5.1: 402 = paid access needed, 403 = GitHub reconnect needed, 401 only for session problems, 410 = expired/used link | 5.1 |
-| A-24 | The repo name is optional in EP-22 and defaults to `work-simulator`. A name collision returns a 409 telling the user to choose another name (FR-28) | EP-22 |
+| A-24 | The repo name is optional in EP-22 and defaults to `work-simulator`, and to `work-simulator-<track>` when the user already has a repo. A name collision returns a 409 telling the user to choose another name (FR-28) | EP-22 |
 | A-25 | `assigned → in_progress` happens through an explicit start endpoint. Doc 2 does not say what triggers it | EP-26 |
 | A-26 | The ticket moves to `submitted_v1` or `resubmitted` when the submission is created, not when feedback arrives. Doc 2's "(feedback given)" note is read as `Submission.status = completed`. This matches "abandon only before submission" | EP-30 |
 | A-27 | The platform opens the PR at first submission if none exists for the ticket branch, and reuses an existing open one. Attempt 2 reuses the same PR and branch | EP-30 |
