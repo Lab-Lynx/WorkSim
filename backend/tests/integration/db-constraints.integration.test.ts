@@ -437,13 +437,24 @@ describeDb('db-constraints (Doc 9 §9.3.7)', () => {
       prisma.starterRepo.create({
         data: {
           userId: user.id,
-          starterTemplate: StarterTemplate.django,
+          starterTemplate: StarterTemplate.react,
           githubRepoId: `other-${randomUUID()}`,
           fullName: 'alice/other',
           defaultBranch: 'main',
         },
       }),
     ).rejects.toBeTruthy();
+
+    // One repository for each track, so another track is fine.
+    await prisma.starterRepo.create({
+      data: {
+        userId: user.id,
+        starterTemplate: StarterTemplate.django,
+        githubRepoId: `django-${randomUUID()}`,
+        fullName: 'alice/django',
+        defaultBranch: 'main',
+      },
+    });
 
     const otherUser = await createUser();
     await expect(

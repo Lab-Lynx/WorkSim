@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   abandonTicketParamsSchema,
+  assignTicketSchema,
   getTicketParamsSchema,
   startTicketParamsSchema,
 } from '../../src/validators/ticket.validators.js';
@@ -21,5 +22,11 @@ describe('ticket.validators', () => {
     await expect(
       getTicketParamsSchema.parseAsync({ params: { ticketId: 'not-a-uuid' } }),
     ).rejects.toBeTruthy();
+  });
+
+  it('assignTicketSchema takes no body, an empty body, or a known track', () => {
+    const parse = (body?: unknown) => assignTicketSchema.safeParse({ body }).success;
+    expect([parse(), parse({}), parse({ starterTemplate: 'django' })]).toEqual([true, true, true]);
+    expect(parse({ starterTemplate: 'rails' })).toBe(false);
   });
 });

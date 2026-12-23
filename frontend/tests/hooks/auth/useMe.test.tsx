@@ -7,6 +7,7 @@ import * as apiClient from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
 import { ME_STALE_TIME_MS } from '@/config/app.config';
+import { useAuthStore } from '@/store/auth.store';
 import type { User } from '@/types';
 
 function createWrapper(client: QueryClient) {
@@ -198,5 +199,12 @@ describe('useMe hook (doc 10 §10.6; EP-11; doc 11 §11.2.4)', () => {
 
     expect(result.current.isLoading).toBe(false);
     expect(apiRequestSpy).not.toHaveBeenCalled();
+  });
+
+  it('fills the user store, which is empty after a page reload', async () => {
+    useAuthStore.setState({ user: null });
+    apiRequestSpy.mockResolvedValue({ statusCode: 200, message: '', data: { user: mockUser } });
+    renderHook(() => useMe(), { wrapper: createWrapper(queryClient) });
+    await waitFor(() => expect(useAuthStore.getState().user).toEqual(mockUser));
   });
 });

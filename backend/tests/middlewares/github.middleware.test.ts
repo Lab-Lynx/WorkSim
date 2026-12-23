@@ -3,12 +3,12 @@ import { HTTP_STATUS } from '../../src/constants/index.js';
 import ApiError from '../../src/utils/ApiError.js';
 
 const gitHubConnectionFindUnique = vi.fn();
-const starterRepoFindUnique = vi.fn();
+const starterRepoFindFirst = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
     gitHubConnection: { findUnique: gitHubConnectionFindUnique },
-    starterRepo: { findUnique: starterRepoFindUnique },
+    starterRepo: { findFirst: starterRepoFindFirst },
   },
 }));
 
@@ -137,7 +137,7 @@ describe('github.middleware (Doc 8 §8.14, Doc 9 §9.2.15)', () => {
 
   describe('requireStarterRepo', () => {
     it('requireStarterRepo — repo exists: calls next() when repo row exists', async () => {
-      starterRepoFindUnique.mockResolvedValue({
+      starterRepoFindFirst.mockResolvedValue({
         id: 'repo-1',
         userId: 'user-repo-1',
         githubRepoId: 98765,
@@ -153,7 +153,7 @@ describe('github.middleware (Doc 8 §8.14, Doc 9 §9.2.15)', () => {
 
       await requireStarterRepo(req as never, res as never, next);
 
-      expect(starterRepoFindUnique).toHaveBeenCalledWith({
+      expect(starterRepoFindFirst).toHaveBeenCalledWith({
         where: { userId: 'user-repo-1' },
       });
       expect(next).toHaveBeenCalledTimes(1);
@@ -161,14 +161,14 @@ describe('github.middleware (Doc 8 §8.14, Doc 9 §9.2.15)', () => {
     });
 
     it('requireStarterRepo — no repo: next receives ApiError(409, "Create your starter repository before requesting a ticket")', async () => {
-      starterRepoFindUnique.mockResolvedValue(null);
+      starterRepoFindFirst.mockResolvedValue(null);
       const req = { user: { id: 'user-norepo-2', role: 'user' } };
       const res = mockRes();
       const next = vi.fn();
 
       await requireStarterRepo(req as never, res as never, next);
 
-      expect(starterRepoFindUnique).toHaveBeenCalledWith({
+      expect(starterRepoFindFirst).toHaveBeenCalledWith({
         where: { userId: 'user-norepo-2' },
       });
       expect(next).toHaveBeenCalledTimes(1);
@@ -188,7 +188,7 @@ describe('github.middleware (Doc 8 §8.14, Doc 9 §9.2.15)', () => {
 
       await requireStarterRepo(req as never, res as never, next);
 
-      expect(starterRepoFindUnique).not.toHaveBeenCalled();
+      expect(starterRepoFindFirst).not.toHaveBeenCalled();
       expect(next).toHaveBeenCalledTimes(1);
       const errorArg = next.mock.calls[0][0];
       expect(errorArg).toBeInstanceOf(ApiError);
@@ -198,7 +198,7 @@ describe('github.middleware (Doc 8 §8.14, Doc 9 §9.2.15)', () => {
 
     it('requireStarterRepo — forwards DB errors to next', async () => {
       const dbError = new Error('Database query failed');
-      starterRepoFindUnique.mockRejectedValue(dbError);
+      starterRepoFindFirst.mockRejectedValue(dbError);
       const req = { user: { id: 'user-err-repo', role: 'user' } };
       const res = mockRes();
       const next = vi.fn();

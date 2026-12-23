@@ -7,24 +7,30 @@ import {
 import { apiRequest } from '@/lib/api/client';
 import type { ApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
-import type { Ticket, TicketWithSubmissions } from '@/types';
+import type { StarterTemplate, Ticket, TicketWithSubmissions } from '@/types';
 
 export type { Ticket };
 
+/** The track. Without it the server takes the track of the last ticket. */
+type AssignTicketInput = StarterTemplate | void;
+
 export type UseAssignTicketOptions = Omit<
-  UseMutationOptions<Ticket, ApiError, void>,
+  UseMutationOptions<Ticket, ApiError, AssignTicketInput>,
   'mutationFn'
 >;
 
 export function useAssignTicket(
   options?: UseAssignTicketOptions
-): UseMutationResult<Ticket, ApiError, void> {
+): UseMutationResult<Ticket, ApiError, AssignTicketInput> {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (): Promise<Ticket> => {
-      // EP-23 POST /tickets with no body (no template choice, Q-09; long timeout applied inside apiRequest)
-      const response = await apiRequest<{ ticket: Ticket }>('POST', '/tickets');
+    mutationFn: async (starterTemplate): Promise<Ticket> => {
+      // EP-23 POST /tickets. The user can choose the track, not the template (Q-09).
+      // The long timeout is applied inside apiRequest.
+      const response = starterTemplate
+        ? await apiRequest<{ ticket: Ticket }>('POST', '/tickets', { body: { starterTemplate } })
+        : await apiRequest<{ ticket: Ticket }>('POST', '/tickets');
       return response.data.ticket;
     },
     retry: false,

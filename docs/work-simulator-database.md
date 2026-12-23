@@ -28,7 +28,7 @@ This becomes `prisma/schema.prisma` almost line for line, so it is written as Pr
 | EmailVerificationToken | One-time email verification link | FR-05, FR-06 |
 | PasswordResetToken | One-time password reset link | FR-07, FR-08 |
 | GitHubConnection | The user's GitHub OAuth link (token + account identity) | FR-25, FR-26, FR-29 |
-| StarterRepo | The single repo created for the user from a starter template | FR-27, FR-28 |
+| StarterRepo | The repos created for the user from the starter templates, one for each track | FR-27, FR-28 |
 | Subscription | Chapa subscription state and paid-access window | FR-15, FR-20, FR-21, FR-22 |
 | Payment | One row per Chapa payment attempt; also the billing history | FR-16 – FR-19, FR-22, FR-23 |
 | Ticket | One assigned ticket and its lifecycle state | FR-30 – FR-36 |
@@ -126,8 +126,8 @@ A row existing means "connected". Disconnecting (FR-26) or discovering a revoked
 | Field | Type | Constraints | Notes |
 |---|---|---|---|
 | id | String (UUID) | PK, default `uuid()` | |
-| userId | String | FK → User.id, unique, required | One repo per user (confirmed) |
-| starterTemplate | StarterTemplate | required | Chosen once, at first ticket (FR-27) |
+| userId | String | FK → User.id, required | |
+| starterTemplate | StarterTemplate | required, unique with `userId` | The track. One repo per user and track (FR-27) |
 | githubRepoId | String | unique, required | GitHub's repo ID as a string |
 | fullName | String | required | `owner/name` |
 | defaultBranch | String | required | Base branch for ticket PRs |
@@ -173,6 +173,7 @@ Payment history (FR-23) is this table. No card numbers, tokens or other payment 
 |---|---|---|---|
 | id | String (UUID) | PK, default `uuid()` | |
 | userId | String | FK → User.id, required | |
+| starterRepoId | String? | FK → StarterRepo.id, nullable | The repo where the work happens. Empty only for old tickets of users without a repo |
 | templateKey | String | required | Key of a team-authored template file in the codebase. Not a FK (A-10) |
 | status | TicketStatus | required, default `assigned` | Enum, not a free string |
 | content | Json | required | Snapshot of the ticket as shown to the user: title, scenario, acceptance criteria, test checklist, plus category/difficulty/touched files copied from the template at assignment. Exact shape belongs to doc 5 (A-10) |
@@ -241,7 +242,8 @@ The five score fields are all `null` on attempt 1 and all filled on attempt 2 (D
 | User | EmailVerificationToken | 1 : many | `EmailVerificationToken.userId` |
 | User | PasswordResetToken | 1 : many | `PasswordResetToken.userId` |
 | User | GitHubConnection | 1 : 0..1 | `GitHubConnection.userId` unique |
-| User | StarterRepo | 1 : 0..1 | `StarterRepo.userId` unique |
+| User | StarterRepo | 1 : 0..3 | `StarterRepo.userId`, unique with `starterTemplate` |
+| StarterRepo | Ticket | 1 : many | `Ticket.starterRepoId` (nullable, for old tickets of users without a repo) |
 | User | Subscription | 1 : many (history) | `Subscription.userId`; at most one `active`/`past_due` row (DR-02) |
 | User | Payment | 1 : many | `Payment.userId` |
 | Subscription | Payment | 1 : many | `Payment.subscriptionId` (nullable) |
@@ -250,7 +252,7 @@ The five score fields are all `null` on attempt 1 and all filled on attempt 2 (D
 | Ticket | Submission | 1 : 0..2 | `Submission.ticketId`, unique with `attempt` (DR-03) |
 | Submission | Evaluation | 1 : 0..1 | `Evaluation.submissionId` unique |
 
-There is deliberately no direct `Ticket` → `StarterRepo` link. With one repo per user, the repo is reached through `Ticket.userId` → `StarterRepo.userId`.
+A ticket keeps its own repo in `Ticket.starterRepoId`. Submissions, CI results and webhooks use that repo, never "the repo of the user".
 
 ### 4.3.2 ER diagram
 
@@ -440,7 +442,7 @@ Each assumption is one the attached docs do not settle. Correct any that are wro
 | A-06 | The GitHub token is stored encrypted at rest (doc 2 says "never logged" but not "encrypted"). No refresh-token fields exist, which assumes a token that does not expire unless revoked. If the team uses an expiring-token GitHub integration, add refresh and expiry fields | `GitHubConnection` |
 | A-07 | A `GitHubConnection` row existing means "connected". Disconnecting or detecting a revoked token deletes the row. Repo and submission records survive | FR-26, FR-29 |
 | A-08 | `githubUserId` is not unique, so one GitHub account can be linked to more than one platform account | `GitHubConnection` |
-| A-09 | The starter template is chosen once per user, when the repo is created. Changing it afterwards is not supported in V1 | `StarterRepo` |
+| A-09 | The starter template is chosen when a repo is created and cannot change afterwards. For another track the user creates another repo | `StarterRepo` |
 | A-10 | Template **structure** lives in code, but the AI-written wording for a specific ticket is per-ticket data. It is stored as a snapshot in `Ticket.content`, because generation is not repeatable and past tickets must stay viewable (FR-36). This goes one step beyond "the DB stores only a template key" | `Ticket.content` |
 | A-11 | Abandoning keeps the row with status `abandoned` and issues a new ticket (see 4.9 for the FR-35 wording change) | `Ticket` |
 | A-12 | Exactly two submission attempts per ticket. A pipeline error sets `status = failed` on the same row, and a retry re-runs it. A retry is not a new attempt | `Submission` |

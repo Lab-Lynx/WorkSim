@@ -21,7 +21,7 @@ describe('github.validators', () => {
     expect(result.success).toBe(false);
   });
 
-  it('defaults repoName if omitted', () => {
+  it('leaves repoName empty if omitted, so the service picks a free one', () => {
     const result = createStarterRepoSchema.safeParse({
       body: {
         starterTemplate: 'node_express',
@@ -29,7 +29,7 @@ describe('github.validators', () => {
     });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.body.repoName).toBe('work-simulator');
+      expect(result.data.body.repoName).toBeUndefined();
     }
   });
 

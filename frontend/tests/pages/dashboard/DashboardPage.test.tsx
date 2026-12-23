@@ -80,6 +80,7 @@ const incompleteProgress: SetupProgress = {
   setupComplete: false,
   canGetTicket: false,
   needsPass: false,
+  tracks: [],
 };
 
 const readyProgress: SetupProgress = {
@@ -88,6 +89,7 @@ const readyProgress: SetupProgress = {
   setupComplete: true,
   canGetTicket: true,
   needsPass: false,
+  tracks: [],
 };
 
 function renderDashboard(queryClient = new QueryClient()) {
@@ -148,6 +150,21 @@ describe('DashboardPage (FE-082)', () => {
       expect(mocks.assignTicket).toHaveBeenCalledOnce();
       expect(screen.getByText('Ticket workspace')).toBeInTheDocument();
     });
+  });
+
+  it('asks for a ticket of the chosen track when there is more than one repository', async () => {
+    mocks.useSetupProgress.mockReturnValue({
+      ...readyProgress,
+      tracks: ['react', 'django'],
+      retry: vi.fn(),
+    });
+    mocks.assignTicket.mockResolvedValue(ticket);
+    renderDashboard();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Django' }));
+    fireEvent.click(screen.getByRole('button', { name: /get your next ticket/i }));
+
+    await waitFor(() => expect(mocks.assignTicket).toHaveBeenCalledWith('django'));
   });
 
   it('keeps a 402 assignment error inline with a billing link', async () => {
