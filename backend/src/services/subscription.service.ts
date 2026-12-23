@@ -3,7 +3,13 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { FREE_TICKET_LIMIT, HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
-import { PaymentProvider, PaymentStatus, SubscriptionStatus } from '@prisma/client';
+import {
+  PaymentProvider,
+  PaymentStatus,
+  SubscriptionStatus,
+  type Prisma,
+  type Subscription,
+} from '@prisma/client';
 import { getCheckoutProvider, isCheckoutEnabled } from '../integrations/payments/checkout-provider.js';
 import logger from '../utils/logger.js';
 import { settleChapaPayment } from './payment-settlement.service.js';
@@ -33,6 +39,65 @@ export interface FreeTicketUsage {
   used: number;
   remaining: number;
 }
+
+/** When the user's pass ends, or null if there is no active pass. */
+export const getActivePassEnd = async (
+  userId: string,
+  now: Date = new Date(),
+): Promise<Date | null> => {
+  const live = await prisma.subscription.findFirst({
+    where: { userId, currentPeriodEnd: { gt: now } },
+    orderBy: { currentPeriodEnd: 'desc' },
+    select: { currentPeriodEnd: true },
+  });
+  return live?.currentPeriodEnd ?? null;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Makes other transactions that also lock this user wait until this one ends. */
+export const lockUser = async (tx: Prisma.TransactionClient, userId: string): Promise<void> => {
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+};
+
+/**
+ * Give the user one pass length for this payment: from now, or from the end of a pass that is still
+ * running (FR-66, A-84). Always call it inside the transaction that marks the payment as succeeded.
+ * The lock stops two payments at the same moment from both extending the same old date.
+ */
+export const startOrExtendPass = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  paymentId: string,
+  now: Date = new Date(),
+): Promise<Subscription> => {
+  await lockUser(tx, userId);
+  const live = await tx.subscription.findFirst({
+    where: { userId, currentPeriodEnd: { gt: now } },
+    orderBy: { currentPeriodEnd: 'desc' },
+  });
+  // An ended pass keeps its status, and the database allows one active or past_due row per user
+  // (DR-02). So that row is used again instead of adding a second one.
+  const open = await tx.subscription.findFirst({
+    where: {
+      userId,
+      status: { in: [SubscriptionStatus.active, SubscriptionStatus.past_due] },
+    },
+  });
+  const current = open ?? live;
+  const start = live?.currentPeriodEnd ?? now;
+  const data = {
+    status: SubscriptionStatus.active,
+    currentPeriodEnd: new Date(start.getTime() + env.PASS_DURATION_DAYS * DAY_MS),
+    canceledAt: null,
+    // A new end date needs a new reminder.
+    renewalReminderSentAt: null,
+    payments: { connect: { id: paymentId } },
+  };
+  return current
+    ? tx.subscription.update({ where: { id: current.id }, data })
+    : tx.subscription.create({ data: { ...data, user: { connect: { id: userId } } } });
+};
 
 /**
  * Free-trial usage: every ticket ever assigned counts, including abandoned ones,

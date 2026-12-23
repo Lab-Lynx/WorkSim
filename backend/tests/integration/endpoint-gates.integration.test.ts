@@ -1098,7 +1098,9 @@ describeDb('Doc 9 §9.3.13 endpoint-gates table-driven test', () => {
               amount: 450.0,
               currency: 'ETB',
               status: 'pending',
-              chapaTxRef: `tx_${randomUUID()}`,
+              provider: 'manual_cbe',
+              intentCode: `T-${randomUUID().slice(0, 8)}`,
+              expiresAt: new Date(Date.now() + 60 * 60 * 1000),
             },
           });
           resourceId = payment.id;

@@ -871,7 +871,9 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
             amount: 450.0,
             currency: 'ETB',
             status: 'pending',
-            chapaTxRef: `tx_${randomUUID()}`,
+            provider: 'manual_cbe',
+            intentCode: `T-${randomUUID().slice(0, 8)}`,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
           },
         });
 
@@ -907,7 +909,9 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
             amount: 450.0,
             currency: 'ETB',
             status: 'pending',
-            chapaTxRef: `tx_${randomUUID()}`,
+            provider: 'manual_cbe',
+            intentCode: `T-${randomUUID().slice(0, 8)}`,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
           },
         });
 
@@ -939,12 +943,20 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
             amount: 450.0,
             currency: 'ETB',
             status: 'pending',
-            chapaTxRef: `tx_${randomUUID()}`,
+            provider: 'manual_cbe',
+            intentCode: `T-${randomUUID().slice(0, 8)}`,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
           },
         });
 
-        // Doc 14 §14.6: 30 per hour per IP. The per-user limit (5 per hour, TC-42)
-        // needs stored payment attempts, which do not exist yet.
+        // The 30 per hour per IP limit (Doc 14 §14.6). The per-user limit of 5 answers 429 much
+        // earlier (TC-42), so switch it off here.
+        const { env } = await import('../../src/config/env.js');
+        const perHour = env.PAYMENT_VERIFY_MAX_PER_HOUR;
+        env.PAYMENT_VERIFY_MAX_PER_HOUR = 1000;
+        env.PAYMENT_VERIFY_MAX_PER_DAY = 1000;
+        const { setManualVerifier } = await import('../../src/integrations/payments/verifier-runner.js');
+        setManualVerifier({ verify: async () => ({ outcome: 'not_found' }) });
         const responses: number[] = [];
         for (let i = 0; i < 31; i++) {
           const res = await api('POST', `/payments/intents/${payment.id}/verify`, {
@@ -953,6 +965,10 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
           });
           responses.push(res.status);
         }
+
+        env.PAYMENT_VERIFY_MAX_PER_HOUR = perHour;
+        env.PAYMENT_VERIFY_MAX_PER_DAY = 20;
+        setManualVerifier(null);
 
         expect(responses.slice(0, 30)).not.toContain(429);
         // The 31st request is throttled with 429 TOO_MANY_ATTEMPTS
@@ -1107,10 +1123,21 @@ describeDb('Doc 9 §9.3.14 & Doc 8 §8.19 Security Integration Tests', () => {
         const user = await createFullyProvisionedUser('user', true);
         const secretReference = 'CBE998877665544332211';
 
-        await api('POST', '/payments/intents', {
-          userId: user.id,
-          body: { method: 'cbe' },
+        const payment = await prisma.payment.create({
+          data: {
+            userId: user.id,
+            amount: 450.0,
+            currency: 'ETB',
+            provider: 'manual_cbe',
+            intentCode: `T-${randomUUID().slice(0, 8)}`,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          },
         });
+        const verified = await api('POST', `/payments/intents/${payment.id}/verify`, {
+          userId: user.id,
+          body: { reference: secretReference },
+        });
+        expect(verified.status).toBe(202);
 
         // Search capturedLogStrings
         const logContent = capturedLogStrings.join('\n');
