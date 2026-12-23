@@ -6,6 +6,7 @@ import RequireAuth from './RequireAuth';
 import AdminRoute from './AdminRoute';
 import PublicOnly from './PublicOnly';
 import PublicRoute from './PublicRoute';
+import TermsGate from '@/features/terms/components/TermsGate';
 import RootRedirect from './RootRedirect';
 import AdminLayout from '@/features/admin/components/AdminLayout';
 import AppLayout from '@/components/layout/AppLayout';
@@ -149,7 +150,7 @@ const router = createBrowserRouter([
     ],
   },
   {
-    element: <RequireAuth />,
+    element: <RequireAuth><TermsGate /></RequireAuth>,
     children: [
       {
         element: <AppLayout><Outlet /></AppLayout>,

@@ -17,8 +17,9 @@ export function EmailVerificationBanner(): React.JSX.Element | null {
     >
       <p>
         Please verify your email address. We sent a link to <strong>{user.email}</strong>.
-        {message && <span className="ml-2 font-medium">{message}</span>}
-        {error && <span className="ml-2 font-medium text-destructive">{error.message}</span>}
+        <span role="status" className="ml-2 font-medium empty:hidden">
+          {error ? <span className="text-destructive">{error.message}</span> : message}
+        </span>
       </p>
       <button
         type="button"
