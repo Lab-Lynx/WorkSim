@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import PaymentHistory from '@/components/billing/PaymentHistory';
+import PaymentHistory from '@/features/payments/components/PaymentHistory';
 import type { Payment } from '@/types';
 
 const mockPayments: Payment[] = [

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useParams } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import RequireAuth from './RequireAuth';
 import PublicOnly from './PublicOnly';
@@ -23,7 +23,6 @@ const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'));
 const VerifyEmailPage = lazy(() => import('@/pages/auth/VerifyEmailPage'));
 const BillingPage = lazy(() => import('@/pages/billing/BillingPage'));
-const CheckoutReturnPage = lazy(() => import('@/pages/billing/CheckoutReturnPage'));
 const GitHubSetupPage = lazy(() => import('@/pages/github/GitHubSetupPage'));
 const TicketPage = lazy(() => import('@/pages/tickets/TicketPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ExperienceProfilePage'));
@@ -43,11 +42,6 @@ function TicketRoute() {
   }
 
   return withSuspense(<TicketPage key={ticketId} />);
-}
-
-function PaymentReturnAlias() {
-  const { search } = useLocation();
-  return <Navigate to={`${ROUTES.BILLING_RETURN}${search}`} replace />;
 }
 
 function PageLoader() {
@@ -133,8 +127,6 @@ const router = createBrowserRouter([
         children: [
           { path: ROUTES.DASHBOARD, element: withSuspense(<DashboardPage />) },
           { path: ROUTES.BILLING, element: withSuspense(<BillingPage />) },
-          { path: ROUTES.BILLING_RETURN, element: withSuspense(<CheckoutReturnPage />) },
-          { path: ROUTES.PAYMENT_RETURN_ALIAS, element: <PaymentReturnAlias /> },
           { path: ROUTES.GITHUB, element: withSuspense(<GitHubSetupPage />) },
           { path: '/tickets', element: <TicketRoute /> },
           { path: ROUTES.TICKET, element: <TicketRoute /> },
