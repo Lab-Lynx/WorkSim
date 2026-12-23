@@ -21,7 +21,7 @@ import { useFocusPageHeading } from '@/hooks/useFocusPageHeading';
 import { useCurrentTicket } from '@/hooks/tickets/useCurrentTicket';
 import { useLogout } from '@/hooks/auth/useLogout';
 import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner';
-import { SubscriptionBanner } from '@/components/layout/SubscriptionBanner';
+import { SubscriptionBanner } from '@/features/layout/components/SubscriptionBanner';
 import ThemeToggle from '@/components/common/ThemeToggle';
 import { ROUTES } from '@/constants';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,6 @@ interface AppLayoutProps {
 
 const pageHeaders: { path: string; label: string; icon: LucideIcon }[] = [
   { path: ROUTES.DASHBOARD, label: 'Dashboard', icon: LayoutGrid },
-  { path: ROUTES.BILLING_RETURN, label: 'Checkout', icon: CreditCard },
   { path: ROUTES.BILLING, label: 'Billing', icon: CreditCard },
   { path: ROUTES.GITHUB, label: 'GitHub', icon: GitBranch },
   { path: ROUTES.PROFILE, label: 'Experience Profile', icon: Award },

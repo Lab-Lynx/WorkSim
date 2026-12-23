@@ -1,236 +1,268 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BillingPage } from '@/pages/billing/BillingPage';
-import { useSubscription } from '@/hooks/billing/useSubscription';
-import { usePayments } from '@/hooks/billing/usePayments';
-import { useStartCheckout } from '@/hooks/billing/useStartCheckout';
-import { useCancelSubscription } from '@/hooks/billing/useCancelSubscription';
-import type { UseQueryResult, UseMutationResult } from '@tanstack/react-query';
-import type { SubscriptionStatusResponse, Payment, Subscription } from '@/types';
-import type { StartCheckoutResponse } from '@/hooks/billing/useStartCheckout';
-import type { ApiError } from '@/lib/api/errors';
+import type { ReactNode } from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import BillingPage from '@/pages/billing/BillingPage';
+import * as client from '@/lib/api/client';
+import { ApiError } from '@/lib/api/errors';
+import type { Payment, PaymentInfo, PaymentIntent, User } from '@/types';
+import { ok } from '../../helpers/hooks';
 
-vi.mock('@/hooks/billing/useSubscription');
-vi.mock('@/hooks/billing/usePayments');
-vi.mock('@/hooks/billing/useStartCheckout');
-vi.mock('@/hooks/billing/useCancelSubscription');
+const HOUR = 60 * 60 * 1000;
+const PASS_END = '2026-12-20T10:00:00.000Z';
 
-const mockUseSubscription = vi.mocked(useSubscription);
-const mockUsePayments = vi.mocked(usePayments);
-const mockUseStartCheckout = vi.mocked(useStartCheckout);
-const mockUseCancelSubscription = vi.mocked(useCancelSubscription);
+const user: User = {
+  id: 'u1',
+  name: 'Abeba',
+  email: 'abeba@example.com',
+  role: 'user',
+  emailVerifiedAt: '2026-09-01T00:00:00.000Z',
+  createdAt: '2026-09-01T00:00:00.000Z',
+};
+const info: PaymentInfo = {
+  price: '450.00',
+  currency: 'ETB',
+  durationDays: 30,
+  freeTicketsTotal: 3,
+  freeTicketsUsed: 1,
+  methods: [
+    { method: 'cbe', enabled: true, payee: null },
+    { method: 'telebirr', enabled: false, payee: null },
+  ],
+  supportEmail: null,
+  activePassEndsAt: null,
+};
+const openIntent = (): PaymentIntent => ({
+  id: 'i1',
+  code: 'WS-7K2',
+  method: 'cbe',
+  amount: '450.00',
+  currency: 'ETB',
+  status: 'open',
+  expiresAt: new Date(Date.now() + HOUR).toISOString(),
+  payee: { name: 'WorkSim PLC', account: '1000123456789' },
+});
+const payment: Payment = {
+  id: 'p1',
+  amount: '450.00',
+  currency: 'ETB',
+  status: 'under_review',
+  provider: 'manual_cbe',
+  paidAt: null,
+  createdAt: '2026-11-20T10:00:00.000Z',
+};
+
+/** The server. Tests change it, and the page has to follow. */
+let server: {
+  user: User;
+  info: PaymentInfo | ApiError;
+  intent: PaymentIntent | null;
+  payments: Payment[] | ApiError;
+  create: () => PaymentIntent;
+  verify: () => { statusCode: number; data: unknown };
+};
+const calls: string[] = [];
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+  render(<BillingPage />, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    ),
+  });
+}
+
+const orThrow = <T,>(value: T | ApiError): T => {
+  if (value instanceof ApiError) throw value;
+  return value;
+};
+const pay = () => screen.findByRole('button', { name: 'Pay with CBE' });
+const sendReference = async (reference = 'FT26ABC123') => {
+  fireEvent.change(await screen.findByLabelText('Transaction reference'), {
+    target: { value: reference },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Verify payment' }));
+};
 
 describe('BillingPage', () => {
-    const mockMutateCheckout = vi.fn();
-    const mockMutateCancel = vi.fn();
-    const mockRefetchSub = vi.fn();
-    const mockRefetchPayments = vi.fn();
+  beforeEach(() => {
+    calls.length = 0;
+    server = {
+      user,
+      info,
+      intent: null,
+      payments: [],
+      create: openIntent,
+      verify: () => ({ statusCode: 200, data: {} }),
+    };
+    vi.spyOn(client, 'apiRequest').mockImplementation((async (method: string, path: string) => {
+      calls.push(`${method} ${path}`);
+      if (path === '/users/me') return ok({ user: server.user });
+      if (path === '/payments/info') return ok(orThrow(server.info));
+      if (path === '/payments/intents/current') return ok({ intent: server.intent });
+      if (path === '/payments') return ok({ payments: orThrow(server.payments) });
+      if (path === '/subscriptions/me') return ok({ subscription: null, hasAccess: false });
+      if (path === '/payments/intents') {
+        server.intent = server.create();
+        return ok({ intent: server.intent }, 201);
+      }
+      if (path === '/payments/intents/i1/verify') {
+        const { statusCode, data } = server.verify();
+        return ok(data, statusCode);
+      }
+      throw new Error(`No answer for ${method} ${path}`);
+    }) as never);
+  });
 
-    beforeEach(() => {
-        vi.clearAllMocks();
+  afterEach(() => vi.restoreAllMocks());
 
-        mockUseSubscription.mockReturnValue({
-            data: {
-                subscription: null,
-                hasAccess: false,
-            },
-            isLoading: false,
-            isError: false,
-            error: null,
-            refetch: mockRefetchSub,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
+  it('shows the price from the server, the free tickets, and only the methods that are open', async () => {
+    renderPage();
 
-        mockUsePayments.mockReturnValue({
-            data: [],
-            isLoading: false,
-            isError: false,
-            error: null,
-            refetch: mockRefetchPayments,
-        } as unknown as UseQueryResult<Payment[], ApiError>);
+    expect(await pay()).toBeEnabled();
+    expect(screen.getByText('450 ETB')).toBeInTheDocument();
+    expect(screen.getByText('You have 2 of 3 free tickets left.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /telebirr/i })).not.toBeInTheDocument();
+    expect(await screen.findByText('No payments yet.')).toBeInTheDocument();
+  });
 
-        mockUseStartCheckout.mockReturnValue({
-            mutateAsync: mockMutateCheckout,
-            isPending: false,
-            isError: false,
-            error: null,
-        } as unknown as UseMutationResult<StartCheckoutResponse, ApiError, void>);
+  it('does not let a user pay before the email is verified, and says why', async () => {
+    server.user = { ...user, emailVerifiedAt: null };
+    renderPage();
 
-        mockUseCancelSubscription.mockReturnValue({
-            mutateAsync: mockMutateCancel,
-            isPending: false,
-            isError: false,
-            error: null,
-        } as unknown as UseMutationResult<Subscription, ApiError, void>);
-    });
+    expect(await pay()).toBeDisabled();
+    expect(screen.getByText(/please verify your email first/i)).toBeInTheDocument();
+  });
 
-    it('renders subscription loading state independently', () => {
-        mockUseSubscription.mockReturnValueOnce({
-            isLoading: true,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
+  it('goes from the method to an active pass', async () => {
+    server.verify = () => {
+      server.intent = null;
+      server.info = { ...info, activePassEndsAt: PASS_END };
+      return { statusCode: 200, data: { payment: { ...payment, status: 'succeeded' } } };
+    };
+    renderPage();
+    fireEvent.click(await pay());
 
-        render(<BillingPage />);
-        expect(screen.getByRole('status', { name: /loading subscription/i })).toBeInTheDocument();
-    });
+    expect(await screen.findByText('1000123456789')).toBeInTheDocument();
+    expect(screen.getByText('WS-7K2')).toBeInTheDocument();
+    await sendReference();
 
-    it('renders error state and retry button if queries fail', () => {
-        mockUseSubscription.mockReturnValueOnce({
-            isLoading: false,
-            isError: true,
-            error: { status: 503, kind: 'api', message: 'Failed to load subscription' } as unknown as ApiError,
-            refetch: mockRefetchSub,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
+    expect(await screen.findByText('Your pass is active until 20 Dec 2026.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to dashboard' })).toHaveAttribute(
+      'href',
+      '/dashboard'
+    );
+    expect(screen.queryByRole('button', { name: 'Verify payment' })).not.toBeInTheDocument();
+  });
 
-        render(<BillingPage />);
+  it('says that a person checks the payment when the server is not sure', async () => {
+    server.intent = openIntent();
+    server.verify = () => {
+      server.intent = null;
+      server.payments = [payment];
+      return { statusCode: 202, data: { payment } };
+    };
+    renderPage();
+    await sendReference();
 
-        expect(screen.getByRole('alert')).toHaveTextContent('We could not load your subscription.');
+    expect(await screen.findByText(/we will review it by hand/i)).toBeInTheDocument();
+    expect(screen.queryByText(/your pass is active/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /pay with/i })).not.toBeInTheDocument();
+  });
 
-        const retryBtn = screen.getByRole('button', { name: /retry subscription/i });
-        fireEvent.click(retryBtn);
-        expect(mockRefetchSub).toHaveBeenCalledTimes(1);
-    });
+  it('puts a wrong reference under the field and keeps what the user typed', async () => {
+    server.intent = openIntent();
+    server.verify = () => {
+      throw new ApiError(422, 'We did not find this receipt.', 'api');
+    };
+    renderPage();
+    await sendReference();
 
-    it('keeps payment history visible when only the subscription request fails', () => {
-        mockUseSubscription.mockReturnValue({
-            data: undefined,
-            isLoading: false,
-            isError: true,
-            error: { status: 503, kind: 'api', message: 'Failed to load subscription' } as unknown as ApiError,
-            refetch: mockRefetchSub,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
-        mockUsePayments.mockReturnValue({
-            data: [
-                {
-                    id: 'pay-1',
-                    amount: '29.99',
-                    currency: 'USD',
-                    status: 'succeeded',
-                    createdAt: '2026-09-01T12:00:00.000Z',
-                    paidAt: '2026-09-01T12:00:00.000Z',
-                },
-            ],
-            isLoading: false,
-            isError: false,
-            error: null,
-        } as unknown as UseQueryResult<Payment[], ApiError>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('We did not find this receipt.');
+    const input = screen.getByLabelText('Transaction reference');
+    expect(input).toHaveValue('FT26ABC123');
+    expect(input).toHaveAccessibleDescription('We did not find this receipt.');
+    expect(input).toHaveFocus();
+  });
 
-        render(<BillingPage />);
+  it('does not say "paid" after a timeout, and asks the server for the real state', async () => {
+    server.intent = openIntent();
+    server.verify = () => {
+      throw new ApiError(0, 'Timeout', 'timeout');
+    };
+    renderPage();
+    await sendReference();
 
-        expect(screen.getByRole('alert')).toHaveTextContent('We could not load your subscription.');
-        expect(screen.getByText('Payment history')).toBeInTheDocument();
-        expect(screen.getAllByText('29.99 USD')).toHaveLength(2);
-    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not finish the check in time/i);
+    expect(screen.queryByText(/your pass is active/i)).not.toBeInTheDocument();
+    expect(calls.filter((call) => call === 'GET /payments/info')).toHaveLength(2);
+  });
 
-    it('starts checkout from the subscribe action', () => {
-        mockMutateCheckout.mockImplementation(() => new Promise(() => {}));
-        render(<BillingPage />);
+  it('explains an expired request, and offers a new one', async () => {
+    server.intent = { ...openIntent(), expiresAt: new Date(Date.now() - 1000).toISOString() };
+    renderPage();
 
-        const subscribeBtn = screen.getByRole('button', { name: /^subscribe$/i });
-        expect(subscribeBtn).toBeInTheDocument();
+    expect(await screen.findByText(/this payment request expired/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Transaction reference')).not.toBeInTheDocument();
+    fireEvent.click(await pay());
+    expect(await screen.findByLabelText('Transaction reference')).toBeInTheDocument();
+  });
 
-        fireEvent.click(subscribeBtn);
-        expect(mockMutateCheckout).toHaveBeenCalledOnce();
-        expect(screen.getByRole('button', { name: /opening chapa/i })).toBeDisabled();
-    });
+  it('hides the pay buttons during a pass, and never shows them by itself after a renewal', async () => {
+    server.info = { ...info, activePassEndsAt: PASS_END };
+    server.verify = () => {
+      server.intent = null;
+      throw new ApiError(0, 'Timeout', 'timeout');
+    };
+    renderPage();
+    const renew = await screen.findByRole('button', { name: 'Renew' });
+    expect(screen.queryByRole('button', { name: /pay with/i })).not.toBeInTheDocument();
 
-    it('renders "Cancel Subscription" button when subscription is active', async () => {
-        mockUseSubscription.mockReturnValue({
-            data: {
-                subscription: {
-                    id: 'sub-1',
-                    status: 'active',
-                    currentPeriodEnd: '2026-10-01T00:00:00.000Z',
-                    canceledAt: null,
-                },
-                hasAccess: true,
-            },
-            isLoading: false,
-            isError: false,
-            error: null,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
+    fireEvent.click(renew);
+    fireEvent.click(await pay());
+    await sendReference();
 
-        render(<BillingPage />);
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Transaction reference')).not.toBeInTheDocument()
+    );
+    expect(screen.queryByRole('button', { name: /pay with/i })).not.toBeInTheDocument();
+  });
 
-        expect(screen.getByText('Active')).toBeInTheDocument();
-        expect(screen.getByText(/next billing date: 1 Oct 2026/i)).toBeInTheDocument();
+  it('shows why a request could not be opened', async () => {
+    server.create = () => {
+      throw new ApiError(429, 'Slow down', 'api', undefined, 'TOO_MANY_ATTEMPTS');
+    };
+    renderPage();
+    fireEvent.click(await pay());
 
-        const cancelBtn = screen.getByRole('button', { name: /cancel subscription/i });
-        expect(cancelBtn).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries.');
+    expect(await pay()).toBeEnabled();
+  });
 
-        fireEvent.click(cancelBtn);
+  it('keeps the other parts when one part does not load', async () => {
+    server.payments = new ApiError(400, 'No', 'api');
+    renderPage();
 
-        // Confirmation dialog should appear
-        expect(screen.getByText('Cancel Subscription?')).toBeInTheDocument();
+    const history = screen.getByRole('region', { name: 'Payment history' });
+    expect(await within(history).findByRole('button', { name: 'Retry payments' })).toBeEnabled();
+    expect(await pay()).toBeEnabled();
 
-        const confirmBtn = screen.getByRole('button', { name: /confirm cancellation/i });
-        mockMutateCancel.mockResolvedValueOnce({});
-        fireEvent.click(confirmBtn);
+    server.payments = [payment];
+    fireEvent.click(within(history).getByRole('button', { name: 'Retry payments' }));
+    expect((await within(history).findAllByText('450 ETB')).length).toBeGreaterThan(0);
+  });
 
-        await waitFor(() => {
-            expect(mockMutateCancel).toHaveBeenCalledOnce();
-        });
-        await waitFor(() => {
-            expect(screen.queryByText('Cancel Subscription?')).not.toBeInTheDocument();
-        });
-    });
+  it('offers a retry when the price does not load', async () => {
+    server.info = new ApiError(400, 'No', 'api');
+    renderPage();
+    const retry = await screen.findByRole('button', { name: 'Retry payment' });
 
-    it('renders warning banner for past_due or canceled status', () => {
-        mockUseSubscription.mockReturnValue({
-            data: {
-                subscription: {
-                    id: 'sub-1',
-                    status: 'canceled',
-                    currentPeriodEnd: '2026-10-01T00:00:00.000Z',
-                    canceledAt: '2026-09-01T00:00:00.000Z',
-                },
-                hasAccess: true,
-            },
-            isLoading: false,
-            isError: false,
-            error: null,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
+    server.info = info;
+    fireEvent.click(retry);
 
-        render(<BillingPage />);
-
-        expect(screen.getByText('Canceled')).toBeInTheDocument();
-        expect(screen.getByText('Access ends 1 Oct 2026.')).toBeInTheDocument();
-    });
-
-    it('renders payment history table when payments are present', () => {
-        const mockPaymentsList: Payment[] = [
-            {
-                id: 'pay-1',
-                amount: '29.99',
-                currency: 'USD',
-                status: 'succeeded',
-                createdAt: '2026-09-01T12:00:00.000Z',
-                paidAt: '2026-09-01T12:00:00.000Z',
-            },
-        ];
-
-        mockUsePayments.mockReturnValue({
-            data: mockPaymentsList,
-            isLoading: false,
-            isError: false,
-            error: null,
-        } as unknown as UseQueryResult<Payment[], ApiError>);
-
-        render(<BillingPage />);
-
-        expect(screen.getAllByText('29.99 USD')).toHaveLength(2);
-        expect(screen.getAllByText('Succeeded')).toHaveLength(2);
-    });
-
-    it('sanitizes technical route not found error messages', () => {
-        mockUseSubscription.mockReturnValueOnce({
-            isLoading: false,
-            isError: true,
-            error: { status: 500, kind: 'api', message: 'Route GET /api/v1/subscriptions/me not found' } as unknown as ApiError,
-            refetch: mockRefetchSub,
-        } as unknown as UseQueryResult<SubscriptionStatusResponse, ApiError>);
-
-        render(<BillingPage />);
-
-        expect(screen.queryByText(/Route GET/)).not.toBeInTheDocument();
-        expect(screen.getByText('We could not load your subscription.')).toBeInTheDocument();
-    });
+    expect(await pay()).toBeEnabled();
+  });
 });

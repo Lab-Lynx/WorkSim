@@ -1,168 +1,250 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Check } from 'lucide-react';
-import { useSubscription } from '@/hooks/billing/useSubscription';
-import { usePayments } from '@/hooks/billing/usePayments';
-import { useStartCheckout } from '@/hooks/billing/useStartCheckout';
-import { useCancelSubscription } from '@/hooks/billing/useCancelSubscription';
-import { mapApiError } from '@/lib/api/errors';
-import { friendlyMessage } from '@/lib/api/friendly-error';
-import { PLAN } from '@/constants';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import ErrorState from '@/components/common/ErrorState';
-import SubscriptionCard from '@/components/billing/SubscriptionCard';
-import PaymentHistory from '@/components/billing/PaymentHistory';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import FormRootError from '@/components/common/FormRootError';
 import PageHeading from '@/components/common/PageHeading';
+import { SUPPORT_EMAIL } from '@/config/app.config';
+import { PLAN } from '@/constants';
+import { BILLING_TEXT, PLAN_FEATURES } from '@/content/billing';
+import BillingSteps from '@/features/payments/components/BillingSteps';
+import PassStatusCard from '@/features/payments/components/PassStatusCard';
+import PaymentHistory from '@/features/payments/components/PaymentHistory';
+import PaymentIntentCard from '@/features/payments/components/PaymentIntentCard';
+import PaymentMethodPicker from '@/features/payments/components/PaymentMethodPicker';
+import PaymentStatusNotice from '@/features/payments/components/PaymentStatusNotice';
+import ReferenceForm, {
+  type ReferenceFormProps,
+} from '@/features/payments/components/ReferenceForm';
+import { useCreateIntent } from '@/features/payments/hooks/useCreateIntent';
+import { useCurrentIntent } from '@/features/payments/hooks/useCurrentIntent';
+import { usePaymentInfo } from '@/features/payments/hooks/usePaymentInfo';
+import { useVerifyPayment } from '@/features/payments/hooks/useVerifyPayment';
+import { useMe } from '@/hooks/auth/useMe';
+import { usePayments } from '@/hooks/billing/usePayments';
+import { useSubscription } from '@/hooks/billing/useSubscription';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { getErrorCodeInfo } from '@/lib/api/error-codes';
+import type { ApiError } from '@/lib/api/errors';
+import { friendlyMessage } from '@/lib/api/friendly-error';
+import { getBillingView } from '@/lib/billing-view';
+import { formatAmount } from '@/lib/format';
+import type { PaymentIntent } from '@/types';
 
-const planFeatures = [
-  'Unlimited assigned tickets each month',
-  'Full AI mentor access with guided hints',
-  'Rubric-scored feedback on every submission',
-  'Experience profile with public work history',
-];
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section
+      aria-label={title}
+      className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6 md:p-7"
+    >
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+      {children}
+    </section>
+  );
+}
 
-export function BillingPage() {
+function Loading({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      className="h-20 w-full animate-pulse rounded-xl bg-muted"
+    />
+  );
+}
+
+function verifyError(error: ApiError | null): ReferenceFormProps['error'] {
+  if (!error) return null;
+  if (error.kind === 'timeout') return { message: BILLING_TEXT.timeout, target: 'banner' };
+  const target = getErrorCodeInfo(error.code)?.target ?? (error.status === 422 ? 'field' : 'banner');
+  return { message: friendlyMessage(error, 'We could not check your payment. Please try again.'), target };
+}
+
+export function BillingPage(): React.JSX.Element {
   useDocumentTitle('Billing');
 
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [isRedirecting, setIsRedirecting] = useState(false);
-  const [subscribeError, setSubscribeError] = useState<ReturnType<typeof mapApiError> | null>(null);
-  const [cancelError, setCancelError] = useState<string | null>(null);
+  const me = useMe();
+  const info = usePaymentInfo();
+  const intentQuery = useCurrentIntent();
   const subscription = useSubscription();
   const payments = usePayments();
-  const checkout = useStartCheckout();
-  const cancel = useCancelSubscription();
+  const createIntent = useCreateIntent();
+  const verifyPayment = useVerifyPayment();
 
-  const handleSubscribe = async () => {
-    setIsRedirecting(true);
-    setSubscribeError(null);
-    try {
-      const { checkoutUrl } = await checkout.mutateAsync();
-      window.location.assign(checkoutUrl);
-    } catch (error: unknown) {
-      setIsRedirecting(false);
-      const mapped = mapApiError(error);
-      setSubscribeError({
-        ...mapped,
-        message: friendlyMessage(error, 'We could not start checkout. Please try again.'),
-      });
-    }
+  const [isRenewing, setIsRenewing] = useState(false);
+  // The server stops sending a request when it expires. Keep it, so the user can still read why.
+  const [expiredIntent, setExpiredIntent] = useState<PaymentIntent | null>(null);
+
+  const intent = intentQuery.data ?? expiredIntent;
+  const view = getBillingView({
+    info: info.data,
+    intent,
+    subscription: subscription.data,
+    payments: payments.data,
+    emailVerified: Boolean(me.data?.emailVerifiedAt),
+    isVerifying: verifyPayment.isPending,
+    lastResult: verifyPayment.data?.state ?? null,
+  });
+  const isPaying = view.kind === 'open_intent' || view.kind === 'verifying';
+  const showsPicker =
+    ['no_pass', 'unverified', 'expired_intent'].includes(view.kind) ||
+    (view.kind === 'active_pass' && isRenewing);
+
+  const handleExpire = useCallback(() => {
+    if (intentQuery.data) setExpiredIntent(intentQuery.data);
+    void intentQuery.refetch();
+  }, [intentQuery]);
+
+  const startPayment = (method: PaymentIntent['method']) => {
+    verifyPayment.reset();
+    createIntent.mutate(method, {
+      onSuccess: () => {
+        setExpiredIntent(null);
+        // The open request is on the page now. When it is gone, the pay buttons must not come back
+        // by themselves, or a user could pay twice.
+        setIsRenewing(false);
+      },
+    });
   };
 
-  const handleConfirmCancel = async () => {
-    setCancelError(null);
-    try {
-      await cancel.mutateAsync();
-      setIsConfirmOpen(false);
-    } catch (error: unknown) {
-      const mappedError = mapApiError(error);
-      if (mappedError.status === 409) {
-        setIsConfirmOpen(false);
-      } else {
-        setCancelError(friendlyMessage(error, 'We could not cancel your subscription. Please try again.'));
-      }
+  const renderPayment = () => {
+    if (info.isPending || intentQuery.isPending || me.isPending) {
+      return <Loading label="Loading payment" />;
     }
+    if (info.isError || intentQuery.isError) {
+      return (
+        <ErrorState
+          message={friendlyMessage(
+            info.error ?? intentQuery.error,
+            'We could not load the payment details.'
+          )}
+          onRetry={() => {
+            if (info.isError) void info.refetch();
+            if (intentQuery.isError) void intentQuery.refetch();
+          }}
+          retryLabel="Retry payment"
+        />
+      );
+    }
+
+    return (
+      <>
+        {view.kind === 'succeeded' && (
+          <PaymentStatusNotice kind="succeeded" passEndsAt={view.passEndsAt} />
+        )}
+        {view.kind === 'under_review' && <PaymentStatusNotice kind="under_review" />}
+        {view.kind === 'expired_intent' && <PaymentStatusNotice kind="expired" />}
+
+        {(showsPicker || isPaying) && (
+          <BillingSteps
+            current={view.kind === 'verifying' ? 'check' : isPaying ? 'send' : 'method'}
+          />
+        )}
+        {showsPicker && (
+          <>
+            <FormRootError
+              message={
+                createIntent.error
+                  ? friendlyMessage(
+                      createIntent.error,
+                      'We could not open a payment request. Please try again.'
+                    )
+                  : null
+              }
+            />
+            <PaymentMethodPicker
+              methods={info.data.methods}
+              pendingMethod={createIntent.isPending ? createIntent.variables : null}
+              disabledReason={view.canPay ? null : BILLING_TEXT.unverified}
+              onChoose={startPayment}
+            />
+          </>
+        )}
+        {isPaying && intent && (
+          <>
+            <PaymentIntentCard intent={intent} onExpire={handleExpire} />
+            <ReferenceForm
+              isPending={verifyPayment.isPending}
+              error={verifyError(verifyPayment.error)}
+              onSubmit={(reference) => verifyPayment.mutate({ intentId: intent.id, reference })}
+            />
+            {view.kind === 'verifying' && <PaymentStatusNotice kind="verifying" />}
+          </>
+        )}
+      </>
+    );
   };
+
+  const hasPaymentSection = view.kind !== 'active_pass' || isRenewing;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6">
       <PageHeading>Billing</PageHeading>
 
-      <Card>
-        <CardHeader className="flex-row items-start justify-between gap-4">
-          <div className="flex flex-col gap-1.5">
-            <CardTitle className="font-heading text-lg font-medium">{PLAN.NAME} plan</CardTitle>
-            <CardDescription>{PLAN.PRICE_LABEL}</CardDescription>
+      <Section title={`${PLAN.NAME} plan`}>
+        {info.data?.price && (
+          <div className="-mt-3">
+            <p className="text-xs text-muted-foreground">One payment, no automatic renewal</p>
+            <p className="font-heading text-[42px] leading-tight tracking-[-0.025em]">
+              {formatAmount(info.data.price, info.data.currency)}
+              <span className="ml-2 font-sans text-sm tracking-normal text-muted-foreground">
+                for {info.data.durationDays} days
+              </span>
+            </p>
           </div>
-          <span className="font-heading text-3xl font-medium tracking-tight text-nowrap">{PLAN.PRICE_AMOUNT}</span>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-5 border-t border-border" />
-          <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {planFeatures.map((feature) => (
-              <li key={feature} className="flex items-start gap-2.5 text-sm">
-                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span className="text-muted-foreground text-pretty">{feature}</span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
+        )}
+        <ul className="grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
+          {PLAN_FEATURES.map((feature) => (
+            <li key={feature} className="flex items-start gap-2.5 text-sm">
+              <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span className="text-pretty text-muted-foreground">{feature}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-base font-medium">Subscription</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {subscription.isLoading ? (
-            <div role="status" aria-label="Loading subscription" className="space-y-4">
-              <div className="h-24 w-full animate-pulse rounded-xl bg-muted" />
-            </div>
-          ) : subscription.isError || !subscription.data ? (
-            <ErrorState
-              message={friendlyMessage(subscription.error, 'We could not load your subscription.')}
-              onRetry={() => void subscription.refetch()}
-              retryLabel="Retry subscription"
-            />
-          ) : (
-            <SubscriptionCard
-              data={subscription.data}
-              isSubscribing={checkout.isPending || isRedirecting}
-              subscribeError={subscribeError}
-              onSubscribe={() => void handleSubscribe()}
-              onCancelClick={() => {
-                setCancelError(null);
-                setIsConfirmOpen(true);
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
+      <Section title="Subscription">
+        {info.data ? (
+          <PassStatusCard
+            info={info.data}
+            onRenew={
+              view.kind === 'active_pass' && !isRenewing ? () => setIsRenewing(true) : null
+            }
+          />
+        ) : info.isError ? (
+          <ErrorState
+            message={friendlyMessage(info.error, 'We could not load your pass.')}
+            onRetry={() => void info.refetch()}
+            retryLabel="Retry pass"
+          />
+        ) : (
+          <Loading label="Loading pass" />
+        )}
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-base font-medium">Payment history</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {payments.isLoading ? (
-            <div role="status" aria-label="Loading payment history" className="space-y-4">
-              <div className="h-16 w-full animate-pulse rounded-xl bg-muted" />
-              <div className="h-16 w-full animate-pulse rounded-xl bg-muted" />
-            </div>
-          ) : payments.isError ? (
-            <ErrorState
-              message={friendlyMessage(payments.error, 'We could not load your payment history.')}
-              onRetry={() => void payments.refetch()}
-              retryLabel="Retry payments"
-            />
-          ) : (
-            <PaymentHistory payments={payments.data ?? []} />
-          )}
-        </CardContent>
-      </Card>
+      {hasPaymentSection && (
+        <Section title={info.data?.activePassEndsAt ? 'Renew your pass' : 'Get a pass'}>{renderPayment()}</Section>
+      )}
 
-      <ConfirmDialog
-        open={isConfirmOpen}
-        onOpenChange={(open) => {
-          setIsConfirmOpen(open);
-          if (!open) setCancelError(null);
-        }}
-        title="Cancel Subscription?"
-        description="Are you sure you want to cancel your subscription? You will retain access until the end of your current billing period."
-        confirmLabel="Confirm Cancellation"
-        cancelLabel="Keep Subscription"
-        destructive
-        onConfirm={() => void handleConfirmCancel()}
-        isPending={cancel.isPending}
-        errorMessage={cancelError}
-      />
+      <Section title="Payment history">
+        {payments.isPending ? (
+          <Loading label="Loading payment history" />
+        ) : payments.isError ? (
+          <ErrorState
+            message={friendlyMessage(payments.error, 'We could not load your payment history.')}
+            onRetry={() => void payments.refetch()}
+            retryLabel="Retry payments"
+          />
+        ) : (
+          <PaymentHistory payments={payments.data} />
+        )}
+      </Section>
+
+      <p className="text-center text-sm text-muted-foreground">
+        A problem with a payment? Email{' '}
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-foreground underline">
+          {SUPPORT_EMAIL}
+        </a>
+      </p>
     </div>
   );
 }

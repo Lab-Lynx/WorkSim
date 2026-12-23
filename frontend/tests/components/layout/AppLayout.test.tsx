@@ -30,7 +30,7 @@ vi.mock('@/components/layout/EmailVerificationBanner', () => ({
   EmailVerificationBanner: () => <div data-testid="email-verification-banner-component" />,
 }));
 
-vi.mock('@/components/layout/SubscriptionBanner', () => ({
+vi.mock('@/features/layout/components/SubscriptionBanner', () => ({
   SubscriptionBanner: () => <div data-testid="subscription-banner-component" />,
 }));
 
