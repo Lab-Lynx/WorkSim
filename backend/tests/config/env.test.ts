@@ -52,7 +52,7 @@ describe('loadEnv', () => {
       PAYMENT_TELEBIRR_NUMBER: '0911223344',
       PAYMENT_TELEBIRR_NAME: 'WorkSim PLC',
       VERIFY_ET_API_KEY: 'verify-et-key',
-      VERIFY_ET_BASE_URL: 'https://api.verify.et',
+      VERIFY_ET_BASE_URL: 'https://verify.et',
       VERIFY_ET_TIMEOUT_MS: '8000',
       PAYMENT_CHAPA_ENABLED: 'true',
       PAYMENT_VERIFIER: 'verify_et',
@@ -90,7 +90,7 @@ describe('loadEnv', () => {
     expect(result.PAYMENT_TELEBIRR_NUMBER).toBe('0911223344');
     expect(result.PAYMENT_TELEBIRR_NAME).toBe('WorkSim PLC');
     expect(result.VERIFY_ET_API_KEY).toBe('verify-et-key');
-    expect(result.VERIFY_ET_BASE_URL).toBe('https://api.verify.et');
+    expect(result.VERIFY_ET_BASE_URL).toBe('https://verify.et');
     expect(result.VERIFY_ET_TIMEOUT_MS).toBe(8000);
     expect(result.PAYMENT_CHAPA_ENABLED).toBe(true);
     expect(result.PAYMENT_VERIFIER).toBe('verify_et');

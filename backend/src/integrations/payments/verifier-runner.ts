@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import logger from '../../utils/logger.js';
+import { verifyEtVerifier } from '../verify-et.js';
 import type { ManualPaymentVerifier, VerifyInput, VerifyResult } from './manual-verifier.js';
 
 /** Sends every payment to the admin review queue (PAYMENT_VERIFIER=manual_only). */
@@ -15,11 +16,13 @@ export const setManualVerifier = (verifier: ManualPaymentVerifier | null): void 
   override = verifier;
 };
 
-/**
- * TODO(#432): return the Verify.ET adapter when PAYMENT_VERIFIER is `verify_et`. Until it exists,
- * an admin reviews every payment, so no pass can start by mistake.
- */
-export const getManualVerifier = (): ManualPaymentVerifier => override ?? manualOnlyVerifier;
+/** Without an API key nothing can be checked, so an admin reviews every payment. */
+export const getManualVerifier = (): ManualPaymentVerifier => {
+  if (override) return override;
+  return env.PAYMENT_VERIFIER === 'verify_et' && env.VERIFY_ET_API_KEY
+    ? verifyEtVerifier
+    : manualOnlyVerifier;
+};
 
 /** References are payment data, so logs only ever show the last 4 characters (TC-56). */
 export const maskReference = (reference: string): string => `***${reference.slice(-4)}`;
@@ -31,6 +34,7 @@ const resultSchema = z.discriminatedUnion('outcome', [
     amount: money,
     paidAt: z.date(),
     payerName: z.string().optional(),
+    references: z.array(z.string()).optional(),
   }),
   z.object({ outcome: z.literal('not_found') }),
   z.object({ outcome: z.literal('amount_too_low'), foundAmount: money }),

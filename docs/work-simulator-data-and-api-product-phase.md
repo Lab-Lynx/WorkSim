@@ -520,7 +520,7 @@ type ManualMethod = 'cbe' | 'telebirr';
 
 interface VerifyInput {
   method: ManualMethod;
-  reference: string;               // normalized
+  reference: string;               // no spaces; the case of a CBE Receipt ID is kept
   expected: {
     minAmount: string;             // "450.00"
     receiver: { account?: string; phone?: string; name?: string };
@@ -529,7 +529,7 @@ interface VerifyInput {
 }
 
 type VerifyResult =
-  | { outcome: 'verified'; amount: string; paidAt: Date; payerName?: string }
+  | { outcome: 'verified'; amount: string; paidAt: Date; payerName?: string; references?: string[] }
   | { outcome: 'not_found' }
   | { outcome: 'amount_too_low'; foundAmount: string }
   | { outcome: 'wrong_receiver' }
@@ -541,7 +541,7 @@ interface ManualPaymentVerifier {
 }
 ```
 
-The mapping from Verify.ET's own request and response to this interface is **not specified here** because we have not read their reference yet (Q-21, A-79). The adapter must: send the API key from settings; send an idempotency key per attempt if they support one; pass the account suffix that CBE checks need; apply the 8 second timeout; map network errors, timeouts and 5xx to `provider_unavailable`; never log full references (last 4 only).
+The mapping from Verify.ET's own request and response is in [verify-et.md](./verify-et.md). The adapter must: send the API key from settings; send one idempotency key per attempt; send our account so Verify.ET checks the receiver; apply the 8 second timeout; map network errors, timeouts, error statuses and unclear answers to `provider_unavailable`; never log full references (last 4 only).
 
 ---
 

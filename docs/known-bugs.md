@@ -47,3 +47,4 @@ When you fix one, change its status in the same PR.
 - Repositories that students created before the starter changes (#462, #463, #464) keep the old starter. Tickets that need the new parts do not fit them.
 - If `PAYMENT_CHAPA_ENABLED` is off, Chapa webhooks get 404 too. Do not switch it off while Chapa payments are still open.
 - The Vercel check fails on #673 and #674 because of a limit of the Hobby plan, not because of the code.
+- Verify.ET needs `VERIFY_ET_API_KEY`, credits on the account, and our CBE account with all 13 digits. Nobody has made a real call yet: see the staging check in `docs/verify-et.md` (#527).

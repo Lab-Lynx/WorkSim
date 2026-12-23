@@ -4,9 +4,15 @@
  */
 export type ManualMethod = 'cbe' | 'telebirr';
 
+/**
+ * Old CBE references: FT, year and day, then letters or digits. The case has no meaning. New CBE
+ * receipts have a Receipt ID instead, where `aB1` and `Ab1` are different receipts.
+ */
+export const isLegacyCbeReference = (reference: string): boolean => /^FT\d{5}/i.test(reference);
+
 export interface VerifyInput {
   method: ManualMethod;
-  /** Already normalized: trimmed, no spaces, upper case. */
+  /** Already cleaned by normalizeReference. Do not change the case: CBE Receipt IDs need it. */
   reference: string;
   expected: {
     /** Two decimals, for example "450.00". */
@@ -18,7 +24,14 @@ export interface VerifyInput {
 }
 
 export type VerifyResult =
-  | { outcome: 'verified'; amount: string; paidAt: Date; payerName?: string }
+  | {
+      outcome: 'verified';
+      amount: string;
+      paidAt: Date;
+      payerName?: string;
+      /** Every number the provider knows for this transfer, main one first. */
+      references?: string[];
+    }
   | { outcome: 'not_found' }
   | { outcome: 'amount_too_low'; foundAmount: string }
   | { outcome: 'wrong_receiver' }

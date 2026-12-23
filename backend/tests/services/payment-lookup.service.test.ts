@@ -13,12 +13,19 @@ describe('reference format (TC-41)', () => {
     ['FT24345ABC', 'FT24345ABC'],
     ['ft\t24345\nabc', 'FT24345ABC'],
   ])('normalizes %j to %s', (raw, expected) => {
-    expect(normalizeReference(raw)).toBe(expected);
+    expect(normalizeReference(raw, 'manual_cbe')).toBe(expected);
+    expect(normalizeReference(raw, 'manual_telebirr')).toBe(expected);
+  });
+
+  it('keeps the case of a CBE Receipt ID, but not of a Telebirr number', () => {
+    expect(normalizeReference(' fHCxy ExampleRcpt1 ', 'manual_cbe')).toBe('fHCxyExampleRcpt1');
+    expect(normalizeReference('det8fjguj4', 'manual_telebirr')).toBe('DET8FJGUJ4');
   });
 
   it.each([
     ['ABCDE', false],
     ['ABCDE1', true],
+    ['fHCxyExampleRcpt1', true],
     ['A'.repeat(40), true],
     ['A'.repeat(41), false],
     ['ABC-1234', false],
