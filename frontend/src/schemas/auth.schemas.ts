@@ -20,6 +20,7 @@ export const registerSchema = z.object({
   name: nameSchema,
   email: emailSchema,
   password: passwordSchema,
+  acceptTerms: z.literal(true, 'You must accept the Terms and the Privacy Policy'),
 });
 
 export const loginSchema = z.object({

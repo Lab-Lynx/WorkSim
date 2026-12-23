@@ -116,6 +116,35 @@ export default function RegisterPage(): React.JSX.Element {
           )}
         </div>
 
+        <div className="flex flex-col gap-2">
+          <div className="flex items-start gap-2">
+            <input
+              id="acceptTerms"
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 accent-foreground"
+              disabled={register.isPending}
+              aria-describedby={errors.acceptTerms ? 'accept-terms-error' : undefined}
+              aria-invalid={errors.acceptTerms ? 'true' : 'false'}
+              {...registerField('acceptTerms')}
+            />
+            <label htmlFor="acceptTerms" className="text-sm text-muted-foreground">
+              I agree to the{' '}
+              <Link to={ROUTES.TERMS} target="_blank" className="text-foreground underline">
+                Terms
+              </Link>{' '}
+              and the{' '}
+              <Link to={ROUTES.PRIVACY} target="_blank" className="text-foreground underline">
+                Privacy Policy
+              </Link>
+            </label>
+          </div>
+          {errors.acceptTerms && (
+            <p id="accept-terms-error" className="text-xs text-destructive">
+              {errors.acceptTerms.message}
+            </p>
+          )}
+        </div>
+
         <FormRootError message={errors.root?.message} />
 
         <SubmitButton
