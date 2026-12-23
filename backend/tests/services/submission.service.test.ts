@@ -378,6 +378,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
         ciRunUrl: null,
         failureReason: null,
         submittedAt: new Date('2026-04-01T00:00:00.000Z'),
+        updatedAt: new Date(),
         evaluation: null,
       });
 
@@ -404,6 +405,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
         ciRunUrl: null,
         failureReason: null,
         submittedAt: new Date('2026-04-01T00:00:00.000Z'),
+        updatedAt: new Date(),
         evaluation: null,
         diff: branchState.diff,
       });
@@ -490,6 +492,87 @@ describe('submission.service (doc 9 §9.2.11)', () => {
       const view = await getSubmission(userId, ticketId, 1, false);
       expect(view.status).toBe(SubmissionStatus.failed);
       expect(view.failureReason).toBe('CI cancelled');
+    });
+
+    describe('a submission that waits', () => {
+      const MINUTE = 60_000;
+      let count = 0;
+      /** Every test gets its own ID, because GitHub is asked once a minute for each submission. */
+      const waiting = (minutes: number, status: SubmissionStatus = SubmissionStatus.awaiting_ci) => {
+        const row = {
+          id: `waiting-${++count}`,
+          attempt: 1,
+          status,
+          prNumber: 7,
+          headSha: 'deadbeef',
+          ciPassed: status === SubmissionStatus.evaluating ? true : null,
+          ciRunUrl: null,
+          failureReason: null,
+          submittedAt: new Date(),
+          updatedAt: new Date(Date.now() - minutes * MINUTE),
+          evaluation: null,
+        };
+        ticketFindFirst.mockResolvedValue({ id: ticketId });
+        submissionFindUnique.mockResolvedValue(row);
+        submissionUpdateMany.mockResolvedValue({ count: 1 });
+        return row;
+      };
+      const poll = () => getSubmission(userId, ticketId, 1, false);
+
+      it('asks GitHub for the result when the webhook does not come, at most once a minute', async () => {
+        const { id } = waiting(2);
+        getCommitCiState.mockResolvedValue({ state: 'passed', runUrl: 'run' });
+        await Promise.all([poll(), poll()]);
+        await poll();
+        expect(getCommitCiState).toHaveBeenCalledTimes(1);
+        expect(getCommitCiState).toHaveBeenCalledWith(userId, 'deadbeef');
+        expect(applyCiResult).toHaveBeenCalledWith(id, { passed: true, runUrl: 'run' });
+        expect(submissionUpdateMany).not.toHaveBeenCalled();
+      });
+
+      it('does nothing in the first minute', async () => {
+        waiting(0.5);
+        await poll();
+        expect(getCommitCiState).not.toHaveBeenCalled();
+      });
+
+      it.each(['none', 'pending'])('keeps waiting before the limit when GitHub says %s', async (state) => {
+        waiting(29);
+        getCommitCiState.mockResolvedValue({ state });
+        await poll();
+        expect(submissionUpdateMany).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['has no result', () => getCommitCiState.mockResolvedValue({ state: 'none' })],
+        ['does not answer', () => getCommitCiState.mockRejectedValue(new Error('down'))],
+      ])('fails after 30 minutes when GitHub %s, so the user can retry', async (_name, arrange) => {
+        const { id, updatedAt } = waiting(31);
+        arrange();
+        await poll();
+        expect(submissionUpdateMany).toHaveBeenCalledWith({
+          where: { id, status: SubmissionStatus.awaiting_ci, updatedAt },
+          data: { status: SubmissionStatus.failed, failureReason: expect.stringMatching(/30 minutes/) },
+        });
+      });
+
+      it('uses a late CI result and does not fail the submission', async () => {
+        waiting(31);
+        getCommitCiState.mockResolvedValue({ state: 'passed', runUrl: null });
+        await poll();
+        expect(applyCiResult).toHaveBeenCalled();
+        expect(submissionUpdateMany).not.toHaveBeenCalled();
+      });
+
+      it('fails an evaluation that stopped in the middle, without asking GitHub', async () => {
+        const { id, updatedAt } = waiting(31, SubmissionStatus.evaluating);
+        await poll();
+        expect(getCommitCiState).not.toHaveBeenCalled();
+        expect(submissionUpdateMany).toHaveBeenCalledWith({
+          where: { id, status: SubmissionStatus.evaluating, updatedAt },
+          data: { status: SubmissionStatus.failed, failureReason: expect.stringMatching(/feedback/) },
+        });
+      });
     });
 
     it('throws 404 Submission not found when missing or not owned', async () => {

@@ -37,6 +37,9 @@ When you fix one, change its status in the same PR.
 | 22 | Paying by Chapa during a live pass took the money but added no time | The user paid for nothing. Only matters when Chapa is switched on | `payment-settlement.service.ts` | test | fixed in #699 |
 | 23 | The job secret was written to the request logs, and could reach Sentry | Anyone who can read the logs can start the jobs. **If a real `JOB_SECRET` was used with the old code, change it** | `logger.ts`, `sentry.ts` | test (end-to-end run) | fixed in #699 |
 | 24 | `grant-admin` and `remove-guest` did not say why they failed, and the `npm run` commands did not exist | A maintainer cannot see what is wrong | `src/scripts` | test (end-to-end run) | fixed in #699 |
+| 25 | A submission waited forever when the CI webhook got lost or the server stopped during the evaluation | The student could not retry and could not abandon the ticket | `submission.service.ts` | reading | fixed in #703 |
+| 26 | The CI webhook and our own check at the same moment evaluated the work twice | Double cost for the AI | `submission-pipeline.ts` | reading | fixed in #703 |
+| 27 | The Terms, Privacy and Contact pages showed support@worksim.com | Nobody on the team confirmed that this address is ours | Frontend | reading | fixed in #703 |
 
 ## Small
 

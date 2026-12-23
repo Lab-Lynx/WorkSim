@@ -72,8 +72,8 @@ const envSchema = z.object({
   MENTOR_MESSAGE_WINDOW_MS: z.coerce.number().int().positive().default(86_400_000),
   VERIFICATION_TOKEN_EXPIRES_IN: z.string().min(1).optional(),
   PASSWORD_RESET_TOKEN_EXPIRES_IN: z.string().min(1).optional(),
-  // Pending team decision (Q-13): submission timeout values remain configurable.
-  SUBMISSION_CI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  /** A submission that waits longer than this for CI or feedback fails, so the user can retry. */
+  SUBMISSION_CI_TIMEOUT_MS: z.coerce.number().int().positive().default(1_800_000),
   SUBMISSION_EVALUATOR_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
   DIFF_MAX_BYTES: z.coerce.number().int().positive().default(1_048_576),
   AI_TICKET_MAX_INPUT_BYTES: z.coerce.number().int().positive().default(2_000_000),

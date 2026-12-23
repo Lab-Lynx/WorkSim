@@ -39,7 +39,7 @@ Priority: Must, Should, Could.
 | FR-66 | When verification succeeds, the payment becomes `succeeded`, the pass starts or is extended (A-84), a confirmation email is sent, and the billing page shows the new end date. All of this happens in one database transaction, except the email. | Must | UC-31 |
 | FR-67 | Verification attempts are limited (A-82). Every attempt is stored with its outcome. Over the limit returns 429. | Must | UC-31 |
 | FR-68 | If Verify.ET is unavailable or times out, the payment moves to `under_review`, the user sees a clear message, and the admin queue shows it. A user is never asked to pay twice because of our failure. | Must | UC-31, UC-32 |
-| FR-69 | A user can upload a receipt image for a payment that is under review. Allowed: JPEG, PNG, WebP, up to 5 MB. Files are stored privately and deleted 30 days after the decision. Depends on Q-22. | Could | UC-31 |
+| FR-69 | A user can upload a receipt image for a payment that is under review. Allowed: JPEG, PNG, WebP, up to 5 MB. Files are stored privately and deleted 30 days after the decision. **Dropped** (D-43). | Could | UC-31 |
 | FR-70 | An admin can approve or reject a payment under review. A reason is required for rejection. The user gets an email. The action is written to the audit log. Approving starts the pass like FR-66. | Must | UC-32 |
 | FR-71 | A user can list their payments with date, method, amount and status (extends FR-23). | Must | UC-34 |
 | FR-72 | A scheduled job sends a reminder email to users whose pass ends in 7 days, once per pass period (A-86). Running the job twice never sends two emails. | Should | UC-33 |

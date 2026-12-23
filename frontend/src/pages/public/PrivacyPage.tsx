@@ -1,6 +1,7 @@
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { PublicFooter } from '@/components/layout/PublicFooter';
+import { SUPPORT_EMAIL } from '@/config/app.config';
 
 export default function PrivacyPage() {
   useDocumentTitle('Privacy Policy | WorkSim');
@@ -118,7 +119,7 @@ export default function PrivacyPage() {
             <li>Log out of all devices.</li>
             <li>Disconnect GitHub, and revoke our access in your GitHub settings at any time.</li>
             <li>Cancel your subscription from the Billing page.</li>
-            <li>Ask us to access, correct or delete your data by emailing support@worksim.com. We will respond within 30 days.</li>
+            <li>Ask us to access, correct or delete your data by emailing {SUPPORT_EMAIL}. We will respond within 30 days.</li>
           </ul>
 
           <h2 className="text-2xl font-semibold mt-10 mb-4">9. Children</h2>
@@ -128,7 +129,7 @@ export default function PrivacyPage() {
           <p>We may update this policy. If we make significant changes, we will notify you by email or in the app and update the date above.</p>
 
           <h2 className="text-2xl font-semibold mt-10 mb-4">11. Contact</h2>
-          <p>Privacy questions or requests: <a href="mailto:support@worksim.com">support@worksim.com</a>.</p>
+          <p>Privacy questions or requests: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
         </div>
       </main>
 

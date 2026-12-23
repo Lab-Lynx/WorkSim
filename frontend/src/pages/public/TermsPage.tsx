@@ -1,6 +1,7 @@
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { PublicFooter } from '@/components/layout/PublicFooter';
+import { SUPPORT_EMAIL } from '@/config/app.config';
 
 export default function TermsPage() {
   useDocumentTitle('Terms of Service | WorkSim');
@@ -47,7 +48,7 @@ export default function TermsPage() {
             <li>You can cancel any time from the Billing page. Cancellation stops future charges.</li>
             <li>After you cancel, you keep access until the end of the period you already paid for. We don't prorate or refund the unused part of a period.</li>
             <li>A canceled subscription can't be resumed. After access ends, you start a new subscription through checkout.</li>
-            <li>Refunds are not automatic and are handled manually. If you believe you were charged in error (for example, a duplicate charge), contact us at support@worksim.com and we will review it.</li>
+            <li>Refunds are not automatic and are handled manually. If you believe you were charged in error (for example, a duplicate charge), contact us at {SUPPORT_EMAIL} and we will review it.</li>
           </ul>
 
           <h2 className="text-2xl font-semibold mt-10 mb-4">5. GitHub connection and your repositories</h2>
@@ -92,7 +93,7 @@ export default function TermsPage() {
 
           <h2 className="text-2xl font-semibold mt-10 mb-4">10. Ending your account</h2>
           <p>
-            You can stop using Work Simulator at any time. We may suspend or end your access if you break these Terms or misuse the platform. To request deletion of your account and data, contact us at support@worksim.com.
+            You can stop using Work Simulator at any time. We may suspend or end your access if you break these Terms or misuse the platform. To request deletion of your account and data, contact us at {SUPPORT_EMAIL}.
           </p>
 
           <h2 className="text-2xl font-semibold mt-10 mb-4">11. Disclaimers and limits of liability</h2>
@@ -107,7 +108,7 @@ export default function TermsPage() {
 
           <h2 className="text-2xl font-semibold mt-10 mb-4">13. Contact</h2>
           <p>
-            Questions about these Terms? Email us at <a href="mailto:support@worksim.com">support@worksim.com</a>.
+            Questions about these Terms? Email us at <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
           </p>
         </div>
       </main>

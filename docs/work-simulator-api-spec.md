@@ -665,7 +665,7 @@ There are no automatic renewals (doc 12 §12.3), so `chapaSubscriptionRef` stays
 
 **Behavior:** validate `state` against the logged-in user; exchange `code` for a token; check the granted scope is not broader than the requested one (FR-25); store the token encrypted; create or replace the user's `GitHubConnection`. Then redirect (302) to a frontend page (defined in doc 6) with `?github=connected`.
 
-**Failure:** always a redirect, never JSON, to the same frontend page with `?github=error&reason=<value>`, where `reason` is one of `state_invalid`, `scope_invalid`, `exchange_failed`.
+**Failure:** always a redirect, never JSON, to the same frontend page with `?github=error&reason=<value>`, where `reason` is one of `state_invalid`, `scope_invalid`, `code_expired`, `credentials_invalid`, `redirect_mismatch`, `access_denied` (the user pressed Cancel), `account_mismatch` (the starter repository belongs to another GitHub account), `exchange_failed`.
 
 This relies on the browser sending the login cookie on this cross-site redirect, which depends on the built cookie's `SameSite` setting (Q-12).
 
@@ -1132,12 +1132,12 @@ Numbering continues from doc 4 (Q-01 to Q-06). Resolved items stay listed with t
 | Q-08 | How does the `workflow_run` webhook get attached, and with which OAuth scope? | EP-18, EP-19, EP-22, EP-33, FR-25 | **Resolved:** scope includes `write:repo_hook`; platform registers the webhook on the user's repo as part of EP-22 |
 | Q-09 | Which template does a user get next? | EP-23 | **Closed** by FR-83: the rule is in doc 15 §15.4 |
 | Q-04 | Does email verification block anything? | EP-23, EP-36, EP-37, EP-52 | **Closed** by FR-57: getting a ticket, paying and claiming a certificate |
-| Q-10 | (a) How many mentor messages per ticket, and over what window (FR-41)? (b) Maximum length of a message? (c) Should the mentor stay available during `submitted_v1`? | EP-28 | **(c) Resolved:** yes, mentor available in `in_progress` and `submitted_v1`. **(a) and (b) still open** — keep configurable |
+| Q-10 | (a) How many mentor messages per ticket, and over what window (FR-41)? (b) Maximum length of a message? (c) Should the mentor stay available during `submitted_v1`? | EP-28 | **(c) Resolved:** yes, mentor available in `in_progress` and `submitted_v1`. **(a) and (b) closed:** 20 messages per ticket in 24 hours, 4,000 characters (D-44) |
 | Q-11 | Does a password reset or change revoke existing refresh tokens? | EP-09, EP-10 | **Resolved for reset:** EP-09 revokes all sessions (UC-05). Change-password (EP-10) session behavior is unchanged / not required to revoke others unless the team expands it later |
 | Q-12 | What are the built cookies' `SameSite` and related settings? | EP-19, all cookie-authenticated POSTs | **Still open** — verify against the existing auth implementation before deployment |
-| Q-13 | What timeouts mark a submission `failed` while waiting for CI or the evaluator? | EP-33, FR-49 | **Still open** — keep configurable |
-| Q-03 | Reconnect GitHub as a different account than the repo owner? | EP-20–EP-22 | **Still open** (from doc 4) |
-| Q-06 | Diff size limit? | EP-31, `Submission.diff` | **Still open** |
+| Q-13 | What timeouts mark a submission `failed` while waiting for CI or the evaluator? | EP-33, FR-49 | **Closed:** 30 minutes (D-40) |
+| Q-03 | Reconnect GitHub as a different account than the repo owner? | EP-20–EP-22 | **Closed:** refused when the user has a repository (D-41) |
+| Q-06 | Diff size limit? | EP-31, `Submission.diff` | **Closed:** 1 MB (D-44) |
 
 ---
 

@@ -386,7 +386,7 @@ When verified, in one database transaction: save `externalRef`, `verifiedAt`, `p
 Returns the open **PaymentIntent** or `null`. If the intent has passed its expiry, it is set to `expired` and `null` is returned.
 
 ### EP-39 POST /payments/intents/:intentId/receipt (Could)
-Multipart with one image. Only for a payment in `under_review`. Type is checked by content. Max 5 MB. 201 `{ received: true }`. Not built until Q-22 is answered.
+Multipart with one image. Only for a payment in `under_review`. Type is checked by content. Max 5 MB. 201 `{ received: true }`. **Not built** (D-43).
 
 ### EP-40 GET /admin/overview?from=&to=
 Default range: the last 30 days. Cached for 15 seconds.

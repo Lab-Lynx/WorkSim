@@ -19,6 +19,7 @@ export const callback = asyncHandler(async (req: Request, res: Response) => {
   const redirectUrl = await githubService.completeGitHubAuthorization(
     typeof req.query.state === 'string' ? req.query.state : undefined,
     typeof req.query.code === 'string' ? req.query.code : undefined,
+    typeof req.query.error === 'string' ? req.query.error : undefined,
   );
   res.redirect(redirectUrl);
 });
