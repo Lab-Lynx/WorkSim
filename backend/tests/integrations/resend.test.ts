@@ -50,6 +50,12 @@ describe('sendResendEmail', () => {
     });
   });
 
+  it('stops waiting after a time limit, so a slow provider cannot hold the request', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ id: 'email-1' }) });
+    await sendResendEmail(input, config);
+    expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
+  });
+
   it('throws a bad gateway error when Resend is unreachable', async () => {
     fetchMock.mockRejectedValue(new Error('network down'));
 

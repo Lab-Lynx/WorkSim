@@ -230,9 +230,15 @@ describe('email.service (Doc 9 §9.2.3)', () => {
       }
     });
 
-    it('sendRenewalReminderEmail — rejects when the provider reports it was not delivered', async () => {
+    it.each([
+      ['sendVerificationEmail', () => sendVerificationEmail('a@x.com', 'token')],
+      ['sendPasswordResetEmail', () => sendPasswordResetEmail('a@x.com', 'token')],
+      ['sendPaymentFailureEmail', () => sendPaymentFailureEmail('a@x.com', new Date())],
+      ['sendRenewalReminderEmail', () => sendRenewalReminderEmail('a@x.com', new Date())],
+      ['sendPaymentResultEmail', () => sendPaymentResultEmail({ to: 'a@x.com', status: 'approved' })],
+    ])('%s — rejects when the provider reports it was not delivered', async (_name, send) => {
       providerSpy.mockResolvedValue({ delivered: false });
-      await expect(sendRenewalReminderEmail('a@x.com', new Date())).rejects.toThrow('did not deliver');
+      await expect(send()).rejects.toThrow('did not deliver');
     });
 
     it('sendRenewalReminderEmail — passes the user ID for the email log and the real days left', async () => {

@@ -1,7 +1,11 @@
 import type { Request } from 'express';
 import rateLimit from 'express-rate-limit';
 import { ErrorResponse } from '../utils/ApiResponse.js';
-import { HTTP_STATUS } from '../constants/index.js';
+import {
+  HTTP_STATUS,
+  VERIFICATION_EMAIL_WAIT_MS,
+  VERIFICATION_EMAILS_PER_DAY,
+} from '../constants/index.js';
 import { env } from '../config/env.js';
 import { API_ERROR_CODES } from '../utils/ApiError.js';
 import type { AuthRequest } from '../types/index.js';
@@ -84,6 +88,44 @@ const userKeyGenerator = (req: Request): string => {
   const authReq = req as AuthRequest;
   return authReq.user?.id ?? req.ip ?? 'unknown';
 };
+
+/** Counts by the email address in the body, so the answer is the same with or without an account. */
+const emailLimiter = (max: number, windowMs: number, message: (seconds: number) => string) =>
+  rateLimit({
+    windowMs,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => String(req.body.email).trim().toLowerCase(),
+    handler: (req, res) => {
+      const { resetTime } = (req as Request & { rateLimit: { resetTime?: Date } }).rateLimit;
+      const seconds = Math.max(1, Math.ceil(((resetTime?.getTime() ?? 0) - Date.now()) / 1000));
+      return res
+        .status(HTTP_STATUS.TOO_MANY_REQUESTS)
+        .json(
+          new ErrorResponse(
+            HTTP_STATUS.TOO_MANY_REQUESTS,
+            message(seconds),
+            [],
+            API_ERROR_CODES.TOO_MANY_ATTEMPTS,
+          ),
+        );
+    },
+  });
+
+/** FR-58: one verification email per minute and 5 per day. Use it after the body is validated. */
+export const resendVerificationLimiter = [
+  emailLimiter(
+    1,
+    VERIFICATION_EMAIL_WAIT_MS,
+    (seconds) => `Please wait ${seconds} seconds before requesting another verification email`,
+  ),
+  emailLimiter(
+    VERIFICATION_EMAILS_PER_DAY,
+    24 * 60 * 60 * 1000,
+    () => 'Daily verification email limit reached (maximum 5 per day)',
+  ),
+];
 
 /**
  * Product-Phase Rate Limiters (Doc 14 §14.6)

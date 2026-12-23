@@ -1,5 +1,5 @@
 import ApiError from '../utils/ApiError.js';
-import { HTTP_STATUS } from '../constants/index.js';
+import { EMAIL_TIMEOUT_MS, HTTP_STATUS } from '../constants/index.js';
 import logger from '../utils/logger.js';
 
 const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
@@ -35,6 +35,7 @@ export const sendResendEmail = async (
         html: input.html,
         text: input.text,
       }),
+      signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
     });
   } catch (err) {
     logger.error({ err }, 'Failed to reach Resend');

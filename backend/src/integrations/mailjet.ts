@@ -1,3 +1,4 @@
+import { EMAIL_TIMEOUT_MS } from '../constants/index.js';
 import logger from '../utils/logger.js';
 import type { EmailProvider, EmailPayload } from '../services/email.service.js';
 
@@ -69,6 +70,7 @@ export async function sendMailjetEmail(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(messageBody),
+      signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
     });
 
     const data = (await response.json().catch(() => null)) as {
@@ -156,8 +158,9 @@ export async function sendMailjetEmail(
  */
 export function createMailjetProvider(config: MailjetConfig): EmailProvider {
   return {
-    send: async (payload: EmailPayload): Promise<void> => {
-      await sendMailjetEmail(payload, config);
+    send: async (payload: EmailPayload) => {
+      const { success } = await sendMailjetEmail(payload, config);
+      return { delivered: success };
     },
   };
 }

@@ -156,6 +156,12 @@ export const setEmailProvider = (newProvider: EmailProvider): void => {
   emailProvider.send = newProvider.send;
 };
 
+/** A refused email is an error for every caller, also when the provider itself did not throw. */
+const deliver = async (payload: EmailPayload): Promise<void> => {
+  const result = await emailProvider.send(payload);
+  if (result?.delivered === false) throw new Error('The email provider did not deliver the email');
+};
+
 /**
  * Send the email verification link to a user.
  * Doc 8 §8.4 / Doc 9 §9.2.3 / FR-05, FR-06.
@@ -167,7 +173,7 @@ export const sendVerificationEmail = async (to: string, token: string): Promise<
   const rendered = renderVerificationEmail({ verificationUrl });
 
   try {
-    await emailProvider.send({
+    await deliver({
       to,
       subject: rendered.subject,
       html: rendered.html,
@@ -192,7 +198,7 @@ export const sendPasswordResetEmail = async (to: string, token: string): Promise
   const rendered = renderPasswordResetEmail({ resetUrl });
 
   try {
-    await emailProvider.send({
+    await deliver({
       to,
       subject: rendered.subject,
       html: rendered.html,
@@ -217,7 +223,7 @@ export const sendPaymentFailureEmail = async (
   const rendered = renderPaymentFailedEmail({ currentPeriodEnd });
 
   try {
-    await emailProvider.send({
+    await deliver({
       to,
       subject: rendered.subject,
       html: rendered.html,
@@ -233,7 +239,6 @@ export const sendPaymentFailureEmail = async (
 
 /**
  * Remind a user that their pass ends soon. The pass does not renew by itself (D-P04).
- * It throws when the email was not delivered, so the job knows it must try again.
  * Doc 14 §14.8 EP-56 / FR-72.
  */
 export const sendRenewalReminderEmail = async (
@@ -250,7 +255,7 @@ export const sendRenewalReminderEmail = async (
   });
 
   try {
-    const result = await emailProvider.send({
+    await deliver({
       to,
       subject: rendered.subject,
       html: rendered.html,
@@ -258,7 +263,6 @@ export const sendRenewalReminderEmail = async (
       type: 'renewal_reminder',
       userId: options.userId,
     });
-    if (result?.delivered === false) throw new Error('The email provider did not deliver the email');
     logger.info({ to, kind: 'renewal_reminder' }, 'Renewal reminder email dispatched');
   } catch (error) {
     logger.error({ to, kind: 'renewal_reminder', err: error }, 'Failed to dispatch renewal reminder email');
@@ -296,7 +300,7 @@ export const sendPaymentResultEmail = async ({
   });
 
   try {
-    await emailProvider.send({
+    await deliver({
       to,
       subject: rendered.subject,
       html: rendered.html,

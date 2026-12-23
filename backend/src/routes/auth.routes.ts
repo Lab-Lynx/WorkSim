@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import validate from '../middlewares/validate.middleware.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
-import { authLimiter, registrationLimiter } from '../middlewares/rateLimiter.middleware.js';
+import {
+  authLimiter,
+  registrationLimiter,
+  resendVerificationLimiter,
+} from '../middlewares/rateLimiter.middleware.js';
 import {
   registerSchema,
   loginSchema,
@@ -34,6 +38,7 @@ router.post(
   '/resend-verification',
   authLimiter,
   validate(emailOnlySchema),
+  resendVerificationLimiter,
   authController.resendVerification,
 );
 router.post(
