@@ -32,7 +32,16 @@ const { authLimiter, defaultLimiter } = await import(
 type ApiBody = Record<string, any>;
 
 const databaseUrl = process.env.DATABASE_URL;
-const describeDb = databaseUrl ? describe : describe.skip;
+let dbAvailable = false;
+if (databaseUrl) {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbAvailable = true;
+  } catch {
+    dbAvailable = false;
+  }
+}
+const describeDb = dbAvailable ? describe : describe.skip;
 
 function extractCookies(res: Response): Record<string, string> {
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
@@ -54,29 +63,47 @@ function getSetCookieHeaders(res: Response): string[] {
 }
 
 describeDb('auth.integration (Doc 9 §9.3.6)', () => {
-  let server: http.Server;
+  let server: http.Server | undefined;
   let baseUrl: string;
+  let dbAvailable = false;
 
   beforeAll(async () => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbAvailable = true;
+    } catch {
+      dbAvailable = false;
+      return;
+    }
+
     server = http.createServer(app);
     await new Promise<void>((resolve) => {
-      server.listen(0, '127.0.0.1', () => resolve());
+      server!.listen(0, '127.0.0.1', () => resolve());
     });
-    const address = server.address() as { port: number };
+    const address = server!.address() as { port: number };
     baseUrl = `http://127.0.0.1:${address.port}/api/v1`;
   });
 
   afterAll(async () => {
-    if (typeof server.closeAllConnections === 'function') {
-      server.closeAllConnections();
+    if (server) {
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+      await new Promise<void>((resolve, reject) => {
+        server!.close((err) => (err ? reject(err) : resolve()));
+      });
     }
-    await new Promise<void>((resolve, reject) => {
-      server.close((err) => (err ? reject(err) : resolve()));
-    });
-    await prisma.$disconnect();
+    if (prisma && dbAvailable) {
+      await prisma.$disconnect();
+    }
   });
 
-  beforeEach(async () => {
+  beforeEach(async (ctx) => {
+    if (!dbAvailable) {
+      ctx.skip();
+      return;
+    }
+
     vi.clearAllMocks();
 
     // Reset rate limit counters between tests
@@ -122,7 +149,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Ada Lovelace', email, password }),
+      body: JSON.stringify({ name: 'Ada Lovelace', email, password, acceptTerms: true }),
     });
 
     expect(regRes.status).toBe(HTTP_STATUS.CREATED);
@@ -193,7 +220,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const res1 = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'User One', email, password }),
+      body: JSON.stringify({ name: 'User One', email, password, acceptTerms: true }),
     });
     expect(res1.status).toBe(HTTP_STATUS.CREATED);
 
@@ -201,7 +228,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const res2 = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'User Two', email, password }),
+      body: JSON.stringify({ name: 'User Two', email, password, acceptTerms: true }),
     });
     expect(res2.status).toBe(HTTP_STATUS.CONFLICT);
     const body2 = (await res2.json()) as ApiBody;
@@ -220,12 +247,12 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
       fetch(`${baseUrl}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Race A', email, password }),
+        body: JSON.stringify({ name: 'Race A', email, password, acceptTerms: true }),
       }),
       fetch(`${baseUrl}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Race B', email, password }),
+        body: JSON.stringify({ name: 'Race B', email, password, acceptTerms: true }),
       }),
     ]);
 
@@ -243,7 +270,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Known', email, password }),
+      body: JSON.stringify({ name: 'Known', email, password, acceptTerms: true }),
     });
 
     // 1. Unknown email
@@ -279,7 +306,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Unverified User', email, password }),
+      body: JSON.stringify({ name: 'Unverified User', email, password, acceptTerms: true }),
     });
 
     const user = await prisma.user.findUnique({ where: { email } });
@@ -308,7 +335,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Verify Me', email, password }),
+      body: JSON.stringify({ name: 'Verify Me', email, password, acceptTerms: true }),
     });
     expect(regRes.status).toBe(HTTP_STATUS.CREATED);
 
@@ -392,9 +419,15 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Resend Test', email: unverifiedEmail, password }),
+      body: JSON.stringify({ name: 'Resend Test', email: unverifiedEmail, password, acceptTerms: true }),
     });
     sendVerificationEmailMock.mockClear();
+
+    // Registration just issued a token; age it past the 60-second resend cooldown (FR-58).
+    await prisma.emailVerificationToken.updateMany({
+      where: { user: { email: unverifiedEmail } },
+      data: { createdAt: new Date(Date.now() - 61_000) },
+    });
 
     // 1. Resend for existing unverified user
     const res1 = await fetch(`${baseUrl}/auth/resend-verification`, {
@@ -432,7 +465,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Refresh Race', email, password }),
+      body: JSON.stringify({ name: 'Refresh Race', email, password, acceptTerms: true }),
     });
     const { refreshToken } = extractCookies(regRes);
     expect(refreshToken).toBeDefined();
@@ -459,7 +492,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Reuse Tester', email, password }),
+      body: JSON.stringify({ name: 'Reuse Tester', email, password, acceptTerms: true }),
     });
     const { refreshToken: initialRefresh } = extractCookies(regRes);
 
@@ -491,7 +524,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Logout All User', email, password }),
+      body: JSON.stringify({ name: 'Logout All User', email, password, acceptTerms: true }),
     });
     const sessionA = extractCookies(regRes);
 
@@ -535,7 +568,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Reset User', email, password: oldPassword }),
+      body: JSON.stringify({ name: 'Reset User', email, password: oldPassword, acceptTerms: true }),
     });
 
     // Request reset link
@@ -594,7 +627,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Session Revoke', email, password }),
+      body: JSON.stringify({ name: 'Session Revoke', email, password, acceptTerms: true }),
     });
     const sessionA = extractCookies(regRes);
 
@@ -650,7 +683,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Change PW', email, password: currentPassword }),
+      body: JSON.stringify({ name: 'Change PW', email, password: currentPassword, acceptTerms: true }),
     });
     const { accessToken } = extractCookies(regRes);
 
@@ -704,7 +737,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Bearer User', email, password }),
+      body: JSON.stringify({ name: 'Bearer User', email, password, acceptTerms: true }),
     });
     const { accessToken } = extractCookies(regRes);
     expect(accessToken).toBeDefined();
@@ -729,7 +762,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Rate Limit User', email, password }),
+      body: JSON.stringify({ name: 'Rate Limit User', email, password, acceptTerms: true }),
     });
 
     type ResettableLimiter = {

@@ -22,6 +22,7 @@ import { defaultLimiter } from './middlewares/rateLimiter.middleware.js';
 import csrfMiddleware from './middlewares/csrf.middleware.js';
 import errorMiddleware from './middlewares/error.middleware.js';
 import router from './routes/index.js';
+import publicCertificateRouter from './routes/public-certificate.routes.js';
 import { httpMetricsMiddleware, metricsHandler } from './lib/observability/metrics.js';
 
 const app = express();
@@ -98,6 +99,7 @@ app.use(csrfMiddleware);
 
 // 🚀 Core Application Routing Paths
 app.use('/api/v1', router);
+app.use('/public/certificates', publicCertificateRouter);
 
 // Health check
 app.get('/health', (req, res) => {
@@ -119,6 +121,7 @@ app.use((req, res, next) => {
   if (
     req.path.startsWith('/api/') ||
     req.path.startsWith('/webhooks/') ||
+    req.path.startsWith('/public/certificates') ||
     req.path === '/health' ||
     req.path === '/metrics'
   ) {

@@ -21,7 +21,18 @@ import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
  */
 
 const databaseUrl = process.env.DATABASE_URL;
-const describeDb = databaseUrl ? describe : describe.skip;
+let dbAvailable = false;
+if (databaseUrl) {
+  try {
+    const probe = new Pool({ connectionString: databaseUrl });
+    await probe.query('SELECT 1');
+    await probe.end();
+    dbAvailable = true;
+  } catch {
+    dbAvailable = false;
+  }
+}
+const describeDb = dbAvailable ? describe : describe.skip;
 
 function createPrisma(): PrismaClient {
   const pool = new Pool({ connectionString: databaseUrl });
@@ -45,8 +56,23 @@ async function isConstraintRejection(promise: Promise<unknown>): Promise<boolean
 
 describeDb('db-constraints (Doc 9 §9.3.7)', () => {
   const prisma = createPrisma();
+  let dbAvailable = false;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbAvailable = true;
+    } catch {
+      dbAvailable = false;
+    }
+  });
+
+  beforeEach(async (ctx) => {
+    if (!dbAvailable) {
+      ctx.skip();
+      return;
+    }
+
     await prisma.$executeRawUnsafe(`
       TRUNCATE TABLE
         "Evaluation",

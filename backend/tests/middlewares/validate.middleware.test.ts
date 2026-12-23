@@ -88,6 +88,7 @@ describe('validate.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
           name: '  Ada Lovelace  ',
           email: 'ada@example.com',
           password: 'validPassword123',
+          acceptTerms: true,
         },
       });
       const res = mockRes();

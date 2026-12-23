@@ -141,7 +141,7 @@ describeDb('ticket-lifecycle (Doc 9 §9.3.10)', () => {
 
   async function createUser(email = `${randomUUID()}@example.com`) {
     return prisma.user.create({
-      data: { email, passwordHash: 'hash', role: 'user' },
+      data: { email, passwordHash: 'hash', role: 'user', emailVerifiedAt: new Date() },
     });
   }
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import validate from '../middlewares/validate.middleware.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
+import requireVerifiedEmail from '../middlewares/verified.middleware.js';
 import {
   requireGitHubConnection,
   requireStarterRepo,
@@ -15,10 +16,11 @@ import { ticketAssignmentLimiter } from '../middlewares/rateLimiter.middleware.j
 
 const router = Router();
 
-/** EP-23 — assign next ticket */
+/** EP-23 — assign next ticket (requires verified email, FR-57) */
 router.post(
   '/',
   authMiddleware,
+  requireVerifiedEmail,
   requireGitHubConnection,
   requireStarterRepo,
   ticketAssignmentLimiter,

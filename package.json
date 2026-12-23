@@ -11,7 +11,8 @@
     "lint:frontend": "npm run lint --prefix frontend",
     "lint:backend": "npm run lint --prefix backend",
     "test:frontend": "npm run test --prefix frontend",
-    "test:backend": "npm run test --prefix backend"
+    "test:backend": "npm run test --prefix backend",
+    "test:e2e": "npm test --prefix e2e"
   },
   "devDependencies": {
     "husky": "^9.1.7"

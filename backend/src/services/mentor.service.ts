@@ -5,6 +5,10 @@ import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import type { MentorHintStage, TicketContent } from '../types/domain.js';
 import { callMentorModel } from '../integrations/gemini.js';
+import {
+  hasTicketTemplateV2,
+  getTicketTemplateV2,
+} from '../ticket-templates/index.js';
 
 const asTicketContent = (value: Prisma.JsonValue): TicketContent => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -147,6 +151,17 @@ export const sendMentorMessage = async (
   const hintStage = getMentorHintStage(transcript);
   const ticketContent = asTicketContent(ticket.content);
 
+  const templateV2 = hasTicketTemplateV2(ticket.templateKey)
+    ? getTicketTemplateV2(ticket.templateKey)
+    : null;
+  const contentRecord = ticketContent as unknown as Record<string, unknown>;
+  const ambiguityClarification =
+    contentRecord.ambiguity &&
+    typeof contentRecord.ambiguity === 'object' &&
+    'clarification' in (contentRecord.ambiguity as object)
+      ? String((contentRecord.ambiguity as Record<string, unknown>).clarification)
+      : templateV2?.ambiguity?.clarification;
+
   let mentorReply: string;
   try {
     mentorReply = await callMentorModel({
@@ -154,6 +169,7 @@ export const sendMentorMessage = async (
       transcript: transcript.map((m) => ({ role: m.role, content: m.content })),
       userMessage: content,
       hintStage,
+      ambiguityClarification,
     });
   } catch (err) {
     if (err instanceof ApiError) throw err;

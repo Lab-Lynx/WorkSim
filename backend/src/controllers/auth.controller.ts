@@ -22,13 +22,17 @@ const toPublicUser = (user: authService.SafeUser) => ({
  * Email-send failure must not undo the account or session (Doc 5).
  */
 export const register = asyncHandler(async (req, res: Response) => {
-  const { name, email, password } = req.body as {
+  const { name, email, password, acceptTerms } = req.body as {
     name: string;
     email: string;
     password: string;
+    acceptTerms?: boolean;
   };
 
-  const { user, verificationToken } = await authService.registerUser(name, email, password);
+  const { user, verificationToken } =
+    acceptTerms !== undefined
+      ? await authService.registerUser(name, email, password, acceptTerms)
+      : await authService.registerUser(name, email, password);
   const tokens = await authService.issueTokens(user);
   setAuthCookies(res, tokens);
 

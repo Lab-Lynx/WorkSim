@@ -11,6 +11,8 @@ const userCreate = vi.fn();
 const userUpdate = vi.fn();
 
 const emailTokenFindUnique = vi.fn();
+const emailTokenFindFirst = vi.fn();
+const emailTokenCount = vi.fn();
 const emailTokenCreate = vi.fn();
 const emailTokenUpdate = vi.fn();
 const emailTokenUpdateMany = vi.fn();
@@ -38,6 +40,8 @@ vi.mock('../../src/config/db.js', () => ({
     },
     emailVerificationToken: {
       findUnique: emailTokenFindUnique,
+      findFirst: emailTokenFindFirst,
+      count: emailTokenCount,
       create: emailTokenCreate,
       update: emailTokenUpdate,
       updateMany: emailTokenUpdateMany,
@@ -117,6 +121,8 @@ const allLoggerCalls = () => [
 describe('auth.service (doc 9 §9.2.1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    emailTokenFindFirst.mockResolvedValue(null);
+    emailTokenCount.mockResolvedValue(0);
     emailTokenUpdateMany.mockResolvedValue({ count: 1 });
     passwordResetTokenUpdateMany.mockResolvedValue({ count: 1 });
 
@@ -187,6 +193,37 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       const createCallStr = JSON.stringify(userCreate.mock.calls);
       expect(createCallStr).not.toContain('password1');
 
+      hashSpy.mockRestore();
+    });
+
+    it('registerUser — stores termsAcceptedAt and termsVersion when acceptTerms is true (EP-01, FR-103)', async () => {
+      userFindUnique.mockResolvedValue(null);
+      const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('hash123' as never);
+      userCreate.mockResolvedValue({
+        id: 'user-123',
+        name: 'Abel',
+        email: 'a@x.com',
+        role: 'user',
+        emailVerifiedAt: null,
+        createdAt: baseUserRow.createdAt,
+      });
+      emailTokenCreate.mockResolvedValue({ id: 'token-1' });
+
+      const result = await registerUser('Abel', 'a@x.com', 'password1', true);
+
+      expect(userCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'Abel',
+            email: 'a@x.com',
+            passwordHash: 'hash123',
+            termsAcceptedAt: expect.any(Date),
+            termsVersion: env.TERMS_VERSION,
+          }),
+        }),
+      );
+      expect(result.user).toHaveProperty('termsAcceptedAt');
+      expect(result.user).toHaveProperty('termsVersion', env.TERMS_VERSION);
       hashSpy.mockRestore();
     });
 
@@ -336,6 +373,21 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       compareSpy.mockRestore();
     });
 
+    it('authenticateUser — disabled user throws 403 ACCOUNT_DISABLED (EP-02, TC-15)', async () => {
+      userFindUnique.mockResolvedValue({
+        ...baseUserRow,
+        disabledAt: new Date(),
+      });
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      await expect(authenticateUser('a@x.com', 'password1')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        code: 'ACCOUNT_DISABLED',
+      });
+
+      compareSpy.mockRestore();
+    });
+
     it('authenticateUser — hash never logged', async () => {
       userFindUnique.mockResolvedValue(baseUserRow);
       const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
@@ -349,106 +401,15 @@ describe('auth.service (doc 9 §9.2.1)', () => {
     });
   });
 
-  describe('guest login', () => {
-    const guestEnv = env as unknown as {
-      GUEST_LOGIN_EMAIL?: string;
-      GUEST_LOGIN_PASSWORD?: string;
-    };
-    const originalEmail = guestEnv.GUEST_LOGIN_EMAIL;
-    const originalPassword = guestEnv.GUEST_LOGIN_PASSWORD;
-
-    const guestRow = { ...baseUserRow, name: 'Guest', email: 'guest@example.com' };
-
-    beforeEach(() => {
-      guestEnv.GUEST_LOGIN_EMAIL = 'Guest@Example.com';
-      guestEnv.GUEST_LOGIN_PASSWORD = 'guest-password-1';
-    });
-
-    afterEach(() => {
-      guestEnv.GUEST_LOGIN_EMAIL = originalEmail;
-      guestEnv.GUEST_LOGIN_PASSWORD = originalPassword;
-      vi.restoreAllMocks();
-    });
-
-    it('isGuestLoginEnabled is true only when both credentials are set', () => {
-      expect(isGuestLoginEnabled()).toBe(true);
-
-      guestEnv.GUEST_LOGIN_PASSWORD = undefined;
-      expect(isGuestLoginEnabled()).toBe(false);
-
-      guestEnv.GUEST_LOGIN_PASSWORD = 'guest-password-1';
-      guestEnv.GUEST_LOGIN_EMAIL = undefined;
+  describe('guest login (removed in product-phase FR-54)', () => {
+    it('isGuestLoginEnabled is always false', () => {
       expect(isGuestLoginEnabled()).toBe(false);
     });
 
-    it('throws 404 when guest login is not configured', async () => {
-      guestEnv.GUEST_LOGIN_EMAIL = undefined;
-
+    it('throws 404 when loginAsGuest is called', async () => {
       await expect(loginAsGuest()).rejects.toMatchObject({
         statusCode: HTTP_STATUS.NOT_FOUND,
       });
-      expect(userFindUnique).not.toHaveBeenCalled();
-      expect(userCreate).not.toHaveBeenCalled();
-    });
-
-    it('logs in an existing guest account without creating a new one', async () => {
-      userFindUnique.mockResolvedValue(guestRow);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
-
-      const user = await loginAsGuest();
-
-      expect(userCreate).not.toHaveBeenCalled();
-      expect(user.email).toBe('guest@example.com');
-      expect(user).not.toHaveProperty('passwordHash');
-    });
-
-    it('creates a verified guest account on first use, then signs in', async () => {
-      userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(guestRow);
-      userCreate.mockResolvedValue(guestRow);
-      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
-
-      const user = await loginAsGuest();
-
-      expect(userCreate).toHaveBeenCalledTimes(1);
-      const data = userCreate.mock.calls[0][0].data;
-      expect(data.email).toBe('guest@example.com');
-      expect(data.passwordHash).toBe('hashed-guest');
-      expect(data.emailVerifiedAt).toBeInstanceOf(Date);
-      expect(user.email).toBe('guest@example.com');
-    });
-
-    it('tolerates a concurrent first-use creation (P2002)', async () => {
-      userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(guestRow);
-      userCreate.mockRejectedValue(
-        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-          code: 'P2002',
-          clientVersion: 'test',
-        }),
-      );
-      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
-
-      await expect(loginAsGuest()).resolves.toMatchObject({ email: 'guest@example.com' });
-    });
-
-    it('rethrows unexpected creation errors', async () => {
-      userFindUnique.mockResolvedValue(null);
-      userCreate.mockRejectedValue(new Error('db down'));
-      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
-
-      await expect(loginAsGuest()).rejects.toThrow('db down');
-    });
-
-    it('returns 503 and logs when the stored guest password no longer matches', async () => {
-      userFindUnique.mockResolvedValue(guestRow);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
-
-      await expect(loginAsGuest()).rejects.toMatchObject({
-        statusCode: HTTP_STATUS.SERVICE_UNAVAILABLE,
-      });
-      expect(loggerError).toHaveBeenCalled();
-      expect(JSON.stringify(allLoggerCalls())).not.toContain('guest-password-1');
     });
   });
 
@@ -645,6 +606,47 @@ describe('auth.service (doc 9 §9.2.1)', () => {
   });
 
   describe('resendVerificationEmail', () => {
+    it('resendVerificationEmail — rejects with 429 and wait time if requested within 60s cooldown (FR-58, TC-20)', async () => {
+      userFindUnique.mockResolvedValue({
+        id: 'user-123',
+        email: 'a@x.com',
+        emailVerifiedAt: null,
+      });
+      // Token created 20 seconds ago
+      emailTokenFindFirst.mockResolvedValue({
+        id: 'recent-tok',
+        createdAt: new Date(Date.now() - 20_000),
+      });
+
+      await expect(resendVerificationEmail('a@x.com')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
+        code: 'TOO_MANY_ATTEMPTS',
+      });
+      expect(emailTokenCreate).not.toHaveBeenCalled();
+      expect(sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    it('resendVerificationEmail — rejects with 429 if 5 or more emails sent in the last 24h (FR-58, TC-21)', async () => {
+      userFindUnique.mockResolvedValue({
+        id: 'user-123',
+        email: 'a@x.com',
+        emailVerifiedAt: null,
+      });
+      // Older than 60s
+      emailTokenFindFirst.mockResolvedValue({
+        id: 'old-tok',
+        createdAt: new Date(Date.now() - 120_000),
+      });
+      emailTokenCount.mockResolvedValue(5);
+
+      await expect(resendVerificationEmail('a@x.com')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.TOO_MANY_REQUESTS,
+        code: 'TOO_MANY_ATTEMPTS',
+      });
+      expect(emailTokenCreate).not.toHaveBeenCalled();
+      expect(sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
     it('resendVerificationEmail — unverified user creates hashed token and sends email', async () => {
       userFindUnique.mockResolvedValue({
         id: 'user-123',
