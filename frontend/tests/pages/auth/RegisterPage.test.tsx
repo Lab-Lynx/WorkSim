@@ -84,7 +84,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         expect(loginLink).toHaveAttribute('href', '/login');
 
         // Terms and Privacy open in a new tab, so the form is not lost
-        for (const [name, href] of [['Terms', '/terms'], ['Privacy Policy', '/privacy']] as const) {
+        for (const [name, href] of [['Terms', '/legal/terms'], ['Privacy Policy', '/legal/privacy']] as const) {
             const link = screen.getByRole('link', { name });
             expect(link).toHaveAttribute('href', href);
             expect(link).toHaveAttribute('target', '_blank');
