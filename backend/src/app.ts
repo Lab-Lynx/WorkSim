@@ -43,6 +43,12 @@ app.use(httpMetricsMiddleware);
 
 // 🛡️ Security Middlewares
 app.use(helmet());
+// Helmet does not set Permissions-Policy. The voice assistant needs the microphone on our own
+// pages only; camera and location are never used (TC-174).
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'microphone=(self), camera=(), geolocation=()');
+  next();
+});
 
 // Token-protected Prometheus scrape endpoint; returns 404 unless METRICS_TOKEN is set.
 // Registered ahead of the rate limiter so scrapes are never throttled.
