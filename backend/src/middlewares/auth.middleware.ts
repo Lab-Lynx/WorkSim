@@ -28,7 +28,7 @@ export const authMiddleware = async (req: AuthRequest, _res: Response, next: Nex
       where: { id: payload.id },
     });
 
-    if ((user as { disabledAt?: Date | null })?.disabledAt) {
+    if (user?.disabledAt) {
       throw new ApiError(
         HTTP_STATUS.FORBIDDEN,
         'Account is disabled',

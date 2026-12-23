@@ -15,7 +15,10 @@ vi.mock('../../src/config/db.js', () => ({
   },
 }));
 
-const { getCurrentUser, updateDisplayName } = await import('../../src/services/user.service.js');
+const { acceptTerms, getCurrentUser, updateDisplayName } = await import(
+  '../../src/services/user.service.js'
+);
+const { env } = await import('../../src/config/env.js');
 
 const baseRow = {
   id: 'user-1',
@@ -53,6 +56,8 @@ describe('user.service', () => {
         role: true,
         emailVerifiedAt: true,
         createdAt: true,
+        termsAcceptedAt: true,
+        termsVersion: true,
       },
     });
     expect(result).toEqual({
@@ -98,6 +103,8 @@ describe('user.service', () => {
         role: true,
         emailVerifiedAt: true,
         createdAt: true,
+        termsAcceptedAt: true,
+        termsVersion: true,
       },
     });
     const data = update.mock.calls[0][0].data;
@@ -132,5 +139,26 @@ describe('user.service', () => {
       statusCode: HTTP_STATUS.NOT_FOUND,
       message: 'User not found',
     });
+  });
+
+  it('acceptTerms stores the acceptance time and the current version (EP-59)', async () => {
+    update.mockResolvedValue({ ...baseRow, termsVersion: env.TERMS_VERSION });
+
+    await acceptTerms('user-1', env.TERMS_VERSION);
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'user-1' },
+        data: { termsAcceptedAt: expect.any(Date), termsVersion: env.TERMS_VERSION },
+      }),
+    );
+  });
+
+  it('acceptTerms rejects any other version with 400 and saves nothing (TC-11)', async () => {
+    await expect(acceptTerms('user-1', '1999-01-01')).rejects.toMatchObject({
+      statusCode: HTTP_STATUS.BAD_REQUEST,
+      code: 'INVALID_TERMS_VERSION',
+    });
+    expect(update).not.toHaveBeenCalled();
   });
 });

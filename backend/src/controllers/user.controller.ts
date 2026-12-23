@@ -6,7 +6,6 @@ import { HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
 import { serializeUser } from '../serializers/user.serializer.js';
 import * as userService from '../services/user.service.js';
-import { env } from '../config/env.js';
 
 export const getMe = asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!req.user) {
@@ -47,12 +46,8 @@ export const acceptTerms = asyncHandler(async (req: AuthRequest, res: Response) 
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Not authenticated');
   }
 
-  const { version } = (req.body ?? {}) as { version?: string };
-  if (!version || version !== env.TERMS_VERSION) {
-    throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Invalid terms version', 'INVALID_TERMS_VERSION');
-  }
-
-  const user = await userService.getCurrentUser(req.user.id);
+  const { version } = req.body as { version: string };
+  const user = await userService.acceptTerms(req.user.id, version);
 
   res
     .status(HTTP_STATUS.OK)
