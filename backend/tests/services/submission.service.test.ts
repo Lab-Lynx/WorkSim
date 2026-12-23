@@ -508,7 +508,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
     });
   });
 
-  describe('evidence snapshot (D-6, FR-86)', () => {
+  describe('evidence snapshot (FR-86)', () => {
     beforeEach(() => {
       ticketFindFirst.mockResolvedValue(ticketInProgress);
       ticketUpdateMany.mockResolvedValue({ count: 1 });
@@ -575,18 +575,6 @@ describe('submission.service (doc 9 §9.2.11)', () => {
   });
 
   describe('retrySubmission', () => {
-    it.each([true, false])('keeps the first evidence (CI passed: %s)', async (ciPassed) => {
-      ticketFindFirst.mockResolvedValue({ id: ticketId, branchName: 'ticket/x' });
-      const row = { id: 'sub-1', headSha: 'deadbeef', status: SubmissionStatus.failed, ciPassed };
-      submissionFindUnique.mockResolvedValue(row);
-      submissionUpdateMany.mockResolvedValue({ count: 1 });
-      submissionFindUniqueOrThrow.mockResolvedValue(row);
-
-      await retrySubmission(userId, ticketId, 1);
-      expect(getPullRequestEvidence).not.toHaveBeenCalled();
-      expect(submissionUpdateMany.mock.calls[0]![0].data).not.toHaveProperty('evidence');
-    });
-
     const failedRow = {
       id: 'sub-1',
       ticketId,
@@ -630,6 +618,41 @@ describe('submission.service (doc 9 §9.2.11)', () => {
       expect(submissionCreate).not.toHaveBeenCalled();
     });
 
+    it('after a CI failure, saves the new pull request text', async () => {
+      ticketFindFirst.mockResolvedValue(ownedTicket);
+      submissionFindUnique.mockImplementation(({ where }) =>
+        Promise.resolve(
+          where.ticketId_attempt.attempt === 1
+            ? { headSha: 'first-head' }
+            : { ...failedRow, attempt: 2, ciPassed: false },
+        ),
+      );
+      submissionUpdateMany.mockResolvedValue({ count: 1 });
+      submissionFindUniqueOrThrow.mockResolvedValue(failedRow);
+      getPullRequestEvidence.mockResolvedValue({ title: 'T', description: 'Better', commits: [], attemptDiff: 'new' });
+
+      await retrySubmission(userId, ticketId, 2);
+
+      expect(getPullRequestEvidence).toHaveBeenCalledWith(userId, {
+        prNumber: 7,
+        headSha: 'deadbeef',
+        previousHeadSha: 'first-head',
+      });
+      expect(submissionUpdateMany.mock.calls[0]![0].data.evidence).toMatchObject({
+        description: 'Better',
+        attemptDiff: 'new',
+      });
+    });
+
+    it('a GitHub failure during a retry changes nothing', async () => {
+      ticketFindFirst.mockResolvedValue(ownedTicket);
+      submissionFindUnique.mockResolvedValue({ ...failedRow, ciPassed: false });
+      getPullRequestEvidence.mockRejectedValue(new ApiError(502, 'GitHub is limiting requests right now'));
+
+      await expect(retrySubmission(userId, ticketId, 1)).rejects.toMatchObject({ statusCode: 502 });
+      expect(submissionUpdateMany).not.toHaveBeenCalled();
+    });
+
     it('after an evaluator failure, keeps the passed CI and only re-runs evaluation', async () => {
       ticketFindFirst.mockResolvedValue(ownedTicket);
       submissionFindUnique.mockResolvedValue({ ...failedRow, ciPassed: true });
@@ -648,6 +671,7 @@ describe('submission.service (doc 9 §9.2.11)', () => {
         data: { status: SubmissionStatus.evaluating, failureReason: null },
       });
       expect(getBranchSubmissionState).not.toHaveBeenCalled();
+      expect(getPullRequestEvidence).not.toHaveBeenCalled();
       expect(startSubmissionPipeline).toHaveBeenCalledWith('sub-1');
       expect(result.status).toBe(SubmissionStatus.evaluating);
     });

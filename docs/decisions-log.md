@@ -66,6 +66,15 @@ Not part of the numbered doc series (1–11). One row per team decision applied 
 | D-P20 | The video guide is **optional** (Could). It is recorded after the redesign. | |
 | D-P21 | Marketing starts with a **closed beta**. No code work. | |
 
+### Decided at the end of the backend work (2026-12-23)
+
+| ID | Decision | Notes |
+|---|---|---|
+| D-36 | A revoked certificate stays revoked. Nobody can re-issue it, also not an admin | Changes FR-96 |
+| D-37 | A final score of 90 or more is "high" for the admin hint. The hint shows only when there are also no mentor messages and a very short PR text | `HIGH_FINAL_SCORE`. It never blocks a user or changes a score |
+| D-38 | The failure rate of payment checks counts only checks that Verify.ET could not do. A wrong reference or a low amount is the user's mistake | Doc 14 §14.8. With `PAYMENT_VERIFIER=manual_only` it is always 1 |
+| D-39 | Stay on Prisma 7. Prisma 8 is a new product without `@prisma/client`, so an update means rewriting every query and the migrations | Tested on 2026-12-23. Safe versions of `effect` and `mysql2` are set in `overrides` |
+
 ### Decisions named in the Product Phase issues
 
 The GitHub issues also use the numbers D-1 to D-22. **They are not the same as D-01 to D-22 at the top of this file.** For example, issue D-14 is the OAuth App, but D-14 above is about ticket content. To avoid mistakes they are written here as `PD-`.
@@ -77,7 +86,7 @@ Only the ones below are explained in an issue. The owner is the person assigned 
 | PD-1 | D-1 | Read the Verify.ET docs, then decide go or no-go. Result: go, after the staging check ([verify-et.md](./verify-et.md)) | TsiOnshime | #432 |
 | PD-3 | D-3 | New setting `PAYMENT_VERIFIER`. `manual_only` sends every payment to admin review | Messibre | #383 |
 | PD-4 | D-4 | A daily GitHub Actions workflow calls the two job endpoints | TsiOnshime | #454 |
-| PD-6 | D-6 | Save the PR title, text and commits once, when the student submits. Retries use the same copy | TsiOnshime | #491, #497 |
+| PD-6 | D-6 | Save the PR title, text and commits when the student submits. **Changed on 2026-12-23:** a retry after failed CI reads and saves them again, together with the new code. A retry after an evaluator error uses the saved copy, because the student changed nothing | TsiOnshime | #491, #497 |
 | PD-9 | D-9 | `/` is the landing page for visitors. Logged-in users go to `/dashboard` | fenet-as | #656 |
 | PD-11 | D-11 | The user object has `termsAcceptedAt` and `termsVersion` | Messibre | #476 |
 | PD-14 | D-14 | Keep the GitHub OAuth App for this phase. Same as D-35 above | TsiOnshime | #461 |

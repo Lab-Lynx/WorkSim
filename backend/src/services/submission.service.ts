@@ -304,7 +304,8 @@ export const getSubmission = async (
 
 /**
  * Re-run CI/evaluator for a failed submission (EP-32) — same row, not a new attempt.
- * The evidence from the first try is kept on purpose, so every retry judges the same text (D-6).
+ * After failed CI the pull request is read again, code and text. After an evaluator failure
+ * nothing changed on the student's side, so the saved copy is used.
  */
 export const retrySubmission = async (
   userId: string,
@@ -348,6 +349,15 @@ export const retrySubmission = async (
     throw new ApiError(HTTP_STATUS.CONFLICT, WRONG_TICKET_STATE);
   }
   const branchState = await readBranchState(userId, ticket.branchName);
+  const first =
+    attempt === 2
+      ? await prisma.submission.findUnique({ where: { ticketId_attempt: { ticketId, attempt: 1 } } })
+      : null;
+  const evidence = await captureEvidence(userId, {
+    prNumber: branchState.prNumber,
+    headSha: branchState.headSha,
+    previousHeadSha: first?.headSha,
+  });
 
   const updated = await prisma.submission.updateMany({
     where: { id: existing.id, status: SubmissionStatus.failed },
@@ -359,6 +369,7 @@ export const retrySubmission = async (
       prNumber: branchState.prNumber,
       headSha: branchState.headSha,
       diff: branchState.diff,
+      evidence,
     },
   });
 

@@ -431,7 +431,7 @@ export const getBranchSubmissionState = (
 
 /**
  * PR title, description, commits and, on attempt 2, what changed since attempt 1. The submission
- * calls this once and saves the answer, so a retry judges the same text (D-6, FR-86).
+ * saves the answer. A retry after failed CI reads it again (FR-86).
  */
 export const getPullRequestEvidence = (
   userId: string,

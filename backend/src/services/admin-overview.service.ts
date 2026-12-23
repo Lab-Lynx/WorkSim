@@ -149,7 +149,8 @@ const readSubmissions = async ({ from, to }: OverviewRange, now: Date) => {
 /**
  * - ci: submissions whose CI failed, of all with a CI result
  * - evaluation: submissions that failed after CI passed, of all that finished after CI passed
- * - paymentVerification: checks that did not end as verified, of all checks
+ * - paymentVerification: checks that Verify.ET could not do, of all checks. A wrong reference or a
+ *   low amount is the user's mistake, not a failure of the system
  */
 const readFailureRates = async ({ from, to }: OverviewRange) => {
   const [[submissions], [payments]] = await Promise.all([
@@ -160,7 +161,7 @@ const readFailureRates = async ({ from, to }: OverviewRange) => {
              count(*) FILTER (WHERE "ciPassed" AND "status" = 'failed')::int AS "evalFailed"
       FROM "Submission" WHERE "submittedAt" BETWEEN ${utc(from)} AND ${utc(to)}`,
     prisma.$queryRaw<{ all: number; failed: number }[]>`
-      SELECT count(*)::int AS "all", count(*) FILTER (WHERE "outcome" <> 'verified')::int AS "failed"
+      SELECT count(*)::int AS "all", count(*) FILTER (WHERE "outcome" = 'provider_unavailable')::int AS "failed"
       FROM "PaymentAttempt" WHERE "createdAt" BETWEEN ${utc(from)} AND ${utc(to)}`,
   ]);
   return {
