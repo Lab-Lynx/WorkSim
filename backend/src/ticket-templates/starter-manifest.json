@@ -1,0 +1,32 @@
+{
+  "react": [
+    "react.components",
+    "react.props",
+    "react.events",
+    "react.router",
+    "react.api-client",
+    "react.ui-components",
+    "react.tailwind",
+    "react.vitest",
+    "react.testing-library"
+  ],
+  "node-express": [
+    "node.express",
+    "node.prisma",
+    "node.zod",
+    "node.auth-middleware",
+    "node.jwt",
+    "node.service-layer",
+    "node.vitest",
+    "node.supertest",
+    "node.postgres"
+  ],
+  "django": [
+    "django.models",
+    "django.rest-framework",
+    "django.auth",
+    "django.sqlite",
+    "django.pytest",
+    "django.serializers"
+  ]
+}
