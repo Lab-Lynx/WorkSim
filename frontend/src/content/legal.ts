@@ -59,7 +59,7 @@ export const TERMS: LegalDocument = {
           'Your pass starts when the payment is confirmed. If you renew early, the new days are added at the end.',
           'A pass never renews by itself, and we never take money from your account. When it ends, it ends.',
           'When your pass ends, your tickets, your history and your certificate stay. You cannot start a new ticket until you have a pass.',
-          'You can finish at most 3 tickets in one day.',
+          'After 3 finished tickets in one day, you get the next one on the following day.',
         ],
         'The Refund Policy says what happens when something goes wrong with a payment. It is a part of these Terms.',
       ],
@@ -188,9 +188,10 @@ export const PRIVACY: LegalDocument = {
       ],
     },
     {
-      title: 'Cookies',
+      title: 'Cookies and browser storage',
       content: [
-        'We use two cookies. They keep you signed in, and code on the page cannot read them. We also save in your browser if you like light or dark mode. We use no advertising cookies.',
+        'We use two cookies. They keep you signed in, and code on the page cannot read them. We also save in your browser if you like light or dark mode.',
+        'The Voxide assistant saves a random visitor ID and its own settings in your browser, also when you have no account. We use no advertising cookies.',
       ],
     },
     {
