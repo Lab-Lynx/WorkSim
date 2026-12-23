@@ -70,6 +70,18 @@ describe('subscription.service', () => {
       expect(settleChapaPayment).toHaveBeenCalledWith('chapa-tx-1', 'succeeded');
     });
 
+    it('asks only about Chapa payments and skips a row without a transaction reference', async () => {
+      paymentFindMany.mockResolvedValue([{ ...pendingPayment, chapaTxRef: null }]);
+
+      await verifyPendingPayments('user-1');
+
+      expect(paymentFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ provider: 'chapa' }) }),
+      );
+      expect(verifyTransaction).not.toHaveBeenCalled();
+      expect(settleChapaPayment).not.toHaveBeenCalled();
+    });
+
     it('settles a pending payment as failed when Chapa reports failure', async () => {
       paymentFindMany.mockResolvedValue([pendingPayment]);
       verifyTransaction.mockResolvedValue({ status: 'failed' });
@@ -336,7 +348,19 @@ describe('subscription.service', () => {
           amount: new Prisma.Decimal('29.00'),
           currency: 'ETB',
           status: PaymentStatus.succeeded,
+          provider: 'chapa',
           paidAt,
+          createdAt,
+        },
+        {
+          id: 'pay-2',
+          amount: new Prisma.Decimal('450.00'),
+          currency: 'ETB',
+          status: PaymentStatus.under_review,
+          provider: 'manual_cbe',
+          externalRef: 'FT12345678',
+          reviewNote: 'internal note',
+          paidAt: null,
           createdAt,
         },
       ]);
@@ -346,11 +370,21 @@ describe('subscription.service', () => {
       expect(result).toEqual([
         {
           id: 'pay-1',
-          amount: '29',
+          amount: '29.00',
           currency: 'ETB',
           status: PaymentStatus.succeeded,
-          paidAt: paidAt.toISOString(),
-          createdAt: createdAt.toISOString(),
+          provider: 'chapa',
+          paidAt,
+          createdAt,
+        },
+        {
+          id: 'pay-2',
+          amount: '450.00',
+          currency: 'ETB',
+          status: PaymentStatus.under_review,
+          provider: 'manual_cbe',
+          paidAt: null,
+          createdAt,
         },
       ]);
     });

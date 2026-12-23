@@ -1,0 +1,36 @@
+# Known bugs and gaps
+
+Problems found while building the product phase. They are written down here and fixed later, so each PR can stay on its own task.
+
+- **Status:** `open`, or `fixed in #<PR>`
+- **Found by:** `test` (a test or a run showed it), `reading` (seen in the code, not run)
+
+When you fix one, change its status in the same PR.
+
+## Must be fixed before launch
+
+| # | Problem | Effect | Where | Found by | Status |
+|---|---|---|---|---|---|
+| 1 | The sign-up form does not send `acceptTerms: true`, but the backend requires it | Nobody can create an account in the browser. Journey TC-156 fails | Frontend register form. Related: #552, #582 | test | open |
+| 2 | `trust proxy` is never set. The docs (A-100) say it is done | Behind the host's proxy all visitors share one IP address, so they share one rate limit. One busy user can block login for everyone | `backend/src/app.ts` | reading | open |
+
+## Should be fixed
+
+| # | Problem | Effect | Where | Found by | Status |
+|---|---|---|---|---|---|
+| 3 | Resending the verification email answers 429 only for accounts that exist and are not verified | A stranger can find out if an email has an account. #399 asks for one answer for all cases | Resend verification in `auth.service.ts` | reading | open |
+| 4 | The migration that limits `User.role` fails if a user has another role | The deploy stops. Check first: `SELECT role, count(*) FROM "User" GROUP BY role;` | `20261223090200_product_phase_core` | reading | open |
+| 5 | 4 npm advisories are left in the backend, all from the Prisma command line tool | The only fix npm offers is Prisma 8, a major upgrade | `backend/package.json` | test | open |
+
+## Small
+
+| # | Problem | Effect | Where | Found by | Status |
+|---|---|---|---|---|---|
+| 6 | `Evaluation.promptVersion` is a number. The doc says text, up to 20 characters | Versions like `v2-short` cannot be stored | `schema.prisma` | reading | open |
+| 7 | Concept names are made from their IDs | Some read badly, for example `views urls` | `ticket-templates/concepts.ts` | reading | open |
+| 8 | The frontend has no `/admin` page | The page half of journey TC-160 is marked `fixme` | Frontend | test | open |
+
+## Setup notes (not bugs)
+
+- Production does not start without `JOB_SECRET`, the Mailjet keys and `VERIFY_ET_API_KEY`. `VERIFY_ET_API_KEY` is not needed when `PAYMENT_VERIFIER=manual_only`.
+- The Vercel check fails on #673 and #674 because of a limit of the Hobby plan, not because of the code.

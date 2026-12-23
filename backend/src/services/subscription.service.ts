@@ -3,12 +3,12 @@ import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { FREE_TICKET_LIMIT, HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
-import { PaymentStatus, SubscriptionStatus } from '@prisma/client';
+import { PaymentProvider, PaymentStatus, SubscriptionStatus } from '@prisma/client';
 import * as chapaIntegration from '../integrations/chapa.js';
 import logger from '../utils/logger.js';
 import { settleChapaPayment } from './payment-settlement.service.js';
 import type { SerializedSubscription } from '../serializers/subscription.serializer.js';
-import type { SerializedPayment } from '../serializers/payment.serializer.js';
+import { serializePayment, type SerializedPayment } from '../serializers/payment.serializer.js';
 
 /**
  * Shared subscription gate (Doc 8 / FR-15).
@@ -129,6 +129,8 @@ export const verifyPendingPayments = async (userId: string): Promise<void> => {
   const pending = await prisma.payment.findMany({
     where: {
       userId,
+      // Manual intents are also `pending`, but Chapa knows nothing about them.
+      provider: PaymentProvider.chapa,
       status: PaymentStatus.pending,
       createdAt: { gt: new Date(Date.now() - PENDING_VERIFY_WINDOW_MS) },
     },
@@ -138,8 +140,10 @@ export const verifyPendingPayments = async (userId: string): Promise<void> => {
   });
 
   for (const payment of pending) {
+    const txRef = payment.chapaTxRef;
+    if (!txRef) continue;
     try {
-      const result = await chapaIntegration.verifyTransaction(payment.chapaTxRef);
+      const result = await chapaIntegration.verifyTransaction(txRef);
       const status = result.status.toLowerCase();
 
       if (status === 'success') {
@@ -147,16 +151,16 @@ export const verifyPendingPayments = async (userId: string): Promise<void> => {
           Number(result.amount ?? 0) >= Number(String(payment.amount)) &&
           (result.currency ?? payment.currency).toUpperCase() === payment.currency.toUpperCase();
         if (!paidInFull) {
-          logger.warn({ txRef: payment.chapaTxRef }, 'Chapa reported success with a mismatched amount');
+          logger.warn({ txRef }, 'Chapa reported success with a mismatched amount');
           continue;
         }
-        await settleChapaPayment(payment.chapaTxRef, 'succeeded');
+        await settleChapaPayment(txRef, 'succeeded');
       } else if (status === 'failed' || status === 'failure') {
-        await settleChapaPayment(payment.chapaTxRef, 'failed');
+        await settleChapaPayment(txRef, 'failed');
       }
     } catch (error) {
       logger.warn(
-        { txRef: payment.chapaTxRef, err: error instanceof Error ? error.message : error },
+        { txRef, err: error instanceof Error ? error.message : error },
         'Could not verify pending Chapa payment',
       );
     }
@@ -251,15 +255,5 @@ export const listPayments = async (userId: string): Promise<SerializedPayment[]>
     orderBy: { createdAt: 'desc' },
   });
 
-  return payments.map((p) => ({
-    id: p.id,
-    amount:
-      typeof p.amount === 'object' && p.amount !== null && 'toString' in p.amount
-        ? (p.amount as { toString(): string }).toString()
-        : String(p.amount ?? '0.00'),
-    currency: p.currency,
-    status: p.status,
-    paidAt: p.paidAt instanceof Date ? p.paidAt.toISOString() : (p.paidAt ?? null),
-    createdAt: p.createdAt instanceof Date ? p.createdAt.toISOString() : String(p.createdAt),
-  }));
+  return payments.map(serializePayment);
 };
