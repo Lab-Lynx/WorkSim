@@ -6,14 +6,15 @@ import type { SetupProgress } from '@/hooks/useSetupProgress';
 
 const progress: SetupProgress = {
   steps: [
+    { key: 'verify_email', status: 'done', label: 'Verify your email', detail: null },
     { key: 'connect_github', status: 'todo', label: 'Connect GitHub', detail: null },
     { key: 'create_repo', status: 'todo', label: 'Create repository', detail: null },
-    { key: 'subscribe', status: 'todo', label: 'Subscribe', detail: null },
     { key: 'get_ticket', status: 'todo', label: 'Get a ticket', detail: null },
   ],
   nextStep: 'connect_github',
   setupComplete: false,
   canGetTicket: false,
+  needsPass: false,
 };
 
 describe('SetupChecklist (FE-080)', () => {
@@ -25,9 +26,14 @@ describe('SetupChecklist (FE-080)', () => {
     );
 
     const labels = screen.getAllByRole('listitem').map((item) => item.querySelector('p')?.textContent);
-    expect(labels).toEqual(['Connect GitHub', 'Create repository', 'Subscribe', 'Get a ticket']);
+    expect(labels).toEqual([
+      'Verify your email',
+      'Connect GitHub',
+      'Create repository',
+      'Get a ticket',
+    ]);
     expect(screen.getByRole('link', { name: /connect github/i })).toHaveAttribute('href', '/github');
-    expect(screen.queryByRole('link', { name: /subscribe/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /create repository/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /get.*ticket/i })).not.toBeInTheDocument();
   });
 
@@ -42,7 +48,7 @@ describe('SetupChecklist (FE-080)', () => {
     );
 
     expect(
-      screen.getByText('Setup complete: GitHub connected, repository ready, subscribed.')
+      screen.getByText('Setup complete: email verified, GitHub connected, repository ready.')
     ).toBeInTheDocument();
     expect(screen.queryByText('Get a ticket')).not.toBeInTheDocument();
   });
