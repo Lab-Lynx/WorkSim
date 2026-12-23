@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { Link } from 'react-router-dom';
 import { createRepoSchema, type CreateRepoInput } from '@/schemas/github.schemas';
 import type { UiError } from '@/lib/api/errors';
+import { TRACKS } from '@/lib/tracks';
+import type { StarterTemplate } from '@/types';
 import FormRootError from '@/components/common/FormRootError';
 import SubmitButton from '@/components/common/SubmitButton';
 
@@ -14,25 +16,25 @@ export interface RepoCreateFormProps {
     isPending: boolean;
     error: UiError | null;
     blocked: { message: string; linkTo: string; linkLabel: string } | null;
+    /** Tracks that already have a repository. The user cannot choose them again. */
+    taken?: StarterTemplate[];
 }
-
-const TEMPLATE_OPTIONS = [
-    { id: 'react', kind: 'Frontend', label: 'React', detail: 'Vite, TypeScript' },
-    { id: 'node_express', kind: 'Backend', label: 'Node.js', detail: 'Express, TypeScript' },
-    { id: 'django', kind: 'Backend', label: 'Django', detail: 'Python' },
-] as const;
 
 export default function RepoCreateForm({
     onSubmit,
     isPending,
     error,
     blocked,
+    taken = [],
 }: RepoCreateFormProps): React.JSX.Element {
+    const free = TRACKS.filter((track) => !taken.includes(track.id));
     const form = useForm<z.input<typeof createRepoSchema>, unknown, CreateRepoInput>({
         resolver: zodResolver(createRepoSchema),
         defaultValues: {
-            starterTemplate: undefined,
-            repoName: 'work-simulator',
+            // With one track left there is nothing to choose.
+            starterTemplate: free.length === 1 ? free[0]!.id : undefined,
+            // GitHub needs a new name for each repository. Empty means the server picks one.
+            repoName: taken.length === 0 ? 'work-simulator' : '',
         },
     });
 
@@ -79,7 +81,7 @@ export default function RepoCreateForm({
                     Track <span className="text-destructive">*</span>
                 </legend>
                 <div className="grid gap-3 sm:grid-cols-3">
-                    {TEMPLATE_OPTIONS.map((option) => (
+                    {free.map((option) => (
                         <label
                             key={option.id}
                             htmlFor={`template-${option.id}`}
@@ -113,7 +115,7 @@ export default function RepoCreateForm({
                     id="repoName"
                     type="text"
                     disabled={isPending}
-                    placeholder="e.g. my-awesome-project"
+                    placeholder={taken.length === 0 ? 'e.g. my-awesome-project' : 'Leave empty for a default name'}
                     {...register('repoName')}
                     className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />

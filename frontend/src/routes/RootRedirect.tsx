@@ -1,28 +1,15 @@
-import { Navigate } from "react-router-dom";
-import { useMe } from "@/hooks/auth/useMe";
-import FullPageLoader from "@/components/layout/FullPageLoader";
+import type { ReactNode } from 'react';
+import { Navigate } from 'react-router-dom';
+import { ROUTES } from '@/constants';
+import { useMe } from '@/hooks/auth/useMe';
 
 /**
- * Root redirect handler for '/'.
- * There is no landing page in V1 (Doc 6 A-38).
- *
- * Spec: Doc 10 §10.14 (FE-066)
- * - Pending: FullPageLoader
- * - Success: Navigate to /dashboard with replace
- * - Error: Navigate to /login with replace (no 'from')
+ * The page at "/" (#656). A signed-in user goes to the dashboard. Everybody else sees the landing
+ * page at once: it does not wait for the answer about the session, so the first paint stays fast.
  */
-export function RootRedirect() {
-    const { isPending, isSuccess } = useMe();
-
-    if (isPending) {
-        return <FullPageLoader />;
-    }
-
-    if (isSuccess) {
-        return <Navigate to="/dashboard" replace />;
-    }
-
-    return <Navigate to="/login" replace />;
+export function RootRedirect({ children }: { children: ReactNode }): React.JSX.Element {
+  const { isSuccess } = useMe();
+  return isSuccess ? <Navigate to={ROUTES.DASHBOARD} replace /> : <>{children}</>;
 }
 
 export default RootRedirect;

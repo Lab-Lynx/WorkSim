@@ -13,8 +13,8 @@ export const RepoSummary = forwardRef<HTMLHeadingElement, RepoSummaryProps>(
         const branchUrl = buildBranchUrl(repo.fullName, repo.defaultBranch);
 
         return (
-            <section className="border-y border-border py-5">
-                <h2 ref={ref} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">
+            <section>
+                <h2 ref={ref} tabIndex={-1} className="text-[15px] font-semibold break-words text-foreground outline-none">
                     {repoUrl ? (
                         <ExternalLink href={repoUrl}>{repo.fullName}</ExternalLink>
                     ) : (
@@ -22,7 +22,7 @@ export const RepoSummary = forwardRef<HTMLHeadingElement, RepoSummaryProps>(
                     )}
                 </h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                    Created from template: <span className="font-medium text-foreground">{repo.starterTemplate}</span>
+                    Created from template: <span className="font-mono text-foreground">{repo.starterTemplate}</span>
                 </p>
                 <p className="mt-1 text-sm text-muted-foreground">
                     Default branch:{' '}

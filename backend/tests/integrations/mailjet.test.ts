@@ -29,6 +29,19 @@ describe('Mailjet Provider (TC-12 – TC-15, FR-56, FR-59)', () => {
     expect(escapeEmailName(undefined)).toBeUndefined();
   });
 
+  it('sends the reply address when there is one', async () => {
+    fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    const payload = { to: 'a@example.com', subject: 's', html: 'h', text: 't' };
+    const config = { apiKey: 'k', apiSecret: 's', fromEmail: 'f@example.com', fromName: 'F' };
+    await sendMailjetEmail({ ...payload, replyTo: 'visitor@example.com' }, config);
+    await sendMailjetEmail(payload, config);
+    const bodies = fetchSpy.mock.calls.map(
+      (call) => JSON.parse((call[1] as RequestInit).body as string).Messages[0],
+    );
+    expect(bodies[0].ReplyTo).toEqual({ Email: 'visitor@example.com' });
+    expect(bodies[1]).not.toHaveProperty('ReplyTo');
+  });
+
   it('TC-12: sends the right sender, recipient, subject and body via Mailjet Send API v3.1', async () => {
     const mockResponse = {
       Messages: [

@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import SubmitButton from '@/components/common/SubmitButton';
+import { VerifiedGate } from '@/features/layout/components/VerifiedGate';
+import TrackPicker from '@/components/github/TrackPicker';
+import { useGitHubConnection } from '@/hooks/github/useGitHubConnection';
 import { useAssignTicket } from '@/hooks/tickets/useAssignTicket';
 import { mapApiError, type UiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
-import type { GitHubConnectionSummary, Ticket } from '@/types';
+import { userRepos } from '@/lib/tracks';
+import type { GitHubConnectionSummary, StarterTemplate, Ticket } from '@/types';
 
 type ErrorLink = { to: string; label: string };
 
@@ -13,6 +17,8 @@ export default function GetTicketPanel(): React.JSX.Element {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const assignTicket = useAssignTicket();
+  const { data: connection } = useGitHubConnection();
+  const [track, setTrack] = useState<StarterTemplate>();
   const [error, setError] = useState<UiError | null>(null);
   const [errorLink, setErrorLink] = useState<ErrorLink | null>(null);
 
@@ -21,7 +27,7 @@ export default function GetTicketPanel(): React.JSX.Element {
     setErrorLink(null);
 
     try {
-      const ticket = await assignTicket.mutateAsync();
+      const ticket = await assignTicket.mutateAsync(track);
       navigate(`/tickets/${ticket.id}`, { replace: true });
     } catch (caught: unknown) {
       const uiError = mapApiError(caught);
@@ -42,10 +48,8 @@ export default function GetTicketPanel(): React.JSX.Element {
           return;
         }
 
-        const connection = queryClient.getQueryData<GitHubConnectionSummary>(
-          queryKeys.githubConnection,
-        );
-        if (connection?.repo === null) {
+        const latest = queryClient.getQueryData<GitHubConnectionSummary>(queryKeys.githubConnection);
+        if (latest?.repo === null) {
           setErrorLink({ to: '/github', label: 'Create your starter repository' });
         }
       }
@@ -61,17 +65,28 @@ export default function GetTicketPanel(): React.JSX.Element {
     >
       <h2 className="font-heading text-xl font-medium">No active ticket</h2>
       <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-        Get your next ticket to receive a task, a working branch on your starter repository, and
+        Get your next ticket to receive a task, a working branch in your repository, and
         your mentor.
       </p>
-      <SubmitButton
-        type="button"
-        isPending={assignTicket.isPending}
-        pendingLabel="Getting your ticket…"
-        onClick={handleGetTicket}
-      >
-        Get your next ticket
-      </SubmitButton>
+      <TrackPicker
+        tracks={userRepos(connection).map((repo) => repo.starterTemplate)}
+        value={track}
+        onChange={setTrack}
+        disabled={assignTicket.isPending}
+      />
+      <VerifiedGate>
+        {(isBlocked) => (
+          <SubmitButton
+            type="button"
+            disabled={isBlocked}
+            isPending={assignTicket.isPending}
+            pendingLabel="Getting your ticket…"
+            onClick={handleGetTicket}
+          >
+            Get your next ticket
+          </SubmitButton>
+        )}
+      </VerifiedGate>
 
       {error && (
         <div

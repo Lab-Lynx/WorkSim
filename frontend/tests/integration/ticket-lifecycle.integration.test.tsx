@@ -106,7 +106,7 @@ describe('Ticket lifecycle integration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start working' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Submit for feedback' }));
 
-    expect(await screen.findByText('Waiting for GitHub Actions to run your tests.')).toBeInTheDocument();
+    expect(await screen.findByText('Tests are running.')).toBeInTheDocument();
     expect(screen.getByText(/Attempt 1 — First review: feedback only, not scored/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Get next ticket' })).toBeNull();
     expect(submitCount).toBe(1);

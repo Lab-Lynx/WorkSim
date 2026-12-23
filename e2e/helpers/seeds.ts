@@ -141,6 +141,7 @@ export async function seedFiveCompletedTicketsUser(
   email = `graduate-${randomUUID().slice(0, 8)}@example.com`,
 ): Promise<SeededUser> {
   const user = await seedVerifiedUser(email);
+  const repo = await prisma.starterRepo.findFirstOrThrow({ where: { userId: user.id } });
 
   const concepts = [
     'react-state-management',
@@ -162,6 +163,7 @@ export async function seedFiveCompletedTicketsUser(
     const ticket = await prisma.ticket.create({
       data: {
         userId: user.id,
+        starterRepoId: repo.id,
         templateKey: templates[i - 1],
         status: 'done',
         completedAt: new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000),

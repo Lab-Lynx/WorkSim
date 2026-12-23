@@ -152,4 +152,24 @@ describe('RepoCreateForm', () => {
         expect(submitBtn).toBeDisabled();
         expect(screen.getByLabelText(/repository name/i)).toBeDisabled();
     });
+
+    it('leaves out tracks that have a repository, and the name is empty for the server default', () => {
+        render(<RepoCreateForm {...baseProps} taken={['react']} />, { wrapper: MemoryRouter });
+
+        expect(screen.queryByRole('radio', { name: /react/i })).not.toBeInTheDocument();
+        expect(screen.getAllByRole('radio')).toHaveLength(2);
+        expect(screen.getByLabelText(/repository name/i)).toHaveValue('');
+    });
+
+    it('chooses the last free track for the user', async () => {
+        render(<RepoCreateForm {...baseProps} taken={['react', 'node_express']} />, {
+            wrapper: MemoryRouter,
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /create repository/i }));
+
+        await waitFor(() =>
+            expect(onSubmit).toHaveBeenCalledWith({ starterTemplate: 'django', repoName: undefined })
+        );
+    });
 });

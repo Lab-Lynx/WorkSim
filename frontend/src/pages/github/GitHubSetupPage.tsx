@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
-  CheckCircle2,
-  ExternalLink,
+  Check,
   GitBranch,
   Plus,
 } from 'lucide-react';
@@ -17,6 +16,7 @@ import { useDisconnectGitHub } from '@/hooks/github/useDisconnectGitHub';
 import { useCreateRepo } from '@/hooks/github/useCreateRepo';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { parseGitHubOAuthResult } from '@/lib/github';
+import { TRACKS, userRepos } from '@/lib/tracks';
 import { mapApiError, type UiError } from '@/lib/api/errors';
 import GitHubConnectionCard from '@/components/github/GitHubConnectionCard';
 import RepoCreateForm from '@/components/github/RepoCreateForm';
@@ -31,6 +31,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import type { CreateRepoInput } from '@/schemas/github.schemas';
 import type { GitHubConnectionSummary } from '@/types';
 import PullRequestList from '@/features/submissions/components/PullRequestList';
 import PageHeading from '@/components/common/PageHeading';
@@ -46,7 +47,8 @@ export default function GitHubSetupPage(): React.JSX.Element {
   const [disconnectError, setDisconnectError] = useState<string | null>(null);
   const [repoError, setRepoError] = useState<UiError | null>(null);
   const [isCreatingRepo, setIsCreatingRepo] = useState(false);
-  const repoHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [createdRepo, setCreatedRepo] = useState<string | null>(null);
+  const createdHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const connectionQuery = useGitHubConnection();
   const connection: GitHubConnectionSummary = connectionQuery.data ?? {
@@ -54,6 +56,9 @@ export default function GitHubSetupPage(): React.JSX.Element {
     githubLogin: null,
     repo: null,
   };
+  const repos = userRepos(connection);
+  const canCreateRepo = repos.length < TRACKS.length;
+  const showsForm = repos.length === 0 || (isCreatingRepo && canCreateRepo);
   const submissionsQuery = useSubmissions({ enabled: connection.connected });
   const recentSubmissions = (submissionsQuery.data ?? []).slice(0, RECENT_PR_LIMIT);
   const { connect, isConnecting, error: connectError } = useStartGitHubConnect();
@@ -70,11 +75,11 @@ export default function GitHubSetupPage(): React.JSX.Element {
     setSearchParams(nextParams, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // The new repository is on the page only after the connection loads again.
+  const createdIsShown = !showsForm && repos.some((repo) => repo.fullName === createdRepo);
   useEffect(() => {
-    if (connection.repo) {
-      repoHeadingRef.current?.focus();
-    }
-  }, [connection.repo]);
+    if (createdIsShown) createdHeadingRef.current?.focus();
+  }, [createdIsShown, createdRepo]);
 
   const handleConfirmDisconnect = async () => {
     setDisconnectError(null);
@@ -95,10 +100,11 @@ export default function GitHubSetupPage(): React.JSX.Element {
     }
   };
 
-  const handleCreateRepo = async (values: import('@/schemas/github.schemas').CreateRepoInput) => {
+  const handleCreateRepo = async (values: CreateRepoInput) => {
     setRepoError(null);
     try {
-      await createRepoMutation.mutateAsync(values);
+      const created = await createRepoMutation.mutateAsync(values);
+      setCreatedRepo(created.fullName);
       setIsCreatingRepo(false);
     } catch (error: unknown) {
       const mappedError = mapApiError(error);
@@ -118,23 +124,23 @@ export default function GitHubSetupPage(): React.JSX.Element {
     : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-[822px] flex-col gap-6">
       <PageHeading description="Your repositories are provisioned automatically for each ticket and kept in sync with your submissions.">
         GitHub and repository
       </PageHeading>
 
       <Card id="github-connection">
-        <CardContent className="flex flex-col gap-4 py-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-foreground text-background">
-              <GitBranch className="size-5" />
+        <CardContent>
+          <div className="flex items-center gap-3 border-b border-border pb-5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-background">
+              <GitBranch className="size-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">GitHub</span>
                 {connection.connected ? (
-                  <Badge variant="secondary" className="gap-1 text-primary">
-                    <CheckCircle2 className="size-3" />
+                  <Badge variant="secondary" className="gap-1">
+                    <Check className="size-3" />
                     Connected
                   </Badge>
                 ) : (
@@ -147,7 +153,7 @@ export default function GitHubSetupPage(): React.JSX.Element {
             </div>
           </div>
         </CardContent>
-        <CardContent className="pt-0">
+        <CardContent>
           <GitHubConnectionCard
             connection={connection}
             oauthResult={oauthResult}
@@ -164,109 +170,72 @@ export default function GitHubSetupPage(): React.JSX.Element {
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between">
-          <div>
-            <CardTitle className="font-heading text-base font-medium">
-              Current task repository
-            </CardTitle>
-            <CardDescription>
-              {connection.repo
-                ? `Provisioned as ${connection.repo.fullName}`
+        <CardHeader>
+          <CardTitle className="font-sans text-sm font-semibold">
+            {repos.length > 1 ? 'Your repositories' : 'Current task repository'}
+          </CardTitle>
+          <CardDescription className="break-words">
+            {repos.length > 1
+              ? 'One for each track. Your next ticket can come from any of them.'
+              : repos[0]
+                ? `Provisioned as ${repos[0].fullName}`
                 : 'Create your starter repository to begin tickets'}
-            </CardDescription>
-          </div>
-          {connection.repo && (
-            <Button variant="ghost" size="sm" type="button" asChild>
-              <a
-                href={`https://github.com/${connection.repo.fullName}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <ExternalLink data-icon="inline-start" />
-                Open
-              </a>
-            </Button>
-          )}
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5" aria-label="Starter repository">
-          <h2 className="sr-only">Starter repository</h2>
-          {connection.repo && !isCreatingRepo ? (
-            <div className="flex flex-col gap-5">
-              <RepoSummary ref={repoHeadingRef} repo={connection.repo} />
-              <div className="flex flex-wrap items-center gap-3">
-                <Button asChild className="gap-2">
-                  <Link to="/tickets">
-                    Continue working
-                    <ArrowRight className="size-4" />
-                  </Link>
-                </Button>
-                <Button
-                  variant="outline"
-                  type="button"
-                  className="gap-2"
-                  onClick={() => {
-                    setRepoError(null);
-                    setIsCreatingRepo(true);
-                  }}
-                >
-                  <Plus className="size-4" />
-                  Create repo
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-5">
-              {connection.repo && isCreatingRepo && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                  <div className="text-sm">
-                    <span className="text-muted-foreground">Current repository: </span>
-                    <span className="font-mono font-medium text-foreground">{connection.repo.fullName}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button asChild size="sm" variant="default" className="gap-1.5">
-                      <Link to="/tickets">
-                        Continue working
-                        <ArrowRight className="size-3.5" />
-                      </Link>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      onClick={() => {
-                        setRepoError(null);
-                        setIsCreatingRepo(false);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
-              <RepoCreateForm
-                onSubmit={handleCreateRepo}
-                isPending={createRepoMutation.isPending}
-                error={repoError}
-                blocked={blocked}
+          {repos.map((repo) => (
+            <div key={repo.fullName} className="border-b border-border pb-5">
+              <RepoSummary
+                ref={repo.fullName === createdRepo ? createdHeadingRef : undefined}
+                repo={repo}
               />
-              {!connection.repo && (
-                <div className="flex items-center gap-3">
-                  <Button asChild variant="outline" size="sm" className="gap-2 text-muted-foreground">
-                    <Link to="/tickets">
-                      Continue working
-                      <ArrowRight className="size-3.5" />
-                    </Link>
-                  </Button>
-                </div>
-              )}
             </div>
+          ))}
+          {showsForm && (
+            <RepoCreateForm
+              onSubmit={handleCreateRepo}
+              isPending={createRepoMutation.isPending}
+              error={repoError}
+              blocked={blocked}
+              taken={repos.map((repo) => repo.starterTemplate)}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button asChild variant={showsForm ? 'outline' : 'default'}>
+              <Link to="/tickets">
+                Continue working
+                <ArrowRight data-icon="inline-end" />
+              </Link>
+            </Button>
+            {repos.length > 0 && canCreateRepo && (
+              <Button
+                variant={isCreatingRepo ? 'ghost' : 'brand'}
+                type="button"
+                onClick={() => {
+                  setRepoError(null);
+                  setIsCreatingRepo(!isCreatingRepo);
+                }}
+              >
+                {isCreatingRepo ? (
+                  'Cancel'
+                ) : (
+                  <>
+                    <Plus data-icon="inline-start" />
+                    Create repo
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+          {!canCreateRepo && (
+            <p className="text-sm text-muted-foreground">You have a repository for every track.</p>
           )}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-heading text-base font-medium">Recent pull requests</CardTitle>
+          <CardTitle className="font-sans text-sm font-semibold">Recent pull requests</CardTitle>
         </CardHeader>
         <CardContent>
           {!connection.connected ? (

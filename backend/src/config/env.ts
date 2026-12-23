@@ -49,6 +49,13 @@ const envSchema = z.object({
   GITHUB_REQUESTED_SCOPE: z.string().min(1).default('repo,write:repo_hook'),
   GITHUB_WEBHOOK_SECRET: z.string().min(1),
 
+  // Sign-in with Google and GitHub. Without both keys of a provider, its button is hidden.
+  // The GitHub keys are from a second OAuth App, not the one above that asks for repositories.
+  GOOGLE_SIGNIN_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_SIGNIN_CLIENT_SECRET: z.string().min(1).optional(),
+  GITHUB_SIGNIN_CLIENT_ID: z.string().min(1).optional(),
+  GITHUB_SIGNIN_CLIENT_SECRET: z.string().min(1).optional(),
+
   GEMINI_API_KEY: z.string().min(1),
   GROQ_API_KEY: z.string().min(1),
   // Optional fallback keys, tried in order when the previous key is rate limited or rejected.

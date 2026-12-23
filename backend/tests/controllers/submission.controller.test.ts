@@ -15,9 +15,9 @@ vi.mock('../../src/services/submission.service.js', () => ({
   listSubmissions,
 }));
 
-const getStarterRepoSummary = vi.fn();
+const getTicketRepo = vi.fn();
 vi.mock('../../src/services/github.service.js', () => ({
-  getStarterRepoSummary,
+  getTicketRepo,
 }));
 
 const {
@@ -53,7 +53,7 @@ const submissionRow = {
 describe('submission.controller (EP-30–EP-32)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getStarterRepoSummary.mockResolvedValue({
+    getTicketRepo.mockResolvedValue({
       fullName: 'ada/starter',
       defaultBranch: 'main',
     });
