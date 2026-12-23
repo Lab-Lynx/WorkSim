@@ -16,7 +16,12 @@ type CurrentTicketState = {
 let logoutState: { mutate: Mock; isPending: boolean };
 let currentTicketState: CurrentTicketState;
 
+let role = 'user';
 const mockLogoutMutate = vi.fn();
+
+vi.mock('@/hooks/auth/useMe', () => ({
+  useMe: () => ({ data: { id: 'u1', role } }),
+}));
 
 vi.mock('@/hooks/auth/useLogout', () => ({
   useLogout: () => logoutState,
@@ -37,6 +42,7 @@ vi.mock('@/features/layout/components/SubscriptionBanner', () => ({
 describe('AppLayout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    role = 'user';
 
     currentTicketState = {
       data: null,
@@ -64,6 +70,19 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
     expect(screen.getByTestId('email-verification-banner-component')).toBeInTheDocument();
     expect(screen.getByTestId('subscription-banner-component')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['user', 0],
+    ['admin', 1],
+  ])('shows the Admin link only to admins (%s)', (nextRole, count) => {
+    role = nextRole;
+    render(
+      <MemoryRouter>
+        <AppLayout>Content</AppLayout>
+      </MemoryRouter>
+    );
+    expect(screen.queryAllByRole('link', { name: 'Admin' })).toHaveLength(count);
   });
 
   it('collapses and expands the desktop sidebar', () => {

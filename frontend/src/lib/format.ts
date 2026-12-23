@@ -50,9 +50,11 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${day} ${month} ${year}, ${hour}:${minute}`;
 }
 
-/** "450.00" becomes "450 ETB". The amount stays a string, so no cents are lost. */
+/** "5400.00" becomes "5,400 ETB". The amount stays a string, so no cents are lost. */
 export function formatAmount(amount: string, currency = 'ETB'): string {
-  return `${amount.replace(/\.0+$/, '')} ${currency}`;
+  const [whole, ...cents] = amount.replace(/\.0+$/, '').split('.');
+  const grouped = whole.startsWith('0') ? whole : whole.replace(/\B(?=(\d{3})+$)/g, ',');
+  return `${[grouped, ...cents].join('.')} ${currency}`;
 }
 
 /** Time left, as "1:05:09" or "4:59". Null when the date is missing or not valid. */
@@ -71,6 +73,9 @@ export function formatCountdown(
     ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
     : `${minutes}:${seconds}`;
 }
+
+/** 0.256 becomes "26%". */
+export const formatPercent = (share: number): string => `${Math.round(share * 100)}%`;
 
 export function formatScore(value: number): string {
   return new Intl.NumberFormat('en-US', {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatCountdown, formatDate, formatDateTime, formatScore } from '@/lib/format';
+import { formatPercent, formatAmount, formatCountdown, formatDate, formatDateTime, formatScore } from '@/lib/format';
 
 describe('format helpers', () => {
   describe('formatDate', () => {
@@ -67,5 +67,14 @@ describe('format helpers', () => {
     ])('formats %j for display without rubric arithmetic', (value, expected) => {
       expect(formatScore(value)).toBe(expected);
     });
+  });
+
+  it('formats a share as a percent', () => {
+    expect([0, 0.256, 1].map(formatPercent)).toEqual(['0%', '26%', '100%']);
+  });
+
+  it('groups the thousands of an amount and keeps the cents', () => {
+    expect(formatAmount('1234567.50')).toBe('1,234,567.50 ETB');
+    expect(formatAmount('450.00')).toBe('450 ETB');
   });
 });

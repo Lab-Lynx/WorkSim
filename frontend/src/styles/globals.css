@@ -219,7 +219,7 @@
   --brand-soft: #2c1d16;
   --gold: oklch(0.78 0.08 85);
   --gold-foreground: oklch(0.18 0 0);
-  --chart-1: var(--brand);
+  --chart-1: #e07a4b;
   --chart-2: oklch(0.75 0 0);
   --chart-3: oklch(0.6 0 0);
   --chart-4: oklch(0.45 0 0);

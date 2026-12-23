@@ -8,6 +8,7 @@ import {
   PanelLeftOpen,
   Tag,
   Settings,
+  ShieldCheck,
   GitBranch,
   CreditCard,
   Award,
@@ -19,6 +20,7 @@ import {
 
 import { useFocusPageHeading } from '@/hooks/useFocusPageHeading';
 import { useCurrentTicket } from '@/hooks/tickets/useCurrentTicket';
+import { useMe } from '@/hooks/auth/useMe';
 import { useLogout } from '@/hooks/auth/useLogout';
 import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner';
 import { SubscriptionBanner } from '@/features/layout/components/SubscriptionBanner';
@@ -37,6 +39,7 @@ const pageHeaders: { path: string; label: string; icon: LucideIcon }[] = [
   { path: ROUTES.PROFILE, label: 'Experience Profile', icon: Award },
   { path: ROUTES.SUBMISSIONS, label: 'Submissions', icon: Layers2 },
   { path: ROUTES.SETTINGS, label: 'Settings', icon: Settings },
+  { path: ROUTES.ADMIN, label: 'Admin', icon: ShieldCheck },
   { path: '/tickets', label: 'Current Ticket', icon: Tag },
 ];
 
@@ -51,6 +54,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const {
     data: currentTicket,
   } = useCurrentTicket();
+  const { data: user } = useMe();
   const { mutate: logout, isPending: isLoggingOut } = useLogout();
 
   const closeMobileMenu = () => setMobileOpen(false);
@@ -90,6 +94,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     { label: 'Experience Profile', to: ROUTES.PROFILE, icon: Award },
     { label: 'GitHub', to: ROUTES.GITHUB, icon: GitBranch },
     { label: 'Billing', to: ROUTES.BILLING, icon: CreditCard },
+    ...(user?.role === 'admin' ? [{ label: 'Admin', to: ROUTES.ADMIN, icon: ShieldCheck }] : []),
   ];
 
   const { label: pageLabel, icon: PageIcon } = pageHeaders.find(

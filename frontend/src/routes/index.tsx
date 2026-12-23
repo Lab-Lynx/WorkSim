@@ -3,7 +3,9 @@ import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, Outlet, useParams } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import RequireAuth from './RequireAuth';
+import AdminRoute from './AdminRoute';
 import PublicOnly from './PublicOnly';
+import AdminLayout from '@/features/admin/components/AdminLayout';
 import AppLayout from '@/components/layout/AppLayout';
 import AuthLayout from '@/components/layout/AuthLayout';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -28,6 +30,13 @@ const TicketPage = lazy(() => import('@/pages/tickets/TicketPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ExperienceProfilePage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const SubmissionsPage = lazy(() => import('@/pages/submissions/SubmissionsPage'));
+const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'));
+const AdminPaymentsPage = lazy(() => import('@/pages/admin/AdminPaymentsPage'));
+const AdminPaymentPage = lazy(() => import('@/pages/admin/AdminPaymentPage'));
+const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'));
+const AdminUserPage = lazy(() => import('@/pages/admin/AdminUserPage'));
+const AdminAuditPage = lazy(() => import('@/pages/admin/AdminAuditPage'));
+const AdminFeedbackPage = lazy(() => import('@/pages/admin/AdminFeedbackPage'));
 
 function TicketRoute() {
   const { ticketId } = useParams();
@@ -133,6 +142,23 @@ const router = createBrowserRouter([
           { path: ROUTES.PROFILE, element: withSuspense(<ProfilePage />) },
           { path: ROUTES.SUBMISSIONS, element: withSuspense(<SubmissionsPage />) },
           { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
+          {
+            element: <AdminRoute />,
+            children: [
+              {
+                element: <AdminLayout />,
+                children: [
+                  { path: ROUTES.ADMIN, element: withSuspense(<AdminOverviewPage />) },
+                  { path: ROUTES.ADMIN_PAYMENTS, element: withSuspense(<AdminPaymentsPage />) },
+                  { path: ROUTES.ADMIN_PAYMENT, element: withSuspense(<AdminPaymentPage />) },
+                  { path: ROUTES.ADMIN_USERS, element: withSuspense(<AdminUsersPage />) },
+                  { path: ROUTES.ADMIN_USER, element: withSuspense(<AdminUserPage />) },
+                  { path: ROUTES.ADMIN_AUDIT, element: withSuspense(<AdminAuditPage />) },
+                  { path: ROUTES.ADMIN_FEEDBACK, element: withSuspense(<AdminFeedbackPage />) },
+                ],
+              },
+            ],
+          },
         ],
       },
     ],
