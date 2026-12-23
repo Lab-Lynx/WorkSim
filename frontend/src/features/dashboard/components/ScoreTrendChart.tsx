@@ -10,7 +10,7 @@ export function ScoreTrendChart({ data }: { data: ScoreTrendPoint[] }) {
   return (
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ left: -20, right: 12, top: 12, bottom: 0 }}>
+        <AreaChart data={data} margin={{ left: 0, right: 12, top: 12, bottom: 0 }}>
           <defs>
             <linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.3} />
@@ -32,7 +32,7 @@ export function ScoreTrendChart({ data }: { data: ScoreTrendPoint[] }) {
             axisLine={false}
             tickMargin={8}
             fontSize={12}
-            width={32}
+            width={40}
             stroke="var(--muted-foreground)"
           />
           <Tooltip

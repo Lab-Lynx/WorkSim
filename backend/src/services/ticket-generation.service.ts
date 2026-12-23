@@ -14,7 +14,7 @@ import * as gemini from '../integrations/gemini.js';
 import {
   loadTicketTemplate as lookupTemplate,
   getAllTicketTemplatesV2,
-  type TemplateStack,
+  STARTER_TO_STACK,
   type TicketTemplateV2,
 } from '../ticket-templates/index.js';
 
@@ -26,12 +26,6 @@ export type TicketTemplateSelectionStrategy = (
 /** Load a team-authored template; unknown keys fail loudly (Doc 8). */
 export const loadTicketTemplate = (templateKey: string): TicketTemplate => {
   return lookupTemplate(templateKey);
-};
-
-const STARTER_TO_STACK: Record<StarterTemplate, TemplateStack> = {
-  react: 'react',
-  node_express: 'node-express',
-  django: 'django',
 };
 
 /**
