@@ -87,6 +87,11 @@ describe('GitHub helpers', () => {
         'scope_invalid',
         'Work Simulator needs repository permission to work on tickets. Try connecting again.',
       ],
+      ['access_denied', 'You cancelled the GitHub connection. Connect again when you are ready.'],
+      [
+        'account_mismatch',
+        'Your repository belongs to another GitHub account. Sign in to GitHub with that account, then connect again.',
+      ],
       ['exchange_failed', "Couldn't connect to GitHub. Try again."],
       ['unexpected_backend_detail', "Couldn't connect to GitHub. Try again."],
       [null, "Couldn't connect to GitHub. Try again."],

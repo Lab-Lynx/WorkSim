@@ -74,6 +74,15 @@ Not part of the numbered doc series (1–11). One row per team decision applied 
 | D-37 | A final score of 90 or more is "high" for the admin hint. The hint shows only when there are also no mentor messages and a very short PR text | `HIGH_FINAL_SCORE`. It never blocks a user or changes a score |
 | D-38 | The failure rate of payment checks counts only checks that Verify.ET could not do. A wrong reference or a low amount is the user's mistake | Doc 14 §14.8. With `PAYMENT_VERIFIER=manual_only` it is always 1 |
 | D-39 | Stay on Prisma 7. Prisma 8 is a new product without `@prisma/client`, so an update means rewriting every query and the migrations | Tested on 2026-12-23. Safe versions of `effect` and `mysql2` are set in `overrides` |
+| D-40 | A submission that waits more than 30 minutes for CI or feedback fails, so the student can retry. Before that, we ask GitHub for the result at most once a minute | `SUBMISSION_CI_TIMEOUT_MS`. Closes Q-13 |
+| D-41 | A user with a starter repository can only connect the GitHub account that owns it | The callback gives `reason=account_mismatch`. Closes Q-03 |
+| D-42 | When the user presses Cancel on GitHub, the callback gives `reason=access_denied` | Closes Q-16 |
+| D-43 | No receipt image upload (FR-69, EP-39) | Closes Q-22 |
+| D-44 | Mentor limits stay: 20 messages per ticket in 24 hours, 4,000 characters each. The code change of a submission can be 1 MB at most, a bigger one is refused | Closes Q-10 and Q-06 |
+| D-45 | GitHub Actions runs the daily jobs | Closes Q-26 |
+| D-46 | Start with the free plans: Verify.ET (200 credits per cycle) and Render. Without credits, every payment goes to admin review | Closes Q-33 |
+| D-47 | The price stays 450 ETB for now | Closes Q-32 |
+| D-48 | Support address for now: messibre27@gmail.com | `SUPPORT_EMAIL`, and `app.config.ts` in the frontend. Closes Q-18 |
 
 ### Decisions named in the Product Phase issues
 
@@ -91,7 +100,7 @@ Only the ones below are explained in an issue. The owner is the person assigned 
 | PD-11 | D-11 | The user object has `termsAcceptedAt` and `termsVersion` | Messibre | #476 |
 | PD-14 | D-14 | Keep the GitHub OAuth App for this phase. Same as D-35 above | TsiOnshime | #461 |
 
-**Not explained anywhere:** D-5, D-20 and D-21 are named in issues #465 and #467, but without their text. D-2, D-7, D-8, D-10, D-12, D-13, D-15 to D-19 and D-22 are not in any issue or doc. Whoever has the original list must add them here.
+**Text lost:** D-5, D-20 and D-21 are named in issues #465 and #467, but without their text. D-2, D-7, D-8, D-10, D-12, D-13, D-15 to D-19 and D-22 are not in any issue or doc. For these numbers the code and docs 12 to 19 are correct.
 
 ## Q-19 / A-57 Template Setup Findings
 

@@ -195,7 +195,7 @@ describe('loadEnv', () => {
     expect(result.MENTOR_MESSAGE_MAX_CHARS).toBe(4_000);
     expect(result.MENTOR_MESSAGES_PER_TICKET).toBe(20);
     expect(result.MENTOR_MESSAGE_WINDOW_MS).toBe(86_400_000);
-    expect(result.SUBMISSION_CI_TIMEOUT_MS).toBeUndefined();
+    expect(result.SUBMISSION_CI_TIMEOUT_MS).toBe(1_800_000);
   });
 
   it('fails when a required secret or URL is missing or invalid', () => {

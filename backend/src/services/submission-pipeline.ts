@@ -7,30 +7,24 @@ export type CiResult =
   | { passed: true; runUrl: string | null }
   | { passed: false; runUrl: string | null; conclusion: string };
 
-/** Record a finished CI run on a submission, then evaluate it if CI passed. */
+/**
+ * Record a finished CI run on a submission, then evaluate it if CI passed. The webhook and our own
+ * check can bring the same result at the same moment. Only the first one counts, so the student's
+ * work is evaluated once.
+ */
 export const applyCiResult = async (submissionId: string, result: CiResult): Promise<void> => {
-  if (result.passed) {
-    await prisma.submission.update({
-      where: { id: submissionId },
-      data: {
-        status: SubmissionStatus.evaluating,
-        ciPassed: true,
-        ciRunUrl: result.runUrl,
-      },
-    });
-    await startSubmissionPipeline(submissionId);
-    return;
-  }
-
-  await prisma.submission.update({
-    where: { id: submissionId },
-    data: {
-      status: SubmissionStatus.failed,
-      ciPassed: false,
-      ciRunUrl: result.runUrl,
-      failureReason: `GitHub Actions completed with conclusion: ${result.conclusion}`,
-    },
+  const { count } = await prisma.submission.updateMany({
+    where: { id: submissionId, status: SubmissionStatus.awaiting_ci },
+    data: result.passed
+      ? { status: SubmissionStatus.evaluating, ciPassed: true, ciRunUrl: result.runUrl }
+      : {
+          status: SubmissionStatus.failed,
+          ciPassed: false,
+          ciRunUrl: result.runUrl,
+          failureReason: `GitHub Actions completed with conclusion: ${result.conclusion}`,
+        },
   });
+  if (count === 1 && result.passed) await startSubmissionPipeline(submissionId);
 };
 
 /**

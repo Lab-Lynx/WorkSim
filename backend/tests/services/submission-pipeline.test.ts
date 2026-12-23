@@ -3,6 +3,7 @@ import { SubmissionStatus, TicketStatus } from '@prisma/client';
 
 const submissionFindUnique = vi.fn();
 const submissionUpdate = vi.fn();
+const submissionUpdateMany = vi.fn();
 const ticketUpdate = vi.fn();
 const evaluateSubmission = vi.fn();
 
@@ -11,6 +12,7 @@ vi.mock('../../src/config/db.js', () => ({
     submission: {
       findUnique: (...args: unknown[]) => submissionFindUnique(...args),
       update: (...args: unknown[]) => submissionUpdate(...args),
+      updateMany: (...args: unknown[]) => submissionUpdateMany(...args),
     },
     ticket: {
       update: (...args: unknown[]) => ticketUpdate(...args),
@@ -22,11 +24,27 @@ vi.mock('../../src/services/evaluation.service.js', () => ({
   evaluateSubmission: (...args: unknown[]) => evaluateSubmission(...args),
 }));
 
-const { startSubmissionPipeline } = await import('../../src/services/submission-pipeline.js');
+const { startSubmissionPipeline, applyCiResult } = await import('../../src/services/submission-pipeline.js');
 
 describe('submission-pipeline', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('evaluates once when the same CI result comes twice', async () => {
+    submissionUpdateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    submissionFindUnique.mockResolvedValue({ id: 'sub-1', attempt: 1, status: SubmissionStatus.evaluating, ciPassed: true });
+    const passed = { passed: true, runUrl: null } as const;
+    await Promise.all([applyCiResult('sub-1', passed), applyCiResult('sub-1', passed)]);
+    expect(evaluateSubmission).toHaveBeenCalledTimes(1);
+    expect(submissionUpdateMany.mock.calls[0]![0].where).toEqual({ id: 'sub-1', status: SubmissionStatus.awaiting_ci });
+  });
+
+  it('does not evaluate after failed CI', async () => {
+    submissionUpdateMany.mockResolvedValue({ count: 1 });
+    await applyCiResult('sub-1', { passed: false, runUrl: 'run', conclusion: 'failure' });
+    expect(submissionUpdateMany.mock.calls[0]![0].data).toMatchObject({ status: SubmissionStatus.failed, ciRunUrl: 'run' });
+    expect(evaluateSubmission).not.toHaveBeenCalled();
   });
 
   it('does nothing if submission is not found', async () => {
