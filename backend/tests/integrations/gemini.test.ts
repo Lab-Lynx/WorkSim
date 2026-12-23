@@ -8,6 +8,12 @@ import type {
   TicketTemplate,
 } from '../../src/types/domain.js';
 import logger from '../../src/utils/logger.js';
+
+const logAiCallMock = vi.fn();
+vi.mock('../../src/services/ai-usage.service.js', () => ({
+  logAiCall: (...args: unknown[]) => logAiCallMock(...args),
+}));
+
 import {
   buildTemplateTicketContent,
   callMentorModel,
@@ -171,6 +177,53 @@ describe('Gemini Integration Adapter (doc 8 §8.8, §8.7, doc 9 §9.2.10)', () =
       const reply = await callMentorModel(mockMentorInput);
       expect(typeof reply).toBe('string');
       expect(reply).toBe('Here is a progressive mentor hint.');
+    });
+
+    it('PB-034: callMentorModel logs usage via logAiCall with latency and outcome', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: 'Here is hint.' }], role: 'model' } }],
+          usageMetadata: { promptTokenCount: 150, candidatesTokenCount: 30 },
+        }),
+      } as unknown as Response);
+
+      await callMentorModel(mockMentorInput);
+
+      expect(logAiCallMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'gemini',
+          purpose: 'mentor',
+          model: expect.any(String),
+          inputTokens: 150,
+          outputTokens: 30,
+          latencyMs: expect.any(Number),
+          outcome: 'ok',
+        }),
+      );
+
+      // Verify no prompt contents in the call arguments
+      const calledArgs = JSON.stringify(logAiCallMock.mock.calls);
+      expect(calledArgs).not.toContain(mockMentorInput.userMessage);
+      expect(calledArgs).not.toContain('You are an expert engineering mentor');
+    });
+
+    it('PB-034: callMentorModel logs usage with outcome timeout on timeout failure', async () => {
+      const abortError = new Error('The operation was aborted');
+      abortError.name = 'AbortError';
+      globalThis.fetch = vi.fn().mockRejectedValue(abortError);
+
+      await expect(callMentorModel(mockMentorInput)).rejects.toThrow(GeminiTimeoutError);
+
+      expect(logAiCallMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'gemini',
+          purpose: 'mentor',
+          outcome: 'timeout',
+          latencyMs: expect.any(Number),
+        }),
+      );
     });
 
     it('Gemini — adversarial user text remains delimited data', async () => {

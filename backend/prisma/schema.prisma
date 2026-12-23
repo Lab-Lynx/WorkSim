@@ -240,6 +240,7 @@ model Submission {
   ciPassed      Boolean?
   ciRunUrl      String?
   failureReason String?
+  evidence      Json?
   submittedAt   DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
@@ -249,14 +250,34 @@ model Submission {
 }
 
 model Evaluation {
-  id                    String     @id @default(uuid())
-  submissionId          String     @unique
-  submission            Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
-  feedback              String     @db.Text
-  requirementsMetScore  Int?
-  correctnessTestsScore Int?
-  codeQualityScore      Int?
-  problemSolvingScore   Int?
-  totalScore            Decimal?   @db.Decimal(5, 2)
-  createdAt             DateTime   @default(now())
+  id                     String     @id @default(uuid())
+  submissionId           String     @unique
+  submission             Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  feedback               String     @db.Text
+  requirementsMetScore   Int?
+  correctnessTestsScore  Int?
+  codeQualityScore       Int?
+  problemSolvingScore    Int?
+  totalScore             Decimal?   @db.Decimal(5, 2)
+  communicationBreakdown Json?
+  model                  String?    @db.VarChar(60)
+  promptVersion          Int?       @default(1)
+  createdAt              DateTime   @default(now())
+}
+
+model AiUsageLog {
+  id           String   @id @default(uuid())
+  userId       String?
+  ticketId     String?
+  provider     String   @db.VarChar(20)
+  purpose      String   @db.VarChar(40)
+  model        String   @db.VarChar(60)
+  inputTokens  Int?
+  outputTokens Int?
+  latencyMs    Int
+  outcome      String   @db.VarChar(20)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([provider, createdAt])
 }

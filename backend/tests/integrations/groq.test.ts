@@ -6,6 +6,12 @@ import type {
   TicketContent,
 } from '../../src/types/domain.js';
 import logger from '../../src/utils/logger.js';
+
+const logAiCallMock = vi.fn();
+vi.mock('../../src/services/ai-usage.service.js', () => ({
+  logAiCall: (...args: unknown[]) => logAiCallMock(...args),
+}));
+
 import {
   callEvaluatorModel,
   GroqMalformedResponseError,
@@ -726,6 +732,185 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
         expect(logContent).not.toContain(sentinelApiKey);
         expect(logContent).not.toContain(sensitiveUserDiff);
       }
+    });
+  });
+
+  describe('PB-037: Evaluator Schema, Retry & Usage Logging (FR-87, TC-108)', () => {
+    it('parses valid output including communication sub-scores and tips on attempt 2', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: JSON.stringify({
+                  feedback: 'Great solution and clear communication.',
+                  scores: {
+                    requirementsMet: 85,
+                    correctnessTests: 90,
+                    codeQuality: 80,
+                    problemSolving: 75,
+                  },
+                  communication: {
+                    mentorQuestions: 70,
+                    prAndCommits: 80,
+                    responseToFeedback: 85,
+                  },
+                  tips: ['Keep PR descriptions concise', 'Add unit tests'],
+                }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 300, completion_tokens: 80 },
+        }),
+      } as unknown as Response);
+
+      const result = await callEvaluatorModel(mockAttempt2Input);
+
+      expect(result.feedback).toBe('Great solution and clear communication.');
+      expect(result.scores).toEqual({
+        requirementsMet: 85,
+        correctnessTests: 90,
+        codeQuality: 80,
+        problemSolving: 75,
+      });
+      expect(result.communication).toEqual({
+        mentorQuestions: 70,
+        prAndCommits: 80,
+        responseToFeedback: 85,
+      });
+      expect(result.tips).toEqual(['Keep PR descriptions concise', 'Add unit tests']);
+
+      expect(logAiCallMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'groq',
+          purpose: 'evaluation_score',
+          inputTokens: 300,
+          outputTokens: 80,
+          outcome: 'ok',
+        }),
+      );
+    });
+
+    it('retries once if first response is malformed JSON and succeeds on retry (TC-108)', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { role: 'assistant', content: 'not valid json at all' } }],
+          }),
+        } as unknown as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: JSON.stringify({
+                    feedback: 'Recovered on retry.',
+                    scores: null,
+                  }),
+                },
+              },
+            ],
+          }),
+        } as unknown as Response);
+
+      globalThis.fetch = fetchMock;
+
+      const result = await callEvaluatorModel(mockAttempt1Input);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(result.feedback).toBe('Recovered on retry.');
+    });
+
+    it('retries once if first response violates schema and throws GroqMalformedResponseError when retry also fails (TC-108)', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: JSON.stringify({
+                    feedback: 'Missing scores on attempt 2',
+                    scores: null, // Invalid on attempt 2!
+                  }),
+                },
+              },
+            ],
+          }),
+        } as unknown as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  content: JSON.stringify({
+                    feedback: 'Scores out of range',
+                    scores: {
+                      requirementsMet: 999, // Out of range!
+                      correctnessTests: 100,
+                      codeQuality: 80,
+                      problemSolving: 70,
+                    },
+                  }),
+                },
+              },
+            ],
+          }),
+        } as unknown as Response);
+
+      globalThis.fetch = fetchMock;
+
+      await expect(callEvaluatorModel(mockAttempt2Input)).rejects.toThrow(GroqMalformedResponseError);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('logs AI usage on attempt 1 with purpose evaluation_feedback without leaking prompt or diff', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: JSON.stringify({
+                  feedback: 'Good start.',
+                  scores: null,
+                }),
+              },
+            },
+          ],
+          usage: { prompt_tokens: 150, completion_tokens: 40 },
+        }),
+      } as unknown as Response);
+
+      await callEvaluatorModel(mockAttempt1Input);
+
+      expect(logAiCallMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'groq',
+          purpose: 'evaluation_feedback',
+          outcome: 'ok',
+        }),
+      );
+
+      const callsJson = JSON.stringify(logAiCallMock.mock.calls);
+      expect(callsJson).not.toContain(sensitiveUserDiff);
+      expect(callsJson).not.toContain(mockTicketContent.scenario);
     });
   });
 });
