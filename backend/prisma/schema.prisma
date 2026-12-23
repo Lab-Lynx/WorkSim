@@ -27,6 +27,26 @@ enum PaymentStatus {
   pending
   succeeded
   failed
+  under_review
+  rejected
+  expired
+}
+
+enum PaymentProvider {
+  chapa
+  manual_cbe
+  manual_telebirr
+}
+
+/// Result of one "verify" try (DR-15). The per-hour and per-day limits count these rows.
+enum PaymentAttemptOutcome {
+  verified
+  not_found
+  amount_too_low
+  wrong_receiver
+  too_early
+  already_claimed
+  provider_unavailable
 }
 
 enum StarterTemplate {
@@ -172,21 +192,52 @@ model Subscription {
   @@index([userId, status])
 }
 
+/// A Chapa checkout or a manual (CBE / Telebirr) payment intent.
+/// Three more rules live in hand-written SQL, because Prisma cannot express them (Doc 14 §14.3):
+///  - payment_one_open_intent_per_user: one pending manual intent per user (DR-13)
+///  - payment_reference_claimed_once: a reference belongs to one succeeded or under_review payment (DR-14)
+///  - payment_manual_needs_intent: a manual payment always has intentCode and expiresAt (DR-12)
 model Payment {
-  id             String        @id @default(uuid())
+  id             String          @id @default(uuid())
   userId         String
-  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict)
   subscriptionId String?
-  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
-  chapaTxRef     String        @unique
-  amount         Decimal       @db.Decimal(12, 2)
+  subscription   Subscription?   @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  provider       PaymentProvider @default(chapa)
+  chapaTxRef     String?         @unique
+  externalRef    String?         @db.VarChar(64)
+  intentCode     String?         @unique @db.VarChar(12)
+  amount         Decimal         @db.Decimal(12, 2)
   currency       String
-  status         PaymentStatus @default(pending)
+  status         PaymentStatus   @default(pending)
+  expiresAt      DateTime?
+  verifiedAt     DateTime?
+  payerName      String?         @db.VarChar(120)
+  overpaidBy     Decimal?        @db.Decimal(12, 2)
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?         @db.VarChar(500)
   paidAt         DateTime?
-  createdAt      DateTime      @default(now())
+  createdAt      DateTime        @default(now())
+
+  attempts PaymentAttempt[]
 
   @@index([subscriptionId])
   @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model PaymentAttempt {
+  id        String                @id @default(uuid())
+  paymentId String
+  payment   Payment               @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  userId    String
+  reference String                @db.VarChar(64)
+  outcome   PaymentAttemptOutcome
+  createdAt DateTime              @default(now())
+
+  @@index([userId, createdAt])
+  @@index([paymentId])
 }
 
 model WebhookEvent {
