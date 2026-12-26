@@ -35,7 +35,7 @@ export default function AdminPaymentsPage(): React.JSX.Element {
         query={payments}
         name="payments"
         emptyTitle={
-          status === 'under_review' ? 'No payment waits for you.' : 'No payments with this status.'
+          status === 'under_review' ? 'No payments to review.' : 'No payments with this status.'
         }
       >
         {(rows) => <AdminPaymentsTable payments={rows} />}

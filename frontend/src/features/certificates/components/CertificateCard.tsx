@@ -1,6 +1,6 @@
 import { BadgeCheck, Ban } from 'lucide-react';
 import { RUBRIC_CATEGORIES } from '@/config/rubric';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatScore } from '@/lib/format';
 import type { PublicCertificate } from '@/types';
 
 const list = (values: string[]) => values.join(', ');
@@ -36,7 +36,7 @@ export default function CertificateCard({
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
           completed {certificate.taskCount} practice tasks on WorkSim with an average score of{' '}
-          {certificate.averageScore}%. Issued on {formatDate(certificate.issuedAt)}.
+          {formatScore(Number(certificate.averageScore))}%. Issued on {formatDate(certificate.issuedAt)}.
         </p>
       </div>
 
@@ -48,7 +48,7 @@ export default function CertificateCard({
             return (
               <div key={key} className="flex flex-wrap justify-between gap-x-4 gap-y-1.5 text-sm">
                 <dt>{label}</dt>
-                <dd className="font-medium">{score}%</dd>
+                <dd className="font-medium">{formatScore(Number(score))}%</dd>
                 <div aria-hidden="true" className="h-1.5 w-full rounded-full bg-secondary">
                   <div className="h-full rounded-full bg-brand" style={{ width: `${score}%` }} />
                 </div>

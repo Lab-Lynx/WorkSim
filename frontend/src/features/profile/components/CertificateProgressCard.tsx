@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ROUTES } from '@/constants';
 import { useCertificateEligibility } from '@/features/certificates/hooks/useCertificateEligibility';
+import { formatScore } from '@/lib/format';
 
 /** It is only a shortcut, so it stays away when the numbers do not load. */
 export default function CertificateProgressCard(): React.JSX.Element | null {
@@ -22,7 +23,7 @@ export default function CertificateProgressCard(): React.JSX.Element | null {
       <Award className="size-5 shrink-0 text-brand" aria-hidden="true" />
       <div className="flex min-w-48 flex-1 flex-col gap-2">
         <p className="text-sm font-medium">
-          {tasks} <span className="text-muted-foreground">· Average {average}%</span>
+          {tasks} <span className="text-muted-foreground">· Average {formatScore(Number(average))}%</span>
         </p>
         <Progress
           label="Tasks for the certificate"

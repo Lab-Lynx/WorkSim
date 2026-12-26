@@ -26,10 +26,13 @@ export default function AdminUsersTable({ users }: { users: AdminUser[] }): Reac
             {user.name && <p className="text-xs text-muted-foreground">{user.email}</p>}
           </td>
           <td>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {user.role === 'admin' && <Badge>Admin</Badge>}
               {user.disabled && <Badge variant="outline">Disabled</Badge>}
-              <Badge variant="secondary">{user.verified ? 'Verified' : 'Not verified'}</Badge>
+              {!user.verified && <Badge variant="outline">Not verified</Badge>}
+              {user.role !== 'admin' && !user.disabled && user.verified && (
+                <span className="text-muted-foreground">—</span>
+              )}
             </div>
           </td>
           <td className="whitespace-nowrap">{formatDate(user.passEndsAt)}</td>

@@ -1,4 +1,4 @@
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 export type ScoreTrendPoint = {
   ticket: string;
@@ -6,20 +6,23 @@ export type ScoreTrendPoint = {
   date?: string;
 };
 
+/** A small square marker, so a single score still shows as a point. */
+function SquareDot({ cx, cy }: { cx?: number; cy?: number }) {
+  if (cx == null || cy == null) return null;
+  return <rect x={cx - 4} y={cy - 4} width={8} height={8} fill="var(--brand)" />;
+}
+
 export function ScoreTrendChart({ data }: { data: ScoreTrendPoint[] }) {
+  // The x-axis is the order of scored tickets, not their database id.
+  const points = data.map((point, index) => ({ ...point, attempt: index + 1 }));
+
   return (
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ left: 0, right: 12, top: 12, bottom: 0 }}>
-          <defs>
-            <linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.3} />
-              <stop offset="100%" stopColor="var(--brand)" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
+        <LineChart data={points} margin={{ left: 0, right: 12, top: 12, bottom: 0 }}>
           <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
           <XAxis
-            dataKey="ticket"
+            dataKey="attempt"
             tickLine={false}
             axisLine={false}
             tickMargin={8}
@@ -42,15 +45,19 @@ export function ScoreTrendChart({ data }: { data: ScoreTrendPoint[] }) {
               borderRadius: '0.5rem',
               fontSize: '0.75rem',
             }}
+            formatter={(value) => [`${value} / 100`, 'Score']}
+            labelFormatter={(label) => `Ticket ${label}`}
           />
-          <Area
+          <Line
             dataKey="score"
-            type="monotone"
+            type="linear"
             stroke="var(--brand)"
             strokeWidth={2}
-            fill="url(#scoreFill)"
+            dot={<SquareDot />}
+            activeDot={<SquareDot />}
+            isAnimationActive={false}
           />
-        </AreaChart>
+        </LineChart>
       </ResponsiveContainer>
     </div>
   );

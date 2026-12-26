@@ -12,7 +12,7 @@ import FormRootError from '@/components/common/FormRootError';
 import { AuthHeading, AuthSubmitButton, AuthSwitch } from '@/features/auth/components/AuthParts';
 
 export default function ForgotPasswordPage(): React.JSX.Element {
-    useDocumentTitle('Forgot Password');
+    useDocumentTitle('Forgot password');
 
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const forgotPassword = useForgotPassword();
