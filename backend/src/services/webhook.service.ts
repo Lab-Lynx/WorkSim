@@ -2,7 +2,7 @@ import { Prisma, SubmissionStatus, WebhookProvider } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import logger from '../utils/logger.js';
 import { applyCiResult } from './submission-pipeline.js';
-import { settleChapaPayment } from './payment-settlement.service.js';
+import { chapaConfirmsPaidInFull, settleChapaPayment } from './payment-settlement.service.js';
 
 type ChapaPayload = {
   event?: string;
@@ -40,7 +40,16 @@ export const processChapaWebhook = async (payload: ChapaPayload, eventKey: strin
   const failed = status === 'failed' || status === 'failure' || payload.event === 'charge.failed';
   if (!succeeded && !failed) return;
 
-  await settleChapaPayment(txRef, succeeded ? 'succeeded' : 'failed');
+  if (succeeded) {
+    // A webhook body is untrusted and carries no reliable amount. Re-verify with Chapa before
+    // granting; if it cannot be confirmed, leave the payment pending for a later poll.
+    if (await chapaConfirmsPaidInFull(txRef)) {
+      await settleChapaPayment(txRef, 'succeeded');
+    }
+    return;
+  }
+
+  await settleChapaPayment(txRef, 'failed');
 };
 
 export const processGitHubWebhook = async (

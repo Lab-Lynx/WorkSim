@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { FREE_TICKET_LIMIT, HTTP_STATUS } from '../constants/index.js';
-import ApiError from '../utils/ApiError.js';
+import ApiError, { API_ERROR_CODES } from '../utils/ApiError.js';
+import { PASS_CURRENCY } from './payment-methods.js';
 import {
   PaymentProvider,
   PaymentStatus,
@@ -146,8 +147,17 @@ export const createCheckout = async (userId: string): Promise<{ checkoutUrl: str
     throw new ApiError(HTTP_STATUS.NOT_FOUND, 'User not found');
   }
 
-  const amount = env.CHAPA_PRICE ?? 29;
-  const currency = env.CHAPA_CURRENCY ?? 'ETB';
+  // L4: price and currency come from the single source of truth, never an invented fallback. A
+  // misconfiguration (no price set) fails closed instead of silently charging a made-up 29 ETB.
+  if (env.PASS_PRICE_ETB === undefined) {
+    throw new ApiError(
+      HTTP_STATUS.NOT_FOUND,
+      'This payment method is not available',
+      API_ERROR_CODES.PROVIDER_DISABLED,
+    );
+  }
+  const amount = env.PASS_PRICE_ETB;
+  const currency = PASS_CURRENCY;
   const txRef = `chapa-${userId.slice(0, 8)}-${Date.now()}-${randomBytes(4).toString('hex')}`;
 
   await prisma.payment.create({

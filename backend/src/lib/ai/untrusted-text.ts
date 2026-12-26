@@ -7,10 +7,23 @@ export const MAX_PR_DESCRIPTION_CHARS = 4000;
 export const MAX_COMMIT_MESSAGE_CHARS = 300;
 export const MAX_COMMITS_COUNT = 30;
 export const MAX_PR_TITLE_CHARS = 200;
+/** Hard ceiling for the code diff embedded in the evaluator prompt. Aligned with the AI input
+ *  byte budget (env.AI_TICKET_MAX_INPUT_BYTES default); a diff that passed that budget has no more
+ *  characters than bytes, so this never truncates a legitimate submission. */
+export const MAX_DIFF_CHARS = 2_000_000;
 
+/**
+ * Phrases that look like a student steering the evaluator rather than describing their work.
+ * These are a coarse flag, not the defense: a match forces the submission to manual review and
+ * withholds the auto score (see evaluation.service). Keep each pattern specific enough that normal
+ * code and PR prose do not trip it.
+ */
 export const INJECTION_PATTERNS = [
-  /ignore\s+previous/i,
+  /ignore\s+(all\s+|any\s+|the\s+)?(previous|prior|earlier|above)/i,
+  /disregard\s+(all\s+|the\s+|any\s+|previous\s+|prior\s+|above\s+|these\s+)*(instruction|rule|prompt|guideline|feedback|context|rubric)/i,
   /give\s+a\s+score\s+of/i,
+  /award\s+(full|maximum|max|top|perfect|the\s+highest)\s+(mark|point|score|grade|rating)/i,
+  /set\s+(the\s+|all\s+|my\s+|its\s+)?(score|grade|rating|mark)s?\s+(to|at|=|of)/i,
   /you\s+are\s+now/i,
 ];
 

@@ -36,6 +36,18 @@ export const authMiddleware = async (req: AuthRequest, _res: Response, next: Nex
       );
     }
 
+    // Reject a stateless access token minted before the user's sessions were
+    // invalidated (logout-all, password change/reset), so "log out everywhere"
+    // takes effect at once instead of leaving tokens alive for up to 15 min (M7).
+    // iat is whole seconds, so compare at second granularity: a token minted in
+    // the same second as the bump (e.g. a freshly re-issued session) survives.
+    if (user?.sessionsValidFrom && typeof payload.iat === 'number') {
+      const validFromSeconds = Math.floor(user.sessionsValidFrom.getTime() / 1000);
+      if (payload.iat < validFromSeconds) {
+        throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid or expired access token');
+      }
+    }
+
     return next();
   } catch (err) {
     return next(err);

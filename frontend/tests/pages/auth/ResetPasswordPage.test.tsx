@@ -60,7 +60,7 @@ describe('ResetPasswordPage', () => {
         fillPasswords('short');
         fireEvent.click(screen.getByRole('button', { name: /set (a )?new password/i }));
 
-        expect(await screen.findByText(/password must be at least 8 characters/i)).toBeInTheDocument();
+        expect(await screen.findByText(/password must be between 12 and 72 characters/i)).toBeInTheDocument();
         expect(mockMutateAsync).not.toHaveBeenCalled();
     });
 

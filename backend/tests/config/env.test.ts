@@ -4,15 +4,16 @@ let loadEnv: typeof import('../../src/config/env.js').loadEnv;
 
 const requiredEnvironment = {
   DATABASE_URL: 'postgresql://localhost/worksim',
-  ACCESS_TOKEN_SECRET: 'access-secret',
-  REFRESH_TOKEN_SECRET: 'refresh-secret',
+  // Token secrets must be >= 32 chars and differ from each other (H2/H4).
+  ACCESS_TOKEN_SECRET: 'access-token-secret-0123456789abcdef',
+  REFRESH_TOKEN_SECRET: 'refresh-token-secret-0123456789abcdef',
   CHAPA_SECRET_KEY: 'chapa-secret',
   CHAPA_WEBHOOK_SECRET: 'chapa-webhook-secret',
   CHAPA_RETURN_URL: 'https://example.com/payment/return',
   GITHUB_CLIENT_ID: 'github-client-id',
   GITHUB_CLIENT_SECRET: 'github-client-secret',
   GITHUB_CALLBACK_URL: 'https://example.com/auth/github/callback',
-  GITHUB_TOKEN_ENCRYPTION_KEY: 'github-encryption-key',
+  GITHUB_TOKEN_ENCRYPTION_KEY: 'github-token-encryption-key-0123456789',
   GITHUB_WEBHOOK_SECRET: 'github-webhook-secret',
   GEMINI_API_KEY: 'gemini-key',
   GROQ_API_KEY: 'groq-key',
@@ -225,5 +226,36 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...requiredEnvironment, CHAPA_RETURN_URL: 'not-a-url' })).toThrow(
       /Invalid environment variables/,
     );
+  });
+
+  it('H4: rejects a token secret shorter than 32 characters so a weak secret cannot ship', () => {
+    expect(() =>
+      loadEnv({ ...requiredEnvironment, ACCESS_TOKEN_SECRET: 'too-short-secret' }),
+    ).toThrow(/ACCESS_TOKEN_SECRET/);
+
+    expect(() =>
+      loadEnv({ ...requiredEnvironment, REFRESH_TOKEN_SECRET: 'too-short-secret' }),
+    ).toThrow(/REFRESH_TOKEN_SECRET/);
+  });
+
+  it('H2: refuses to start when the access and refresh secrets are identical', () => {
+    const shared = 'the-same-secret-used-for-both-0123456789';
+    expect(() =>
+      loadEnv({
+        ...requiredEnvironment,
+        ACCESS_TOKEN_SECRET: shared,
+        REFRESH_TOKEN_SECRET: shared,
+      }),
+    ).toThrow(/REFRESH_TOKEN_SECRET/);
+  });
+
+  it('H4: requires GITHUB_TOKEN_ENCRYPTION_KEY to be at least 32 characters', () => {
+    expect(() =>
+      loadEnv({ ...requiredEnvironment, GITHUB_TOKEN_ENCRYPTION_KEY: 'short-key' }),
+    ).toThrow(/GITHUB_TOKEN_ENCRYPTION_KEY/);
+  });
+
+  it('L9: BCRYPT_SALT_ROUNDS defaults to 12', () => {
+    expect(loadEnv(requiredEnvironment).BCRYPT_SALT_ROUNDS).toBe('12');
   });
 });

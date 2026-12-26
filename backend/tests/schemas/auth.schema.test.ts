@@ -19,7 +19,7 @@ describe('auth.schema (EP-06–EP-10)', () => {
       body: {
         name: '  Ada  ',
         email: 'a@example.com',
-        password: 'password1',
+        password: 'valid-password-123',
         acceptTerms: true,
       },
     });

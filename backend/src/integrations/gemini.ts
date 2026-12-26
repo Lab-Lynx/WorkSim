@@ -15,6 +15,7 @@ import {
   recordAiTokens,
   type AiOperation,
 } from '../lib/observability/metrics.js';
+import { sanitizeText } from '../lib/ai/untrusted-text.js';
 import type {
   MentorModelInput,
   TicketContent,
@@ -421,17 +422,22 @@ export async function callMentorModel(input: MentorModelInput): Promise<string> 
 
   const contents: GeminiRequestPayload['contents'] = [];
 
+  // Transcript and the current message are student-authored. Sanitize each before it enters the
+  // prompt so a breakout delimiter cannot escape its block and pull the hidden solution out of the
+  // system instruction (M1). The role attribute is server-controlled, so it needs no escaping.
   for (const msg of input.transcript) {
+    const sanitized = sanitizeText(msg.content, { blockTag: 'UNTRUSTED_TRANSCRIPT' });
     contents.push({
       role: msg.role === 'mentor' ? 'model' : 'user',
-      parts: [{ text: `<UNTRUSTED_TRANSCRIPT role="${msg.role}">\n${msg.content}\n</UNTRUSTED_TRANSCRIPT>` }],
+      parts: [{ text: `<UNTRUSTED_TRANSCRIPT role="${msg.role}">\n${sanitized.text}\n</UNTRUSTED_TRANSCRIPT>` }],
     });
   }
 
   // Include current user message
+  const sanitizedUserMessage = sanitizeText(input.userMessage, { blockTag: 'UNTRUSTED_USER_MESSAGE' });
   contents.push({
     role: 'user',
-    parts: [{ text: `<UNTRUSTED_USER_MESSAGE>\n${input.userMessage}\n</UNTRUSTED_USER_MESSAGE>` }],
+    parts: [{ text: `<UNTRUSTED_USER_MESSAGE>\n${sanitizedUserMessage.text}\n</UNTRUSTED_USER_MESSAGE>` }],
   });
 
   const payload: GeminiRequestPayload = {

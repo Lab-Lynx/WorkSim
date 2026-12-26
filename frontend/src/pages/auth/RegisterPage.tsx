@@ -99,7 +99,7 @@ export default function RegisterPage(): React.JSX.Element {
             {...registerField('password')}
           />
           <p id="password-hint" className="text-xs text-muted-foreground">
-            At least 8 characters
+            At least 12 characters
           </p>
           {errors.password && (
             <p id="password-error" className="text-xs text-destructive">
