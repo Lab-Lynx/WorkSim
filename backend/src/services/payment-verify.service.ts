@@ -28,6 +28,35 @@ import { lockUser, startOrExtendPass } from './subscription.service.js';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const PAYER_NAME_MAX = 120;
+const REVIEW_NOTE_MAX = 500;
+
+/** Split a name into comparable tokens: NFKC, lowercase, collapse whitespace, drop empties. */
+const nameTokens = (value: string | null | undefined): string[] =>
+  (value ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+
+/**
+ * M8: tie a verified transfer to who paid. A reference is checked for account, amount and time, but
+ * not for the payer, so a leaked receipt lets someone else claim the pass. Compare the bank's payer
+ * name with the account holder, forgivingly: accept when every token of one name appears in the
+ * other (a missing middle name or reordering still matches). Fail safe to review: an empty name on
+ * either side returns false so the payment goes to an admin instead of auto-activating.
+ */
+const payerNameMatches = (
+  payerName: string | null | undefined,
+  userName: string | null | undefined,
+): boolean => {
+  const payer = nameTokens(payerName);
+  const user = nameTokens(userName);
+  if (payer.length === 0 || user.length === 0) return false;
+  const covers = (subset: string[], superset: string[]): boolean =>
+    subset.every((token) => superset.includes(token));
+  return covers(payer, user) || covers(user, payer);
+};
 
 /**
  * The intent was open when the check started. It can be closed while we wait for the provider, for
@@ -167,10 +196,21 @@ const activate = async (
     };
   });
 
-const sendToReview = async (payment: Payment, reference: string): Promise<Payment> => {
+const sendToReview = async (
+  payment: Payment,
+  reference: string,
+  details?: { reviewNote?: string; payerName?: string | null },
+): Promise<Payment> => {
   const moved = await prisma.payment.updateMany({
     where: { id: payment.id, status: { in: CLOSABLE_STATUSES } },
-    data: { status: PaymentStatus.under_review, externalRef: reference },
+    data: {
+      status: PaymentStatus.under_review,
+      externalRef: reference,
+      ...(details?.reviewNote ? { reviewNote: details.reviewNote.slice(0, REVIEW_NOTE_MAX) } : {}),
+      ...(details && 'payerName' in details
+        ? { payerName: details.payerName?.slice(0, PAYER_NAME_MAX) ?? null }
+        : {}),
+    },
   });
   if (moved.count !== 1) throw notOpen();
   return prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
@@ -232,9 +272,27 @@ export const verifyIntent = async (
 
   try {
     if (result.outcome === 'verified') {
-      const activated = await activate(payment, reference, attemptId, result);
-      await notifyPaymentResult(userId, 'pass_started');
-      return { state: 'succeeded', ...activated };
+      const claimer = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+      });
+      if (payerNameMatches(result.payerName, claimer?.name)) {
+        const activated = await activate(payment, reference, attemptId, result);
+        await notifyPaymentResult(userId, 'pass_started');
+        return { state: 'succeeded', ...activated };
+      }
+      // M8: the transfer is real but the bank's payer name does not match the account holder (or the
+      // bank gave no name). A stolen reference would pass every other check, so do not auto-activate.
+      // Route to admin review with the payer name recorded, so an admin can confirm or reject.
+      const reviewNote = result.payerName
+        ? `Payer name "${result.payerName}" does not match the account holder; needs manual review.`
+        : 'The bank reported no payer name to match against the account holder; needs manual review.';
+      const underReview = await sendToReview(payment, reference, {
+        reviewNote,
+        payerName: result.payerName ?? null,
+      });
+      await notifyPaymentResult(userId, 'under_review', reviewNote);
+      return { state: 'under_review', payment: underReview };
     }
     if (result.outcome === 'provider_unavailable') {
       const underReview = await sendToReview(payment, reference);
