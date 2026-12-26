@@ -36,9 +36,16 @@ const csrfMiddleware = (req: Request, _res: Response, next: NextFunction): void 
   }
 
   const requestOrigin = getRequestOrigin(req);
-  // Non-browser clients do not send Origin/Referer. Browser requests that do
-  // send either header must match the configured frontend origin.
-  if (requestOrigin && requestOrigin !== env.CLIENT_URL) {
+  // A cookie-authenticated unsafe request reached here, so it looks like a
+  // browser. A real browser always sends Origin (or at least Referer) on a
+  // cross-site write, so treat a request missing both as untrusted.
+  if (!requestOrigin) {
+    next(new ApiError(HTTP_STATUS.FORBIDDEN, 'Untrusted request origin'));
+    return;
+  }
+
+  // The present Origin/Referer must match the configured frontend origin.
+  if (requestOrigin !== env.CLIENT_URL) {
     next(new ApiError(HTTP_STATUS.FORBIDDEN, 'Untrusted request origin'));
     return;
   }

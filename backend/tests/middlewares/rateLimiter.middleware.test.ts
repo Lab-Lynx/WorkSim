@@ -11,6 +11,7 @@ import {
   certificateLimiter,
   feedbackLimiter,
   resendVerificationLimiter,
+  contactLimiter,
 } from '../../src/middlewares/rateLimiter.middleware.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
 import { API_ERROR_CODES } from '../../src/utils/ApiError.js';
@@ -67,6 +68,10 @@ describe('rateLimiter.middleware — product-phase rate limiters (Doc 14 §14.6)
     });
 
     app.get('/test-cert', publicCertLimiter, (_req, res) => {
+      res.json({ success: true, message: 'ok' });
+    });
+
+    app.post('/test-contact', contactLimiter, (_req, res) => {
       res.json({ success: true, message: 'ok' });
     });
 
@@ -188,6 +193,27 @@ describe('rateLimiter.middleware — product-phase rate limiters (Doc 14 §14.6)
         code: API_ERROR_CODES.TOO_MANY_ATTEMPTS,
         message: expect.stringMatching(/^Please wait \d+ seconds/),
       });
+    });
+  });
+
+  describe('IP-keyed limiters prefer CF-Connecting-IP (H2/L5)', () => {
+    const contact = (cfIp: string) =>
+      fetch(`${baseUrl}/test-contact`, {
+        method: 'POST',
+        headers: { 'CF-Connecting-IP': cfIp },
+      });
+
+    it('buckets by the CF-Connecting-IP header, not the shared socket IP', async () => {
+      // contactLimiter allows 5 per hour. All requests share the same socket IP
+      // (127.0.0.1), so if the key were req.ip the second client would also be
+      // throttled. Keying off CF-Connecting-IP gives each client its own bucket.
+      for (let i = 0; i < 5; i++) {
+        expect((await contact('203.0.113.7')).status).toBe(200);
+      }
+      expect((await contact('203.0.113.7')).status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+
+      // A different CF-Connecting-IP is unaffected despite the same socket IP.
+      expect((await contact('198.51.100.42')).status).toBe(200);
     });
   });
 
