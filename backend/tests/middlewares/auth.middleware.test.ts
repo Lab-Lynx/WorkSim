@@ -194,6 +194,78 @@ describe('auth.middleware (requireAuth — Doc 8 §8.14, Doc 9 §9.3.5)', () => 
     expect(next).toHaveBeenCalledWith();
   });
 
+  it('M7: rejects with 401 an access token minted before sessionsValidFrom', async () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    // Token was issued a minute before the user invalidated their sessions.
+    vi.spyOn(jwtUtils, 'verifyAccessToken').mockReturnValue({
+      id: 'user-123',
+      role: 'user',
+      iat: nowSeconds - 60,
+    } as never);
+    userFindUnique.mockResolvedValueOnce({
+      id: 'user-123',
+      disabledAt: null,
+      sessionsValidFrom: new Date(nowSeconds * 1000),
+    });
+
+    const req = { cookies: { accessToken: 'stale-token' } } as unknown as AuthRequest;
+    const res = {} as unknown as Response;
+    const next = vi.fn();
+
+    await authMiddleware(req, res, next);
+
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid or expired access token',
+      }),
+    );
+  });
+
+  it('M7: allows an access token minted at or after sessionsValidFrom', async () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    vi.spyOn(jwtUtils, 'verifyAccessToken').mockReturnValue({
+      id: 'user-123',
+      role: 'user',
+      iat: nowSeconds,
+    } as never);
+    // sessionsValidFrom is in the same second as iat; the fresh token survives.
+    userFindUnique.mockResolvedValueOnce({
+      id: 'user-123',
+      disabledAt: null,
+      sessionsValidFrom: new Date(nowSeconds * 1000 + 500),
+    });
+
+    const req = { cookies: { accessToken: 'fresh-token' } } as unknown as AuthRequest;
+    const res = {} as unknown as Response;
+    const next = vi.fn();
+
+    await authMiddleware(req, res, next);
+
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it('M7: allows a token when the user has never invalidated sessions (sessionsValidFrom null)', async () => {
+    vi.spyOn(jwtUtils, 'verifyAccessToken').mockReturnValue({
+      id: 'user-123',
+      role: 'user',
+      iat: Math.floor(Date.now() / 1000) - 10_000,
+    } as never);
+    userFindUnique.mockResolvedValueOnce({
+      id: 'user-123',
+      disabledAt: null,
+      sessionsValidFrom: null,
+    });
+
+    const req = { cookies: { accessToken: 'ok-token' } } as unknown as AuthRequest;
+    const res = {} as unknown as Response;
+    const next = vi.fn();
+
+    await authMiddleware(req, res, next);
+
+    expect(next).toHaveBeenCalledWith();
+  });
+
   it('propagates unexpected database errors from findUnique to next(err) so they become 500s', async () => {
     const payload = { id: 'user-db-err', role: 'user' };
     vi.spyOn(jwtUtils, 'verifyAccessToken').mockReturnValue(payload as never);

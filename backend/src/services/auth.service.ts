@@ -73,6 +73,11 @@ const passwordResetTokenTtl = () =>
 
 const createRawToken = () => randomBytes(32).toString('hex');
 
+// A valid bcrypt hash (cost 12) used only to spend the same time as a real
+// comparison when no account (or no password) is found, so response timing
+// does not reveal which emails belong to real accounts (L3).
+const DUMMY_PASSWORD_HASH = '$2b$12$UHPUjSOHNEwyW8wnuOesuOenDsRTM773sODjjf5ThLqLrRfE9lNyW';
+
 export const registerUser = async (
   name: string,
   email: string,
@@ -130,9 +135,12 @@ export const validateCredentials = async (
   const normalizedEmail = normalizeEmail(email);
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
 
-  // No password: the account was made with Google or GitHub. The message is the same, so a stranger
-  // cannot learn that the account exists. "Forgot password" gives it a password.
+  // No account, or no password (the account was made with Google or GitHub).
+  // Run one bcrypt.compare against a dummy hash anyway, so the response takes the
+  // same time as a real login and timing cannot reveal which emails exist (L3).
+  // The message is the same either way. "Forgot password" gives it a password.
   if (!user?.passwordHash) {
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH).catch(() => undefined);
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid email or password');
   }
 
@@ -197,7 +205,16 @@ export const rotateRefreshToken = async (rawRefreshToken: string): Promise<AuthT
   const tokenHash = hashRefreshToken(rawRefreshToken);
   const stored = await prisma.refreshToken.findUnique({ where: { tokenHash } });
 
-  if (!stored || stored.revokedAt || stored.expiresAt < now) {
+  // Not found or expired: a plain 401, nothing to contain.
+  if (!stored || stored.expiresAt < now) {
+    throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid or expired session');
+  }
+
+  // Already revoked but presented again: this is reuse/replay of a rotated token,
+  // the signature of a stolen refresh token. Treat the whole chain as compromised
+  // and revoke every session for the user before returning 401 (H3).
+  if (stored.revokedAt) {
+    await revokeAllSessions(stored.userId);
     throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid or expired session');
   }
 
@@ -230,9 +247,18 @@ export const revokeRefreshToken = async (rawRefreshToken: string): Promise<void>
 };
 
 export const revokeAllSessions = async (userId: string): Promise<void> => {
+  const now = new Date();
+  // Revoke every live refresh token for the user...
   await prisma.refreshToken.updateMany({
     where: { userId, revokedAt: null },
-    data: { revokedAt: new Date() },
+    data: { revokedAt: now },
+  });
+  // ...and move the "sessions valid after" marker forward so that any access
+  // token minted before now is rejected by the auth middleware, closing the
+  // up-to-15-minute window where a stateless access token outlives logout (M7).
+  await prisma.user.update({
+    where: { id: userId },
+    data: { sessionsValidFrom: now },
   });
 };
 
@@ -394,9 +420,18 @@ export const resetPassword = async (rawToken: string, newPassword: string): Prom
       throw new ApiError(HTTP_STATUS.GONE, 'This reset link has already been used');
     }
 
+    // Burn every other outstanding reset token for this user, so a second link
+    // sent earlier cannot still change the password after this reset (L11).
+    await tx.passwordResetToken.updateMany({
+      where: { userId: record.userId, usedAt: null },
+      data: { usedAt },
+    });
+
     const { count } = await tx.user.updateMany({
       where: { id: record.userId, disabledAt: null },
-      data: { passwordHash },
+      // Bump sessionsValidFrom alongside the new password so stateless access
+      // tokens minted before the reset are rejected too (M7).
+      data: { passwordHash, sessionsValidFrom: usedAt },
     });
     if (count === 0) throw accountDisabled();
     await tx.refreshToken.updateMany({
@@ -444,6 +479,11 @@ export const changePassword = async (
     data: { passwordHash },
   });
   if (count === 0) throw accountDisabled();
+
+  // Someone who changes their password often does so because they suspect a
+  // break-in, so evict every session (M6). The controller re-issues the current
+  // device's session so the person stays signed in where they just acted.
+  await revokeAllSessions(userId);
 };
 
 // Aliases matching Doc 8 §8.2 specifications

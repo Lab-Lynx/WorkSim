@@ -55,12 +55,12 @@ describe('validate.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
         expect.arrayContaining([
           'body.name: Name must be at least 2 characters',
           'body.email: Invalid email address',
-          'body.password: Password must be at least 8 characters',
+          'body.password: Password must be at least 12 characters',
         ]),
       );
     });
 
-    it('7-character password alone gives exact message "Password must be at least 8 characters"', async () => {
+    it('7-character password alone gives exact message "Password must be at least 12 characters"', async () => {
       const middleware = validate(registerSchema);
       const req = mockReq({
         body: {
@@ -78,7 +78,7 @@ describe('validate.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
       const err = next.mock.calls[0][0];
       expect(err).toBeInstanceOf(ApiError);
       expect(err.statusCode).toBe(HTTP_STATUS.BAD_REQUEST);
-      expect(err.errors).toContain('body.password: Password must be at least 8 characters');
+      expect(err.errors).toContain('body.password: Password must be at least 12 characters');
     });
 
     it('valid registration body passes and calls next() with no errors', async () => {
@@ -145,7 +145,7 @@ describe('validate.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
       const err = next.mock.calls[0][0];
       expect(err).toBeInstanceOf(ApiError);
       expect(err.statusCode).toBe(400);
-      expect(err.errors).toContain('body.newPassword: Password must be at least 8 characters');
+      expect(err.errors).toContain('body.newPassword: Password must be at least 12 characters');
     });
 
     it('change-password without current password yields field-specific 400 message', async () => {
