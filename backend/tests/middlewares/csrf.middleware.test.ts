@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import csrfMiddleware from '../../src/middlewares/csrf.middleware.js';
+import { env } from '../../src/config/env.js';
 
 const createRequest = (overrides: Partial<Request> = {}): Request =>
   ({
@@ -52,13 +53,18 @@ describe('csrfMiddleware', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  it('rejects authenticated requests that send neither Origin nor Referer', () => {
+  it('rejects authenticated requests that send neither Origin nor Referer in production', () => {
     const next = vi.fn() as unknown as NextFunction & ReturnType<typeof vi.fn>;
     const req = createRequest({
       get: vi.fn(() => undefined) as unknown as Request['get'],
     });
-
-    csrfMiddleware(req, {} as Response, next);
+    const original = env.NODE_ENV;
+    (env as { NODE_ENV: string }).NODE_ENV = 'production';
+    try {
+      csrfMiddleware(req, {} as Response, next);
+    } finally {
+      (env as { NODE_ENV: string }).NODE_ENV = original;
+    }
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -66,6 +72,17 @@ describe('csrfMiddleware', () => {
         message: 'Untrusted request origin',
       }),
     );
+  });
+
+  it('allows authenticated requests with neither Origin nor Referer outside production (SameSite=Lax blocks CSRF)', () => {
+    const next = vi.fn() as unknown as NextFunction & ReturnType<typeof vi.fn>;
+    const req = createRequest({
+      get: vi.fn(() => undefined) as unknown as Request['get'],
+    });
+
+    csrfMiddleware(req, {} as Response, next);
+
+    expect(next).toHaveBeenCalledWith();
   });
 
   it('allows a request with no auth cookie even when it sends neither Origin nor Referer', () => {

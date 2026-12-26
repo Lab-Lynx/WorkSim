@@ -25,7 +25,9 @@ vi.mock('../../src/integrations/chapa.js', () => ({ verifyTransaction, initializ
 const startOrExtendPass = vi.fn();
 vi.mock('../../src/services/subscription.service.js', () => ({ startOrExtendPass }));
 
-const { settleChapaPayment } = await import('../../src/services/payment-settlement.service.js');
+const { settleChapaPayment, chapaConfirmsPaidInFull } = await import(
+  '../../src/services/payment-settlement.service.js'
+);
 
 const pendingPayment = {
   id: 'pay-1',
@@ -36,66 +38,72 @@ const pendingPayment = {
   currency: 'ETB',
 };
 
-describe('settleChapaPayment re-verification (L4)', () => {
+describe('chapaConfirmsPaidInFull (L4 re-verification)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     env.PAYMENT_CHAPA_ENABLED = true;
     paymentFindUnique.mockResolvedValue({ ...pendingPayment });
-    startOrExtendPass.mockResolvedValue({ id: 'sub-1' });
   });
 
-  it('grants the pass when Chapa confirms the full amount and currency', async () => {
+  it('confirms when Chapa reports success with the full amount and currency', async () => {
     verifyTransaction.mockResolvedValue({ status: 'success', amount: '450', currency: 'ETB' });
 
-    await settleChapaPayment('chapa-tx-1', 'succeeded');
-
+    await expect(chapaConfirmsPaidInFull('chapa-tx-1')).resolves.toBe(true);
     expect(verifyTransaction).toHaveBeenCalledWith('chapa-tx-1');
-    expect(paymentUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: PaymentStatus.succeeded }) }),
-    );
-    expect(startOrExtendPass).toHaveBeenCalledTimes(1);
   });
 
-  it('does not grant the pass when the paid amount is below the price', async () => {
+  it('rejects an amount below the price', async () => {
     verifyTransaction.mockResolvedValue({ status: 'success', amount: '10', currency: 'ETB' });
 
-    await settleChapaPayment('chapa-tx-1', 'succeeded');
-
-    expect(paymentUpdate).not.toHaveBeenCalled();
-    expect(startOrExtendPass).not.toHaveBeenCalled();
+    await expect(chapaConfirmsPaidInFull('chapa-tx-1')).resolves.toBe(false);
   });
 
-  it('does not grant the pass when the currency does not match', async () => {
+  it('rejects a mismatched currency', async () => {
     verifyTransaction.mockResolvedValue({ status: 'success', amount: '450', currency: 'USD' });
 
-    await settleChapaPayment('chapa-tx-1', 'succeeded');
-
-    expect(paymentUpdate).not.toHaveBeenCalled();
-    expect(startOrExtendPass).not.toHaveBeenCalled();
+    await expect(chapaConfirmsPaidInFull('chapa-tx-1')).resolves.toBe(false);
   });
 
-  it('does not grant the pass when Chapa does not itself report success', async () => {
+  it('rejects when Chapa does not itself report success', async () => {
     verifyTransaction.mockResolvedValue({ status: 'pending' });
 
-    await settleChapaPayment('chapa-tx-1', 'succeeded');
-
-    expect(paymentUpdate).not.toHaveBeenCalled();
-    expect(startOrExtendPass).not.toHaveBeenCalled();
+    await expect(chapaConfirmsPaidInFull('chapa-tx-1')).resolves.toBe(false);
   });
 
   it('fails closed when the re-verification call errors', async () => {
     verifyTransaction.mockRejectedValue(new Error('Chapa down'));
 
-    await settleChapaPayment('chapa-tx-1', 'succeeded');
-
-    expect(paymentUpdate).not.toHaveBeenCalled();
-    expect(startOrExtendPass).not.toHaveBeenCalled();
+    await expect(chapaConfirmsPaidInFull('chapa-tx-1')).resolves.toBe(false);
   });
 
-  it('fails a payment without re-verifying the amount', async () => {
+  it('fails closed when checkout is disabled', async () => {
+    env.PAYMENT_CHAPA_ENABLED = false;
+
+    await expect(chapaConfirmsPaidInFull('chapa-tx-1')).resolves.toBe(false);
+    expect(verifyTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('settleChapaPayment', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    paymentFindUnique.mockResolvedValue({ ...pendingPayment });
+    startOrExtendPass.mockResolvedValue({ id: 'sub-1' });
+  });
+
+  it('marks a pending payment succeeded and starts the pass without re-verifying', async () => {
+    await settleChapaPayment('chapa-tx-1', 'succeeded');
+
+    expect(paymentUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: PaymentStatus.succeeded }) }),
+    );
+    expect(startOrExtendPass).toHaveBeenCalledTimes(1);
+    expect(verifyTransaction).not.toHaveBeenCalled();
+  });
+
+  it('marks a failed payment and moves an active pass to past_due', async () => {
     await settleChapaPayment('chapa-tx-1', 'failed');
 
-    expect(verifyTransaction).not.toHaveBeenCalled();
     expect(paymentUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: PaymentStatus.failed }) }),
     );
@@ -104,5 +112,14 @@ describe('settleChapaPayment re-verification (L4)', () => {
         data: expect.objectContaining({ status: SubscriptionStatus.past_due }),
       }),
     );
+  });
+
+  it('ignores a payment that is no longer pending', async () => {
+    paymentFindUnique.mockResolvedValue({ ...pendingPayment, status: PaymentStatus.succeeded });
+
+    await settleChapaPayment('chapa-tx-1', 'succeeded');
+
+    expect(paymentUpdate).not.toHaveBeenCalled();
+    expect(startOrExtendPass).not.toHaveBeenCalled();
   });
 });

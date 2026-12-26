@@ -13,7 +13,7 @@ export type PaymentOutcome = 'succeeded' | 'failed';
  * returns false and leaves the payment pending for a later poll, so a forged or underpaid "success"
  * never grants access. Mirrors the paidInFull check in subscription.service.ts verifyPendingPayments.
  */
-const chapaConfirmsPaidInFull = async (txRef: string): Promise<boolean> => {
+export const chapaConfirmsPaidInFull = async (txRef: string): Promise<boolean> => {
   if (!isCheckoutEnabled()) return false;
   const payment = await prisma.payment.findUnique({
     where: { chapaTxRef: txRef },
@@ -54,9 +54,6 @@ export const settleChapaPayment = async (
   txRef: string,
   outcome: PaymentOutcome,
 ): Promise<void> => {
-  // Re-verify with Chapa before the transaction, so the HTTP call does not hold a row lock open.
-  if (outcome === 'succeeded' && !(await chapaConfirmsPaidInFull(txRef))) return;
-
   await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({ where: { chapaTxRef: txRef } });
     if (!payment || payment.status !== PaymentStatus.pending) return;

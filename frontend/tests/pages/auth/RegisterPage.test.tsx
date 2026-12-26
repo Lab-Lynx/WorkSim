@@ -75,7 +75,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
 
         // Password hint
-        expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
+        expect(screen.getByText(/at least 12 characters/i)).toBeInTheDocument();
 
         // Submit button
         expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
         await waitFor(() => {
             expect(screen.getByText(/name must be at least 2 characters/i)).toBeInTheDocument();
             expect(screen.getByText(/email is required|enter a valid email/i)).toBeInTheDocument();
-            expect(screen.getByText(/password must be at least 8 characters/i)).toBeInTheDocument();
+            expect(screen.getByText(/password must be between 12 and 72 characters/i)).toBeInTheDocument();
             expect(screen.getByText(/you must accept the terms/i)).toBeInTheDocument();
         });
 
@@ -124,7 +124,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         fireEvent.change(screen.getByLabelText(/^full name$/i), { target: { value: 'Taylor Dev' } });
         fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'taylor@example.com' } });
-        fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password123' } });
+        fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password1234' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
         const submitBtn = screen.getByRole('button', { name: 'Register' });
@@ -136,7 +136,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         // The backend refuses a sign-up without this
         expect(apiRequestSpy).toHaveBeenCalledWith('POST', '/auth/register', {
-            body: { name: 'Taylor Dev', email: 'taylor@example.com', password: 'password123', acceptTerms: true },
+            body: { name: 'Taylor Dev', email: 'taylor@example.com', password: 'password1234', acceptTerms: true },
         });
 
         // Seeds queryKeys.me (D-10) and auth store
@@ -158,7 +158,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         fireEvent.change(nameInput, { target: { value: 'Taylor Dev' } });
         fireEvent.change(emailInput, { target: { value: 'taylor@example.com' } });
-        fireEvent.change(passwordInput, { target: { value: 'password123' } });
+        fireEvent.change(passwordInput, { target: { value: 'password1234' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
         const submitBtn = screen.getByRole('button', { name: 'Register' });
@@ -189,7 +189,7 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
 
         fireEvent.change(nameInput, { target: { value: 'Taylor Dev' } });
         fireEvent.change(emailInput, { target: { value: 'taylor@example.com' } });
-        fireEvent.change(passwordInput, { target: { value: 'password123' } });
+        fireEvent.change(passwordInput, { target: { value: 'password1234' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /i agree to the terms/i }));
 
         const submitBtn = screen.getByRole('button', { name: 'Register' });

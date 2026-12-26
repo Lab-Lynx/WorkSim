@@ -36,15 +36,19 @@ const csrfMiddleware = (req: Request, _res: Response, next: NextFunction): void 
   }
 
   const requestOrigin = getRequestOrigin(req);
-  // A cookie-authenticated unsafe request reached here, so it looks like a
-  // browser. A real browser always sends Origin (or at least Referer) on a
-  // cross-site write, so treat a request missing both as untrusted.
   if (!requestOrigin) {
-    next(new ApiError(HTTP_STATUS.FORBIDDEN, 'Untrusted request origin'));
+    // Production uses SameSite=None cookies, so a browser still sends Origin or
+    // Referer on a cross-site write; its absence is untrusted. Elsewhere cookies
+    // are SameSite=Lax, which already blocks cross-site writes, so non-browser
+    // clients that send neither header are allowed through.
+    if (env.NODE_ENV === 'production') {
+      next(new ApiError(HTTP_STATUS.FORBIDDEN, 'Untrusted request origin'));
+      return;
+    }
+    next();
     return;
   }
 
-  // The present Origin/Referer must match the configured frontend origin.
   if (requestOrigin !== env.CLIENT_URL) {
     next(new ApiError(HTTP_STATUS.FORBIDDEN, 'Untrusted request origin'));
     return;

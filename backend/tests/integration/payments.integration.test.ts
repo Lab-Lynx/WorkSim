@@ -87,6 +87,8 @@ describe('payments (pass)', () => {
   const createUser = async (role = 'user') =>
     prisma.user.create({
       data: {
+        // Matches the fake verifier's payer name so manual verification auto-activates (M8).
+        name: 'Test Student',
         email: `${randomUUID()}@example.com`,
         passwordHash: 'x',
         role,
@@ -443,6 +445,7 @@ describe('payments (pass)', () => {
         outcome: 'verified' as const,
         amount: '450.00',
         paidAt: new Date(Date.now() + 1000),
+        payerName: 'Test Student',
         references: ['FT26055ABCDE', 'fHCxyExampleRcpt1'],
       };
       verifier.setResult(verified);
