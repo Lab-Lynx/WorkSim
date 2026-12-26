@@ -46,7 +46,7 @@ export default function RegisterPage(): React.JSX.Element {
 
   return (
     <div className="flex flex-col">
-      <AuthHeading title="Create your account">Please enter your details.</AuthHeading>
+      <AuthHeading title="Create your account" />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">

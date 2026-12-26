@@ -269,7 +269,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
               </span>
               <span
                 key={pageLabel}
-                className="truncate text-sm font-medium text-foreground animate-in fade-in slide-in-from-bottom-1 duration-300"
+                className="truncate text-sm text-muted-foreground animate-in fade-in slide-in-from-bottom-1 duration-300"
               >
                 {pageLabel}
               </span>

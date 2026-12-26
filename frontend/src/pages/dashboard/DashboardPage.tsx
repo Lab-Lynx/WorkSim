@@ -160,10 +160,7 @@ export default function DashboardPage() {
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <section className="flex min-h-64 flex-col gap-3 rounded-xl border border-border bg-card p-6 lg:col-span-2">
-              <div className="flex flex-col gap-1">
-                <p className="text-xs font-medium text-muted-foreground">Active ticket</p>
-                <h2 className="font-heading text-lg leading-snug font-semibold">Current work</h2>
-              </div>
+              <h2 className="font-heading text-lg leading-snug font-semibold">Current work</h2>
               <CurrentTicketCard
                 query={{
                   status: currentTicket.status,
