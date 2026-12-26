@@ -5,6 +5,7 @@ import { VoxideClient, VoxideWidget } from '@voxide/react';
 import { apiRequest } from '@/lib/api/client';
 import { queryClient } from '@/lib/queryClient';
 import { queryKeys } from '@/lib/query-keys';
+import { userRepos } from '@/lib/tracks';
 import { useAuthStore } from '@/store/auth.store';
 import router from '@/routes';
 import { ROUTES } from '@/constants';
@@ -16,6 +17,9 @@ import type {
   GitHubConnectionSummary,
   ProfileItem,
   SubscriptionStatusResponse,
+  CertificateEligibility,
+  PaymentInfo,
+  PaymentIntent,
 } from '@/types';
 import type { SendMentorMessageResult } from '@/hooks/mentor/useSendMentorMessage';
 
@@ -54,6 +58,19 @@ function getActiveTicketId(): string | null {
   const match = path.match(/^\/tickets\/([^/]+)/);
   if (match?.[1]) return match[1];
   return null;
+}
+
+/** The cached answer when a page already loaded it, so the assistant and the page say the same. */
+async function readCached<T>(
+  queryKey: readonly unknown[],
+  path: string,
+  pick: (data: never) => T
+): Promise<T> {
+  const cached = queryClient.getQueryData<T>(queryKey);
+  if (cached !== undefined) return cached;
+  const value = pick((await apiRequest<never>('GET', path)).data);
+  queryClient.setQueryData(queryKey, value);
+  return value;
 }
 
 async function resolveActiveTicketId(ticketId?: string): Promise<string | null> {
@@ -389,12 +406,11 @@ ai.register({
           status: 'ok',
           connected: response.data.connected,
           githubLogin: response.data.githubLogin,
-          repo: response.data.repo
-            ? {
-                fullName: response.data.repo.fullName,
-                defaultBranch: response.data.repo.defaultBranch,
-              }
-            : null,
+          repos: userRepos(response.data).map(({ fullName, starterTemplate, defaultBranch }) => ({
+            track: starterTemplate,
+            fullName,
+            defaultBranch,
+          })),
         };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Failed to get GitHub status';
@@ -447,6 +463,70 @@ ai.register({
       } catch (err: unknown) {
         const message =
           err instanceof Error ? err.message : 'Failed to check subscription status';
+        return { status: 'error', message };
+      }
+    },
+  },
+
+  // Reading only. Paying, checking a payment, claiming and admin work must never be voice actions (D-P18).
+  getPaymentStatus: {
+    description:
+      "Check if the user's pass is active, when it ends, how many free tickets are left, and if a payment is open. This cannot pay or confirm a payment.",
+    params: {},
+    handler: async () => {
+      try {
+        const [info, intent] = await Promise.all([
+          readCached<PaymentInfo>(
+            queryKeys.paymentInfo,
+            '/payments/info',
+            (data: PaymentInfo) => data
+          ),
+          readCached<PaymentIntent | null>(
+            queryKeys.currentIntent,
+            '/payments/intents/current',
+            (data: { intent: PaymentIntent | null }) => data.intent
+          ),
+        ]);
+        return {
+          status: 'ok',
+          passActiveUntil: info.activePassEndsAt,
+          freeTicketsLeft: Math.max(0, info.freeTicketsTotal - info.freeTicketsUsed),
+          price: info.price,
+          currency: info.currency,
+          openPayment: intent
+            ? { method: intent.method, amount: intent.amount, expiresAt: intent.expiresAt }
+            : null,
+        };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Failed to check payment status';
+        return { status: 'error', message };
+      }
+    },
+  },
+
+  getCertificateProgress: {
+    description:
+      'Check how far the user is from the WorkSim certificate: finished tasks, average score and what is missing. This cannot claim the certificate.',
+    params: {},
+    handler: async () => {
+      try {
+        const progress = await readCached<CertificateEligibility>(
+          queryKeys.certificateEligibility,
+          '/certificates/eligibility',
+          (data: CertificateEligibility) => data
+        );
+        return {
+          status: 'ok',
+          eligible: progress.eligible,
+          tasksDone: progress.tasksDone,
+          tasksRequired: progress.tasksRequired,
+          average: progress.average,
+          averageRequired: progress.averageRequired,
+          missing: progress.missing,
+          hasCertificate: progress.certificate !== null,
+        };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Failed to check certificate progress';
         return { status: 'error', message };
       }
     },

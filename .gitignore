@@ -51,3 +51,7 @@ SECURITY-REVIEW.md
 
 
 
+
+# Playwright output
+test-results/
+playwright-report/

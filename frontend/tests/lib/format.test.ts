@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatDate, formatDateTime, formatScore } from '@/lib/format';
+import { formatPercent, formatAmount, formatCountdown, formatDate, formatDateTime, formatScore } from '@/lib/format';
 
 describe('format helpers', () => {
   describe('formatDate', () => {
@@ -31,9 +31,28 @@ describe('format helpers', () => {
   });
 
   describe('formatAmount', () => {
-    it('preserves the API decimal string and appends the currency code', () => {
-      expect(formatAmount('499.00', 'ETB')).toBe('499.00 ETB');
+    it('drops empty cents, keeps real ones, and adds the currency', () => {
+      expect(formatAmount('450.00')).toBe('450 ETB');
+      expect(formatAmount('450.50', 'ETB')).toBe('450.50 ETB');
       expect(formatAmount('0001.2300', 'USD')).toBe('0001.2300 USD');
+      expect(formatAmount('100', 'ETB')).toBe('100 ETB');
+    });
+  });
+
+  describe('formatCountdown', () => {
+    const now = Date.parse('2026-12-01T10:00:00.000Z');
+
+    it.each([
+      ['2026-12-01T10:04:59.000Z', '4:59'],
+      ['2026-12-01T11:05:09.000Z', '1:05:09'],
+      ['2026-12-01T10:00:00.400Z', '0:01'],
+      ['2026-12-01T09:00:00.000Z', '0:00'],
+    ])('shows the time until %s as %s', (expiresAt, text) => {
+      expect(formatCountdown(expiresAt, now)).toBe(text);
+    });
+
+    it.each([null, undefined, 'soon'])('returns null for %j', (value) => {
+      expect(formatCountdown(value, now)).toBeNull();
     });
   });
 
@@ -48,5 +67,14 @@ describe('format helpers', () => {
     ])('formats %j for display without rubric arithmetic', (value, expected) => {
       expect(formatScore(value)).toBe(expected);
     });
+  });
+
+  it('formats a share as a percent', () => {
+    expect([0, 0.256, 1].map(formatPercent)).toEqual(['0%', '26%', '100%']);
+  });
+
+  it('groups the thousands of an amount and keeps the cents', () => {
+    expect(formatAmount('1234567.50')).toBe('1,234,567.50 ETB');
+    expect(formatAmount('450.00')).toBe('450 ETB');
   });
 });

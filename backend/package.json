@@ -14,6 +14,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
+    "grant-admin": "node dist/scripts/grant-admin.js",
+    "remove-guest": "node dist/scripts/remove-guest.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest",
@@ -35,7 +37,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
-    "@sentry/node": "^11.6.0",
+    "@sentry/node": "^11.11.0",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -80,9 +82,13 @@
     "globals": true
   },
   "allowScripts": {
-    "@prisma/engines@7.8.0": true,
+    "@prisma/engines@7.10.1": true,
     "bcrypt@6.0.0": true,
     "esbuild@0.28.1": true,
-    "prisma@7.8.0": true
+    "prisma@7.10.1": true
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
   }
 }

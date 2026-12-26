@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../src/config/env.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
 
 const verifyChapaSignature = vi.fn();
@@ -46,6 +47,7 @@ const githubRequest = (body: string, headers: Record<string, string | undefined>
 describe('webhook.controller', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    env.PAYMENT_CHAPA_ENABLED = true;
     verifyChapaSignature.mockReturnValue(true);
     verifyGitHubSignature.mockReturnValue(true);
     processChapaWebhook.mockResolvedValue(undefined);
@@ -187,5 +189,15 @@ describe('webhook.controller', () => {
 
       expect(logWebhookProcessingFailure).toHaveBeenCalledWith('github', failure);
     });
+  });
+
+  it('Chapa webhook answers 404 PROVIDER_DISABLED while Chapa is off, before reading the signature (TC-66)', () => {
+    env.PAYMENT_CHAPA_ENABLED = false;
+
+    expect(() => receiveChapaWebhook(chapaRequest('{}'), response() as never)).toThrow(
+      expect.objectContaining({ statusCode: 404, code: 'PROVIDER_DISABLED' }),
+    );
+    expect(verifyChapaSignature).not.toHaveBeenCalled();
+    expect(processChapaWebhook).not.toHaveBeenCalled();
   });
 });

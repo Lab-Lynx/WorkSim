@@ -28,6 +28,12 @@ export interface TicketContent {
   touchedFiles: string[];
   acceptanceCriteria: string[];
   testChecklist: string[];
+  templateKey?: string;
+  templateVersion?: number;
+  tier?: 1 | 2 | 3;
+  concepts?: string[];
+  scenarioDomain?: string;
+  whyItMatters?: string;
 }
 
 /**
@@ -48,12 +54,21 @@ export interface TicketTemplate {
 /** Q-09 selection strategy returns a key only; loadTicketTemplate loads the definition. */
 export interface TicketTemplateSelection {
   templateKey: string;
+  templateVersion?: number;
+  tier?: 1 | 2 | 3;
+  concepts?: string[];
+  scenarioDomain?: string;
+  whyItMatters?: string;
 }
 
 /** Minimal context for ticket-content generation — no invented product fields. */
 export interface TicketGenerationContext {
   userId: string;
   starterTemplate: PrismaStarterTemplate;
+  tier?: 1 | 2 | 3;
+  concepts?: string[];
+  scenarioDomain?: string;
+  whyItMatters?: string;
 }
 
 export interface RepoSummary {
@@ -66,7 +81,10 @@ export interface RepoSummary {
 export interface GitHubConnectionSummary {
   connected: boolean;
   githubLogin: string | null;
+  /** The oldest one. */
   repo: RepoSummary | null;
+  /** At most one for each track. */
+  repos: RepoSummary[];
 }
 
 /**
@@ -127,6 +145,7 @@ export interface MentorModelInput {
   transcript: MentorTranscriptMessage[];
   userMessage: string;
   hintStage: MentorHintStage;
+  ambiguityClarification?: string;
 }
 
 export type SubmissionAttempt = 1 | 2;
@@ -139,6 +158,12 @@ export interface EvaluationInput {
   ciPassed: boolean;
   /** Included on attempt 2 for the problem-solving rubric category. */
   transcript?: MentorTranscriptMessage[];
+  /** Labelled blocks of student-authored untrusted text (FR-86, Doc 15 §15.6) */
+  untrustedEvidenceText?: string;
+  /** Concept review focus lines for code quality evaluation (FR-86, Doc 15 §15.6) */
+  conceptReviewFocus?: string[];
+  /** Flagged if prompt injection phrases detected in untrusted user text */
+  suspiciousText?: boolean;
 }
 
 /** Category scores from the model; weighted total is computed in app code. */
@@ -149,10 +174,18 @@ export interface EvaluatorCategoryScores {
   problemSolving: number;
 }
 
+export interface EvaluatorCommunicationSubScores {
+  mentorQuestions?: number;
+  prAndCommits?: number;
+  responseToFeedback?: number | null;
+}
+
 export interface EvaluatorOutput {
   feedback: string;
   /** null on attempt 1 (feedback only); filled on attempt 2. */
   scores: EvaluatorCategoryScores | null;
+  communication?: EvaluatorCommunicationSubScores | null;
+  tips?: string[];
 }
 
 /** API Evaluation object (Doc 5 §5.3.0) — scores keys differ from DB columns. */
@@ -164,9 +197,19 @@ export interface EvaluationScores {
   total: number;
 }
 
+/** Doc 14 §14.8 Communication object; responseToFeedback is null after the first review. */
+export interface CommunicationView {
+  mentorQuestions: number;
+  prAndCommits: number;
+  responseToFeedback: number | null;
+  tips: string[];
+}
+
 export interface EvaluationView {
   feedback: string;
   scores: EvaluationScores | null;
+  /** null for evaluations saved before communication scoring existed. */
+  communication: CommunicationView | null;
   createdAt: string;
 }
 
@@ -198,6 +241,10 @@ export interface TicketView {
   touchedFiles: string[];
   acceptanceCriteria: string[];
   testChecklist: string[];
+  tier: 1 | 2 | 3 | null;
+  /** Plain names, not catalog IDs. */
+  concepts: string[];
+  whyItMatters: string | null;
   branchName: string;
   repo: {
     fullName: string;

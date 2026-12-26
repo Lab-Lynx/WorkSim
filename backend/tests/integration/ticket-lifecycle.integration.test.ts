@@ -20,6 +20,7 @@ import {
 import type { Express } from 'express';
 import type { TicketTemplate } from '../../src/types/domain.js';
 import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
+import { resetIpRateLimits } from '../helpers/rate-limits.js';
 
 /**
  * Doc 9 §9.3.10 — ticket lifecycle over real Postgres + Express routes.
@@ -116,6 +117,7 @@ describeDb('ticket-lifecycle (Doc 9 §9.3.10)', () => {
     }
 
     vi.clearAllMocks();
+    await resetIpRateLimits();
     createBranch.mockResolvedValue(undefined);
     generateTicketWording.mockImplementation(async (template: TicketTemplate) =>
       defaultWording(template),
@@ -141,7 +143,7 @@ describeDb('ticket-lifecycle (Doc 9 §9.3.10)', () => {
 
   async function createUser(email = `${randomUUID()}@example.com`) {
     return prisma.user.create({
-      data: { email, passwordHash: 'hash', role: 'user' },
+      data: { email, passwordHash: 'hash', role: 'user', emailVerifiedAt: new Date() },
     });
   }
 
@@ -381,5 +383,96 @@ describeDb('ticket-lifecycle (Doc 9 §9.3.10)', () => {
     expect(noRepo.json.message).toBe(
       'Create your starter repository before requesting a ticket',
     );
+  });
+
+  describe('product phase: concepts, verified email and communication', () => {
+    const BREAKDOWN = {
+      mentorQuestions: 72,
+      prAndCommits: 55,
+      responseToFeedback: null,
+      totalScore: null,
+      tips: ['Say what you already tried.'],
+      flags: { suspiciousText: true },
+    };
+    const COMMUNICATION = {
+      mentorQuestions: 72,
+      prAndCommits: 55,
+      responseToFeedback: null,
+      tips: ['Say what you already tried.'],
+    };
+
+    it('stores the concept data and returns it with plain names (FR-84)', async () => {
+      const user = await seedReadyUser();
+
+      const { status, json } = await api('POST', '/tickets', { userId: user.id });
+      expect(status).toBe(201);
+      const { ticket } = json.data as { ticket: Record<string, unknown> & { id: string } };
+
+      const row = await prisma.ticket.findUniqueOrThrow({ where: { id: ticket.id } });
+      const stored = row.content as Record<string, unknown> & { concepts: string[] };
+      expect(stored).toMatchObject({
+        templateKey: row.templateKey,
+        templateVersion: expect.any(Number),
+        tier: expect.any(Number),
+        scenarioDomain: expect.any(String),
+        whyItMatters: expect.any(String),
+      });
+      expect(stored.concepts.length).toBeGreaterThan(0);
+
+      expect(ticket).toMatchObject({ tier: stored.tier, whyItMatters: stored.whyItMatters });
+      const names = ticket.concepts as string[];
+      expect(names).toHaveLength(stored.concepts.length);
+      for (const name of names) {
+        expect(name).not.toMatch(/[.-]/);
+      }
+    });
+
+    it('TC-16: an unverified user cannot get a ticket but can still browse (FR-57)', async () => {
+      const user = await seedReadyUser();
+      await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: null } });
+
+      const assign = await api('POST', '/tickets', { userId: user.id });
+      expect(assign.status).toBe(403);
+      expect(assign.json).toMatchObject({ code: 'EMAIL_NOT_VERIFIED' });
+      expect(createBranch).not.toHaveBeenCalled();
+      expect(await prisma.ticket.count({ where: { userId: user.id } })).toBe(0);
+
+      expect((await api('GET', '/tickets/current', { userId: user.id })).status).toBe(200);
+    });
+
+    it('returns communication feedback without evaluator-only data on every read path (FR-95)', async () => {
+      const user = await seedReadyUser();
+      const assigned = await api('POST', '/tickets', { userId: user.id });
+      const ticketId = (assigned.json.data as { ticket: { id: string } }).ticket.id;
+      await prisma.submission.create({
+        data: {
+          ticketId,
+          attempt: 1,
+          status: 'completed',
+          prNumber: 1,
+          headSha: 'abc123',
+          diff: 'diff',
+          evaluation: {
+            create: {
+              feedback: 'Good start',
+              communicationBreakdown: BREAKDOWN,
+              model: 'internal-model',
+            },
+          },
+        },
+      });
+
+      for (const path of [
+        `/tickets/${ticketId}`,
+        `/tickets/${ticketId}/submissions/1`,
+        '/submissions',
+      ]) {
+        const res = await api('GET', path, { userId: user.id });
+        expect(res.status, path).toBe(200);
+        const body = JSON.stringify(res.json);
+        expect(body, path).toContain(`"communication":${JSON.stringify(COMMUNICATION)}`);
+        expect(body, path).not.toMatch(/suspiciousText|flags|internal-model|promptVersion/);
+      }
+    });
   });
 });

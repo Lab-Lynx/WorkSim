@@ -39,3 +39,21 @@ export const updateMe = asyncHandler(async (req: AuthRequest, res: Response) => 
       }),
     );
 });
+
+/** EP-59: POST /users/me/accept-terms */
+export const acceptTerms = asyncHandler(async (req: AuthRequest, res: Response) => {
+  if (!req.user) {
+    throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Not authenticated');
+  }
+
+  const { version } = req.body as { version: string };
+  const user = await userService.acceptTerms(req.user.id, version);
+
+  res
+    .status(HTTP_STATUS.OK)
+    .json(
+      new SuccessResponse(HTTP_STATUS.OK, 'Terms accepted', {
+        user: serializeUser(user),
+      }),
+    );
+});

@@ -17,9 +17,9 @@ vi.mock('../../src/services/ticket.service.js', () => ({
   abandonTicket,
 }));
 
-const getStarterRepoSummary = vi.fn();
+const getTicketRepo = vi.fn();
 vi.mock('../../src/services/github.service.js', () => ({
-  getStarterRepoSummary,
+  getTicketRepo,
 }));
 
 const {
@@ -69,10 +69,13 @@ const ticketKeys = [
   'title',
   'scenario',
   'category',
+  'concepts',
   'difficulty',
   'touchedFiles',
+  'whyItMatters',
   'acceptanceCriteria',
   'testChecklist',
+  'tier',
   'branchName',
   'repo',
   'createdAt',
@@ -83,7 +86,7 @@ const ticketKeys = [
 describe('ticket.controller', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getStarterRepoSummary.mockResolvedValue(repo);
+    getTicketRepo.mockResolvedValue(repo);
   });
 
   it('assignTicket returns 201 with flattened Doc 5 Ticket keys', async () => {
@@ -94,7 +97,7 @@ describe('ticket.controller', () => {
 
     await assignTicket(req as never, res as never, next);
 
-    expect(assignNextTicket).toHaveBeenCalledWith('user-1');
+    expect(assignNextTicket).toHaveBeenCalledWith('user-1', undefined);
     expect(res.status).toHaveBeenCalledWith(HTTP_STATUS.CREATED);
     const body = res.json.mock.calls[0][0];
     expect(body.message).toBe('Ticket assigned');

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { env } from '../../src/config/env.js';
 import { HTTP_STATUS } from '../../src/constants/index.js';
 import { SubscriptionStatus, PaymentStatus, Prisma } from '@prisma/client';
 
@@ -55,6 +56,7 @@ const {
 describe('subscription.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    env.PAYMENT_CHAPA_ENABLED = true;
     paymentFindMany.mockResolvedValue([]);
   });
 
@@ -68,6 +70,27 @@ describe('subscription.service', () => {
       await verifyPendingPayments('user-1');
 
       expect(settleChapaPayment).toHaveBeenCalledWith('chapa-tx-1', 'succeeded');
+    });
+
+    it('does not contact Chapa while it is switched off', async () => {
+      env.PAYMENT_CHAPA_ENABLED = false;
+
+      await verifyPendingPayments('user-1');
+
+      expect(paymentFindMany).not.toHaveBeenCalled();
+      expect(verifyTransaction).not.toHaveBeenCalled();
+    });
+
+    it('asks only about Chapa payments and skips a row without a transaction reference', async () => {
+      paymentFindMany.mockResolvedValue([{ ...pendingPayment, chapaTxRef: null }]);
+
+      await verifyPendingPayments('user-1');
+
+      expect(paymentFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ provider: 'chapa' }) }),
+      );
+      expect(verifyTransaction).not.toHaveBeenCalled();
+      expect(settleChapaPayment).not.toHaveBeenCalled();
     });
 
     it('settles a pending payment as failed when Chapa reports failure', async () => {
@@ -336,7 +359,19 @@ describe('subscription.service', () => {
           amount: new Prisma.Decimal('29.00'),
           currency: 'ETB',
           status: PaymentStatus.succeeded,
+          provider: 'chapa',
           paidAt,
+          createdAt,
+        },
+        {
+          id: 'pay-2',
+          amount: new Prisma.Decimal('450.00'),
+          currency: 'ETB',
+          status: PaymentStatus.under_review,
+          provider: 'manual_cbe',
+          externalRef: 'FT12345678',
+          reviewNote: 'internal note',
+          paidAt: null,
           createdAt,
         },
       ]);
@@ -346,11 +381,21 @@ describe('subscription.service', () => {
       expect(result).toEqual([
         {
           id: 'pay-1',
-          amount: '29',
+          amount: '29.00',
           currency: 'ETB',
           status: PaymentStatus.succeeded,
-          paidAt: paidAt.toISOString(),
-          createdAt: createdAt.toISOString(),
+          provider: 'chapa',
+          paidAt,
+          createdAt,
+        },
+        {
+          id: 'pay-2',
+          amount: '450.00',
+          currency: 'ETB',
+          status: PaymentStatus.under_review,
+          provider: 'manual_cbe',
+          paidAt: null,
+          createdAt,
         },
       ]);
     });

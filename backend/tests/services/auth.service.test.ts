@@ -8,9 +8,10 @@ import { hashToken } from '../../src/lib/crypto/token-hash.js';
 // Mocks
 const userFindUnique = vi.fn();
 const userCreate = vi.fn();
-const userUpdate = vi.fn();
+const userUpdate = vi.fn().mockResolvedValue({ count: 1 });
 
 const emailTokenFindUnique = vi.fn();
+const emailTokenFindMany = vi.fn();
 const emailTokenCreate = vi.fn();
 const emailTokenUpdate = vi.fn();
 const emailTokenUpdateMany = vi.fn();
@@ -34,10 +35,11 @@ vi.mock('../../src/config/db.js', () => ({
     user: {
       findUnique: userFindUnique,
       create: userCreate,
-      update: userUpdate,
+      updateMany: userUpdate,
     },
     emailVerificationToken: {
       findUnique: emailTokenFindUnique,
+      findMany: emailTokenFindMany,
       create: emailTokenCreate,
       update: emailTokenUpdate,
       updateMany: emailTokenUpdateMany,
@@ -85,8 +87,6 @@ vi.mock('../../src/utils/logger.js', () => ({
 const {
   registerUser,
   authenticateUser,
-  loginAsGuest,
-  isGuestLoginEnabled,
   revokeAllSessions,
   verifyEmail,
   resendVerificationEmail,
@@ -117,6 +117,7 @@ const allLoggerCalls = () => [
 describe('auth.service (doc 9 §9.2.1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    emailTokenFindMany.mockResolvedValue([]);
     emailTokenUpdateMany.mockResolvedValue({ count: 1 });
     passwordResetTokenUpdateMany.mockResolvedValue({ count: 1 });
 
@@ -124,7 +125,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
     transaction.mockImplementation(async (arg: unknown) => {
       if (typeof arg === 'function') {
         const tx = {
-          user: { create: userCreate, update: userUpdate, findUnique: userFindUnique },
+          user: { create: userCreate, updateMany: userUpdate, findUnique: userFindUnique },
           emailVerificationToken: {
             create: emailTokenCreate,
             update: emailTokenUpdate,
@@ -187,6 +188,39 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       const createCallStr = JSON.stringify(userCreate.mock.calls);
       expect(createCallStr).not.toContain('password1');
 
+      hashSpy.mockRestore();
+    });
+
+    it('registerUser — stores termsAcceptedAt and termsVersion when acceptTerms is true (EP-01, FR-103)', async () => {
+      userFindUnique.mockResolvedValue(null);
+      const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('hash123' as never);
+      userCreate.mockResolvedValue({
+        id: 'user-123',
+        name: 'Abel',
+        email: 'a@x.com',
+        role: 'user',
+        emailVerifiedAt: null,
+        createdAt: baseUserRow.createdAt,
+        termsAcceptedAt: new Date(),
+        termsVersion: env.TERMS_VERSION,
+      });
+      emailTokenCreate.mockResolvedValue({ id: 'token-1' });
+
+      const result = await registerUser('Abel', 'a@x.com', 'password1', true);
+
+      expect(userCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'Abel',
+            email: 'a@x.com',
+            passwordHash: 'hash123',
+            termsAcceptedAt: expect.any(Date),
+            termsVersion: env.TERMS_VERSION,
+          }),
+        }),
+      );
+      expect(result.user.termsAcceptedAt).toBeInstanceOf(Date);
+      expect(result.user).toHaveProperty('termsVersion', env.TERMS_VERSION);
       hashSpy.mockRestore();
     });
 
@@ -336,6 +370,33 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       compareSpy.mockRestore();
     });
 
+    it('authenticateUser — disabled user throws 403 ACCOUNT_DISABLED (EP-02, TC-15)', async () => {
+      userFindUnique.mockResolvedValue({
+        ...baseUserRow,
+        disabledAt: new Date(),
+      });
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+
+      await expect(authenticateUser('a@x.com', 'password1')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        code: 'ACCOUNT_DISABLED',
+      });
+
+      compareSpy.mockRestore();
+    });
+
+    it('authenticateUser — disabled user with a wrong password gets the normal 401', async () => {
+      userFindUnique.mockResolvedValue({ ...baseUserRow, disabledAt: new Date() });
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+
+      await expect(authenticateUser('a@x.com', 'wrong')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid email or password',
+      });
+
+      compareSpy.mockRestore();
+    });
+
     it('authenticateUser — hash never logged', async () => {
       userFindUnique.mockResolvedValue(baseUserRow);
       const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
@@ -346,109 +407,6 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       expect(logs).not.toContain('$2b$10$hashedpasswordstringsample');
 
       compareSpy.mockRestore();
-    });
-  });
-
-  describe('guest login', () => {
-    const guestEnv = env as unknown as {
-      GUEST_LOGIN_EMAIL?: string;
-      GUEST_LOGIN_PASSWORD?: string;
-    };
-    const originalEmail = guestEnv.GUEST_LOGIN_EMAIL;
-    const originalPassword = guestEnv.GUEST_LOGIN_PASSWORD;
-
-    const guestRow = { ...baseUserRow, name: 'Guest', email: 'guest@example.com' };
-
-    beforeEach(() => {
-      guestEnv.GUEST_LOGIN_EMAIL = 'Guest@Example.com';
-      guestEnv.GUEST_LOGIN_PASSWORD = 'guest-password-1';
-    });
-
-    afterEach(() => {
-      guestEnv.GUEST_LOGIN_EMAIL = originalEmail;
-      guestEnv.GUEST_LOGIN_PASSWORD = originalPassword;
-      vi.restoreAllMocks();
-    });
-
-    it('isGuestLoginEnabled is true only when both credentials are set', () => {
-      expect(isGuestLoginEnabled()).toBe(true);
-
-      guestEnv.GUEST_LOGIN_PASSWORD = undefined;
-      expect(isGuestLoginEnabled()).toBe(false);
-
-      guestEnv.GUEST_LOGIN_PASSWORD = 'guest-password-1';
-      guestEnv.GUEST_LOGIN_EMAIL = undefined;
-      expect(isGuestLoginEnabled()).toBe(false);
-    });
-
-    it('throws 404 when guest login is not configured', async () => {
-      guestEnv.GUEST_LOGIN_EMAIL = undefined;
-
-      await expect(loginAsGuest()).rejects.toMatchObject({
-        statusCode: HTTP_STATUS.NOT_FOUND,
-      });
-      expect(userFindUnique).not.toHaveBeenCalled();
-      expect(userCreate).not.toHaveBeenCalled();
-    });
-
-    it('logs in an existing guest account without creating a new one', async () => {
-      userFindUnique.mockResolvedValue(guestRow);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
-
-      const user = await loginAsGuest();
-
-      expect(userCreate).not.toHaveBeenCalled();
-      expect(user.email).toBe('guest@example.com');
-      expect(user).not.toHaveProperty('passwordHash');
-    });
-
-    it('creates a verified guest account on first use, then signs in', async () => {
-      userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(guestRow);
-      userCreate.mockResolvedValue(guestRow);
-      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
-
-      const user = await loginAsGuest();
-
-      expect(userCreate).toHaveBeenCalledTimes(1);
-      const data = userCreate.mock.calls[0][0].data;
-      expect(data.email).toBe('guest@example.com');
-      expect(data.passwordHash).toBe('hashed-guest');
-      expect(data.emailVerifiedAt).toBeInstanceOf(Date);
-      expect(user.email).toBe('guest@example.com');
-    });
-
-    it('tolerates a concurrent first-use creation (P2002)', async () => {
-      userFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(guestRow);
-      userCreate.mockRejectedValue(
-        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-          code: 'P2002',
-          clientVersion: 'test',
-        }),
-      );
-      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
-
-      await expect(loginAsGuest()).resolves.toMatchObject({ email: 'guest@example.com' });
-    });
-
-    it('rethrows unexpected creation errors', async () => {
-      userFindUnique.mockResolvedValue(null);
-      userCreate.mockRejectedValue(new Error('db down'));
-      vi.spyOn(bcrypt, 'hash').mockResolvedValue('hashed-guest' as never);
-
-      await expect(loginAsGuest()).rejects.toThrow('db down');
-    });
-
-    it('returns 503 and logs when the stored guest password no longer matches', async () => {
-      userFindUnique.mockResolvedValue(guestRow);
-      vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
-
-      await expect(loginAsGuest()).rejects.toMatchObject({
-        statusCode: HTTP_STATUS.SERVICE_UNAVAILABLE,
-      });
-      expect(loggerError).toHaveBeenCalled();
-      expect(JSON.stringify(allLoggerCalls())).not.toContain('guest-password-1');
     });
   });
 
@@ -507,13 +465,13 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
 
       emailTokenUpdateMany.mockResolvedValue({ count: 1 });
-      userUpdate.mockResolvedValue({ id: 'user-123' });
+      userUpdate.mockResolvedValue({ count: 1 });
 
       const result = await verifyEmail(rawToken);
 
       expect(emailTokenFindUnique).toHaveBeenCalledWith({
         where: { tokenHash: hashed },
-        include: { user: { select: { id: true, emailVerifiedAt: true } } },
+        include: { user: { select: { id: true, emailVerifiedAt: true, disabledAt: true } } },
       });
 
       expect(transaction).toHaveBeenCalled();
@@ -525,7 +483,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       );
       expect(userUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'user-123' },
+          where: { id: 'user-123', disabledAt: null },
           data: { emailVerifiedAt: expect.any(Date) },
         }),
       );
@@ -645,6 +603,19 @@ describe('auth.service (doc 9 §9.2.1)', () => {
   });
 
   describe('resendVerificationEmail', () => {
+    it.each([
+      ['one was sent 20 seconds ago (TC-20)', [20_000]],
+      ['5 were sent in the last 24 hours (TC-21)', [120_000, 180_000, 240_000, 300_000, 360_000]],
+    ])('resendVerificationEmail — sends nothing and gives no error when %s (FR-58)', async (_name, ages) => {
+      userFindUnique.mockResolvedValue({ id: 'user-123', email: 'a@x.com', emailVerifiedAt: null });
+      emailTokenFindMany.mockResolvedValue(ages.map((age) => ({ createdAt: new Date(Date.now() - age) })));
+
+      // An error here would show that the account exists.
+      await expect(resendVerificationEmail('a@x.com')).resolves.toBeUndefined();
+      expect(emailTokenCreate).not.toHaveBeenCalled();
+      expect(sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
     it('resendVerificationEmail — unverified user creates hashed token and sends email', async () => {
       userFindUnique.mockResolvedValue({
         id: 'user-123',
@@ -851,7 +822,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       );
       expect(userUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'user-123' },
+          where: { id: 'user-123', disabledAt: null },
           data: { passwordHash: 'bcrypt-hashed-newpass' },
         }),
       );
@@ -994,7 +965,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       expect(userFindUnique).toHaveBeenCalledWith({ where: { id: 'user-123' } });
       expect(compareSpy).toHaveBeenCalledWith('oldpassword1', baseUserRow.passwordHash);
       expect(userUpdate).toHaveBeenCalledWith({
-        where: { id: 'user-123' },
+        where: { id: 'user-123', disabledAt: null },
         data: { passwordHash: 'new-hash-xyz' },
       });
 
@@ -1025,7 +996,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
       userUpdate.mockImplementation(async () => {
         order.push('update');
-        return baseUserRow;
+        return { count: 1 };
       });
 
       await changePassword('user-123', 'oldpassword1', 'newpassword1');

@@ -1,9 +1,14 @@
 /* eslint-disable react-refresh/only-export-components */
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useParams } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import RequireAuth from './RequireAuth';
+import AdminRoute from './AdminRoute';
 import PublicOnly from './PublicOnly';
+import PublicRoute from './PublicRoute';
+import TermsGate from '@/features/terms/components/TermsGate';
+import RootRedirect from './RootRedirect';
+import AdminLayout from '@/features/admin/components/AdminLayout';
 import AppLayout from '@/components/layout/AppLayout';
 import AuthLayout from '@/components/layout/AuthLayout';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -13,9 +18,14 @@ import { useCurrentTicket } from '@/hooks/tickets/useCurrentTicket';
 import GetTicketPanel from '@/components/ticket/GetTicketPanel';
 
 const LandingPage = lazy(() => import('@/pages/public/LandingPage'));
-const TermsPage = lazy(() => import('@/pages/public/TermsPage'));
-const PrivacyPage = lazy(() => import('@/pages/public/PrivacyPage'));
+const HowItWorksPage = lazy(() => import('@/pages/how-it-works/HowItWorksPage'));
+const CommunicationGuidePage = lazy(() => import('@/pages/guides/CommunicationGuidePage'));
+const legalPages = () => import('@/pages/legal/LegalPages');
+const TermsPage = lazy(async () => ({ default: (await legalPages()).TermsPage }));
+const PrivacyPage = lazy(async () => ({ default: (await legalPages()).PrivacyPage }));
+const RefundsPage = lazy(async () => ({ default: (await legalPages()).RefundsPage }));
 const ContactPage = lazy(() => import('@/pages/public/ContactPage'));
+const PricingPage = lazy(() => import('@/pages/public/PricingPage'));
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'));
@@ -23,12 +33,21 @@ const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'));
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'));
 const VerifyEmailPage = lazy(() => import('@/pages/auth/VerifyEmailPage'));
 const BillingPage = lazy(() => import('@/pages/billing/BillingPage'));
-const CheckoutReturnPage = lazy(() => import('@/pages/billing/CheckoutReturnPage'));
 const GitHubSetupPage = lazy(() => import('@/pages/github/GitHubSetupPage'));
 const TicketPage = lazy(() => import('@/pages/tickets/TicketPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ExperienceProfilePage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const SubmissionsPage = lazy(() => import('@/pages/submissions/SubmissionsPage'));
+const SubmissionDetailsPage = lazy(() => import('@/pages/submissions/SubmissionDetailsPage'));
+const CertificatePage = lazy(() => import('@/pages/certificate/CertificatePage'));
+const PublicCertificatePage = lazy(() => import('@/pages/verify/PublicCertificatePage'));
+const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'));
+const AdminPaymentsPage = lazy(() => import('@/pages/admin/AdminPaymentsPage'));
+const AdminPaymentPage = lazy(() => import('@/pages/admin/AdminPaymentPage'));
+const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'));
+const AdminUserPage = lazy(() => import('@/pages/admin/AdminUserPage'));
+const AdminAuditPage = lazy(() => import('@/pages/admin/AdminAuditPage'));
+const AdminFeedbackPage = lazy(() => import('@/pages/admin/AdminFeedbackPage'));
 
 function TicketRoute() {
   const { ticketId } = useParams();
@@ -43,11 +62,6 @@ function TicketRoute() {
   }
 
   return withSuspense(<TicketPage key={ticketId} />);
-}
-
-function PaymentReturnAlias() {
-  const { search } = useLocation();
-  return <Navigate to={`${ROUTES.BILLING_RETURN}${search}`} replace />;
 }
 
 function PageLoader() {
@@ -83,19 +97,29 @@ const router = createBrowserRouter([
     children: [
   {
     path: ROUTES.HOME,
-    element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><LandingPage /></Suspense>,
-  },
-  {
-    path: ROUTES.TERMS,
-    element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><TermsPage /></Suspense>,
-  },
-  {
-    path: ROUTES.PRIVACY,
-    element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><PrivacyPage /></Suspense>,
+    element: <Suspense fallback={<div className="min-h-svh bg-background" />}><RootRedirect><LandingPage /></RootRedirect></Suspense>,
   },
   {
     path: ROUTES.CONTACT,
-    element: <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}><ContactPage /></Suspense>,
+    element: <Suspense fallback={<div className="min-h-svh bg-background" />}><ContactPage /></Suspense>,
+  },
+  {
+    path: ROUTES.PRICING,
+    element: <Suspense fallback={<div className="min-h-svh bg-background" />}><PricingPage /></Suspense>,
+  },
+  {
+    element: <PublicRoute />,
+    children: [
+      { path: ROUTES.VERIFY_CERTIFICATE, element: <PublicCertificatePage /> },
+      { path: ROUTES.HOW_IT_WORKS, element: <HowItWorksPage /> },
+      { path: ROUTES.COMMUNICATION_GUIDE, element: <CommunicationGuidePage /> },
+      { path: ROUTES.TERMS, element: <TermsPage /> },
+      { path: ROUTES.PRIVACY, element: <PrivacyPage /> },
+      { path: ROUTES.REFUNDS, element: <RefundsPage /> },
+      // Old links, for example in emails that we already sent.
+      { path: '/terms', element: <Navigate to={ROUTES.TERMS} replace /> },
+      { path: '/privacy', element: <Navigate to={ROUTES.PRIVACY} replace /> },
+    ],
   },
   {
     element: <PublicOnly />,
@@ -126,21 +150,38 @@ const router = createBrowserRouter([
     ],
   },
   {
-    element: <RequireAuth />,
+    element: <RequireAuth><TermsGate /></RequireAuth>,
     children: [
       {
         element: <AppLayout><Outlet /></AppLayout>,
         children: [
           { path: ROUTES.DASHBOARD, element: withSuspense(<DashboardPage />) },
           { path: ROUTES.BILLING, element: withSuspense(<BillingPage />) },
-          { path: ROUTES.BILLING_RETURN, element: withSuspense(<CheckoutReturnPage />) },
-          { path: ROUTES.PAYMENT_RETURN_ALIAS, element: <PaymentReturnAlias /> },
           { path: ROUTES.GITHUB, element: withSuspense(<GitHubSetupPage />) },
           { path: '/tickets', element: <TicketRoute /> },
           { path: ROUTES.TICKET, element: <TicketRoute /> },
           { path: ROUTES.PROFILE, element: withSuspense(<ProfilePage />) },
+          { path: ROUTES.CERTIFICATE, element: withSuspense(<CertificatePage />) },
           { path: ROUTES.SUBMISSIONS, element: withSuspense(<SubmissionsPage />) },
+          { path: ROUTES.SUBMISSION_DETAILS, element: withSuspense(<SubmissionDetailsPage />) },
           { path: ROUTES.SETTINGS, element: withSuspense(<SettingsPage />) },
+          {
+            element: <AdminRoute />,
+            children: [
+              {
+                element: <AdminLayout />,
+                children: [
+                  { path: ROUTES.ADMIN, element: withSuspense(<AdminOverviewPage />) },
+                  { path: ROUTES.ADMIN_PAYMENTS, element: withSuspense(<AdminPaymentsPage />) },
+                  { path: ROUTES.ADMIN_PAYMENT, element: withSuspense(<AdminPaymentPage />) },
+                  { path: ROUTES.ADMIN_USERS, element: withSuspense(<AdminUsersPage />) },
+                  { path: ROUTES.ADMIN_USER, element: withSuspense(<AdminUserPage />) },
+                  { path: ROUTES.ADMIN_AUDIT, element: withSuspense(<AdminAuditPage />) },
+                  { path: ROUTES.ADMIN_FEEDBACK, element: withSuspense(<AdminFeedbackPage />) },
+                ],
+              },
+            ],
+          },
         ],
       },
     ],

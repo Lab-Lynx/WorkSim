@@ -25,6 +25,17 @@ describe('loadEnv', () => {
     ({ loadEnv } = await import('../../src/config/env.js'));
   });
 
+  it('starts without the keys for sign-in with Google and GitHub, and reads them when set', () => {
+    expect(loadEnv(requiredEnvironment).GOOGLE_SIGNIN_CLIENT_ID).toBeUndefined();
+    const keys = {
+      GOOGLE_SIGNIN_CLIENT_ID: 'a',
+      GOOGLE_SIGNIN_CLIENT_SECRET: 'b',
+      GITHUB_SIGNIN_CLIENT_ID: 'c',
+      GITHUB_SIGNIN_CLIENT_SECRET: 'd',
+    };
+    expect(loadEnv({ ...requiredEnvironment, ...keys })).toMatchObject(keys);
+  });
+
   it('loads required provider configuration and typed boundary values', () => {
     const result = loadEnv({
       ...requiredEnvironment,
@@ -42,6 +53,33 @@ describe('loadEnv', () => {
       SUBMISSION_EVALUATOR_TIMEOUT_MS: '600000',
       AI_REQUEST_TIMEOUT_MS: '30000',
       BRANCH_NAME_PREFIX: 'ticket/',
+      PASS_PRICE_ETB: '450',
+      PASS_DURATION_DAYS: '30',
+      PAYMENT_INTENT_TTL_HOURS: '48',
+      PAYMENT_VERIFY_MAX_PER_HOUR: '5',
+      PAYMENT_VERIFY_MAX_PER_DAY: '20',
+      PAYMENT_CBE_ACCOUNT_NUMBER: '1000123456789',
+      PAYMENT_CBE_ACCOUNT_NAME: 'WorkSim PLC',
+      PAYMENT_TELEBIRR_NUMBER: '0911223344',
+      PAYMENT_TELEBIRR_NAME: 'WorkSim PLC',
+      VERIFY_ET_API_KEY: 'verify-et-key',
+      VERIFY_ET_BASE_URL: 'https://verify.et',
+      VERIFY_ET_TIMEOUT_MS: '8000',
+      PAYMENT_CHAPA_ENABLED: 'true',
+      PAYMENT_VERIFIER: 'verify_et',
+      EMAIL_PROVIDER: 'mailjet',
+      MAILJET_API_KEY: 'mailjet-key',
+      MAILJET_API_SECRET: 'mailjet-secret',
+      EMAIL_FROM_ADDRESS: 'no-reply@worksim.et',
+      EMAIL_FROM_NAME: 'WorkSim',
+      EMAIL_DAILY_SOFT_LIMIT: '180',
+      RENEWAL_REMINDER_DAYS: '7',
+      JOB_SECRET: 'a_very_secret_job_secret_12345',
+      CERT_MIN_TASKS: '5',
+      CERT_MIN_AVERAGE: '60',
+      ADMIN_METRICS_CACHE_SECONDS: '15',
+      SUPPORT_EMAIL: 'support@worksim.et',
+      TERMS_VERSION: '2026-11-01',
     });
 
     expect(result.CHAPA_PRICE).toBe(100);
@@ -51,6 +89,114 @@ describe('loadEnv', () => {
     expect(result.BRANCH_NAME_PREFIX).toBe('ticket/');
     expect(result.DIFF_MAX_BYTES).toBe(1_048_576);
     expect(result.AI_TICKET_MAX_INPUT_BYTES).toBe(2_000_000);
+
+    // Product-phase settings
+    expect(result.PASS_PRICE_ETB).toBe(450);
+    expect(result.PASS_DURATION_DAYS).toBe(30);
+    expect(result.PAYMENT_INTENT_TTL_HOURS).toBe(48);
+    expect(result.PAYMENT_VERIFY_MAX_PER_HOUR).toBe(5);
+    expect(result.PAYMENT_VERIFY_MAX_PER_DAY).toBe(20);
+    expect(result.PAYMENT_CBE_ACCOUNT_NUMBER).toBe('1000123456789');
+    expect(result.PAYMENT_CBE_ACCOUNT_NAME).toBe('WorkSim PLC');
+    expect(result.PAYMENT_TELEBIRR_NUMBER).toBe('0911223344');
+    expect(result.PAYMENT_TELEBIRR_NAME).toBe('WorkSim PLC');
+    expect(result.VERIFY_ET_API_KEY).toBe('verify-et-key');
+    expect(result.VERIFY_ET_BASE_URL).toBe('https://verify.et');
+    expect(result.VERIFY_ET_TIMEOUT_MS).toBe(8000);
+    expect(result.PAYMENT_CHAPA_ENABLED).toBe(true);
+    expect(result.PAYMENT_VERIFIER).toBe('verify_et');
+    expect(result.EMAIL_PROVIDER).toBe('mailjet');
+    expect(result.MAILJET_API_KEY).toBe('mailjet-key');
+    expect(result.MAILJET_API_SECRET).toBe('mailjet-secret');
+    expect(result.EMAIL_FROM_ADDRESS).toBe('no-reply@worksim.et');
+    expect(result.EMAIL_FROM_NAME).toBe('WorkSim');
+    expect(result.EMAIL_DAILY_SOFT_LIMIT).toBe(180);
+    expect(result.RENEWAL_REMINDER_DAYS).toBe(7);
+    expect(result.JOB_SECRET).toBe('a_very_secret_job_secret_12345');
+    expect(result.CERT_MIN_TASKS).toBe(5);
+    expect(result.CERT_MIN_AVERAGE).toBe(60);
+    expect(result.ADMIN_METRICS_CACHE_SECONDS).toBe(15);
+    expect(result.SUPPORT_EMAIL).toBe('support@worksim.et');
+    expect(result.TERMS_VERSION).toBe('2026-11-01');
+  });
+
+  it('TC-03: The settings schema loads with no GUEST_* values and uninvented defaults for price/accounts', () => {
+    const result = loadEnv({
+      ...requiredEnvironment,
+      GUEST_LOGIN_EMAIL: 'guest@example.com',
+      GUEST_LOGIN_PASSWORD: 'password123',
+    });
+
+    // GUEST_* must not exist on parsed result
+    expect((result as Record<string, unknown>).GUEST_LOGIN_EMAIL).toBeUndefined();
+    expect((result as Record<string, unknown>).GUEST_LOGIN_PASSWORD).toBeUndefined();
+
+    // Price and accounts must remain unset (no invented defaults)
+    expect(result.PASS_PRICE_ETB).toBeUndefined();
+    expect(result.PAYMENT_CBE_ACCOUNT_NUMBER).toBeUndefined();
+    expect(result.PAYMENT_TELEBIRR_NUMBER).toBeUndefined();
+
+    // Default values for standard knobs
+    expect(result.PAYMENT_INTENT_TTL_HOURS).toBe(48);
+    expect(result.PAYMENT_VERIFY_MAX_PER_HOUR).toBe(5);
+    expect(result.PAYMENT_VERIFY_MAX_PER_DAY).toBe(20);
+    expect(result.PAYMENT_CHAPA_ENABLED).toBe(false);
+    expect(result.PAYMENT_VERIFIER).toBe('verify_et');
+    expect(result.EMAIL_PROVIDER).toBe('mailjet');
+    expect(result.TERMS_VERSION).toBe('2026-11-01');
+  });
+
+  it('determines payment method enablement accurately', async () => {
+    const { isPaymentMethodEnabled } = await import('../../src/config/env.js');
+
+    const disabledEnv = loadEnv(requiredEnvironment);
+    expect(isPaymentMethodEnabled(disabledEnv, 'cbe')).toBe(false);
+    expect(isPaymentMethodEnabled(disabledEnv, 'telebirr')).toBe(false);
+    expect(isPaymentMethodEnabled(disabledEnv, 'chapa')).toBe(false);
+
+    const enabledEnv = loadEnv({
+      ...requiredEnvironment,
+      PAYMENT_CBE_ACCOUNT_NUMBER: '1000123',
+      PAYMENT_CBE_ACCOUNT_NAME: 'WorkSim PLC',
+      PAYMENT_TELEBIRR_NUMBER: '0911223344',
+      PAYMENT_TELEBIRR_NAME: 'WorkSim PLC',
+      PAYMENT_CHAPA_ENABLED: 'true',
+    });
+    expect(isPaymentMethodEnabled(enabledEnv, 'cbe')).toBe(true);
+    expect(isPaymentMethodEnabled(enabledEnv, 'telebirr')).toBe(true);
+    expect(isPaymentMethodEnabled(enabledEnv, 'chapa')).toBe(true);
+  });
+
+  it('fails fast in production when required secrets are missing', () => {
+    // Missing JOB_SECRET in production
+    expect(() =>
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+      }),
+    ).toThrow(/JOB_SECRET/);
+
+    // Missing Mailjet credentials in production when EMAIL_PROVIDER is mailjet
+    expect(() =>
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+        JOB_SECRET: 'some-job-secret-at-least-16-chars',
+        EMAIL_PROVIDER: 'mailjet',
+      }),
+    ).toThrow(/MAILJET_/);
+
+    // Missing Verify.ET API key in production when PAYMENT_VERIFIER is verify_et
+    expect(() =>
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+        JOB_SECRET: 'some-job-secret-at-least-16-chars',
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 'resend-key',
+        PAYMENT_VERIFIER: 'verify_et',
+      }),
+    ).toThrow(/VERIFY_ET_API_KEY/);
   });
 
   it('keeps unresolved product values configurable and pending', () => {
@@ -60,7 +206,7 @@ describe('loadEnv', () => {
     expect(result.MENTOR_MESSAGE_MAX_CHARS).toBe(4_000);
     expect(result.MENTOR_MESSAGES_PER_TICKET).toBe(20);
     expect(result.MENTOR_MESSAGE_WINDOW_MS).toBe(86_400_000);
-    expect(result.SUBMISSION_CI_TIMEOUT_MS).toBeUndefined();
+    expect(result.SUBMISSION_CI_TIMEOUT_MS).toBe(1_800_000);
   });
 
   it('fails when a required secret or URL is missing or invalid', () => {

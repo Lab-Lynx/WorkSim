@@ -17,6 +17,7 @@ import {
 import { ROUTES } from '@/constants';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
+/** Not in the routes while Chapa is off (FR-73). Add the route `/billing/return` again to use it. */
 export function CheckoutReturnPage() {
     useDocumentTitle('Confirming payment');
 

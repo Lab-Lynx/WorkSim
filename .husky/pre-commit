@@ -3,7 +3,7 @@
 # vs origin/main — no reason to wait on backend tests for a frontend-only
 # branch, or vice versa.
 
-git fetch origin main --quiet
+GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never git fetch origin main --quiet 2>/dev/null || true
 
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
 	CHANGED=$(git diff --name-only origin/main...HEAD)

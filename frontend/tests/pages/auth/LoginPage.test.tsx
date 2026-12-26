@@ -2,14 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
-import LoginPage, { LOGIN_NOTICE_MESSAGES } from '@/pages/auth/LoginPage';
+import LoginPage, { LOGIN_NOTICE_MESSAGES, SOCIAL_ERROR_MESSAGES } from '@/pages/auth/LoginPage';
 import * as apiClient from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/store/auth.store';
 import type { User } from '@/types';
 
-vi.mock('@/components/auth/GuestLoginButton', () => ({ default: () => null }));
 
 const mockUser: User = {
     id: 'usr-123',
@@ -61,12 +60,42 @@ describe('FE-068 · LoginPage (doc 10 §10.22 PG-02; doc 6 PG-02; doc 11 §11.2.
                 mutations: { retry: false },
             },
         });
+        // The Google and GitHub buttons have their own test.
+        queryClient.setQueryData(queryKeys.signInProviders, []);
         apiRequestSpy = vi.spyOn(apiClient, 'apiRequest');
     });
 
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    describe('After Google or GitHub', () => {
+        it.each(Object.entries(SOCIAL_ERROR_MESSAGES))('explains the reason %s', (reason, text) => {
+            renderLoginPage(queryClient, [`/login?social=${reason}`]);
+            expect(screen.getByRole('alert')).toHaveTextContent(text);
+        });
+
+        it.each(['call+this+number', 'constructor', '__proto__', 'toString'])(
+            'shows the normal text for the unknown reason %s',
+            (reason) => {
+                renderLoginPage(queryClient, [`/login?social=${reason}`]);
+                expect(screen.getByRole('alert')).toHaveTextContent(SOCIAL_ERROR_MESSAGES.failed);
+            },
+        );
+
+        it('removes the message when the form is sent', async () => {
+            apiRequestSpy.mockRejectedValue(new ApiError(401, 'Invalid email or password', 'api'));
+            renderLoginPage(queryClient, ['/login?social=failed']);
+            fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: 'a@example.com' } });
+            fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'wrong' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+
+            await waitFor(() =>
+                expect(screen.getByRole('alert')).toHaveTextContent('Invalid email or password'),
+            );
+            expect(screen.queryByText(SOCIAL_ERROR_MESSAGES.failed)).not.toBeInTheDocument();
+        });
     });
 
     describe('Notice mapping', () => {

@@ -279,6 +279,38 @@ describe('mentor.service (doc 8 §8.8, doc 9 §9.2.9)', () => {
       expect(result.mentorMessage.content).toBe('Think about the password hash comparison.');
     });
 
+    it('TC-123: passes ambiguity clarification to mentor model context when template has ambiguity', async () => {
+      ticketFindFirst.mockResolvedValue({
+        ...baseTicketRow,
+        templateKey: 'react-shared-cart-state',
+      });
+      callMentorModel.mockResolvedValue('Here is a mentor response');
+
+      await sendMentorMessage(userId, ticketId, 'Does cart persist across reloads?');
+
+      expect(callMentorModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ambiguityClarification: expect.stringContaining('cart badge should be hidden'),
+        }),
+      );
+    });
+
+    it('TC-123: does not include ambiguity clarification when template has no ambiguity', async () => {
+      ticketFindFirst.mockResolvedValue({
+        ...baseTicketRow,
+        templateKey: 'react-add-button',
+      });
+      callMentorModel.mockResolvedValue('Here is a mentor response');
+
+      await sendMentorMessage(userId, ticketId, 'How do I add a button?');
+
+      expect(callMentorModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ambiguityClarification: undefined,
+        }),
+      );
+    });
+
     it('available during submitted_v1 revision phase (Q-10c resolved; D-04)', async () => {
       ticketFindFirst.mockResolvedValue({
         ...baseTicketRow,

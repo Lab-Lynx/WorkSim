@@ -10,7 +10,6 @@ const ticketFindUniqueOrThrow = vi.fn();
 const ticketCreate = vi.fn();
 const ticketUpdateMany = vi.fn();
 const ticketCount = vi.fn();
-const starterRepoFindUnique = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
@@ -22,9 +21,6 @@ vi.mock('../../src/config/db.js', () => ({
       create: ticketCreate,
       updateMany: ticketUpdateMany,
       count: ticketCount,
-    },
-    starterRepo: {
-      findUnique: starterRepoFindUnique,
     },
   },
 }));
@@ -41,11 +37,13 @@ vi.mock('../../src/services/subscription.service.js', () => ({
 }));
 
 const assertGitHubConnected = vi.fn();
-const assertStarterRepo = vi.fn();
+const pickStarterRepo = vi.fn();
+const getTicketRepo = vi.fn();
 const createTicketBranch = vi.fn();
 vi.mock('../../src/services/github.service.js', () => ({
   assertGitHubConnected,
-  assertStarterRepo,
+  pickStarterRepo,
+  getTicketRepo,
   createTicketBranch,
 }));
 
@@ -98,6 +96,7 @@ const repo = {
 const baseTicket = {
   id: 'ticket-1',
   userId: 'user-1',
+  starterRepoId: 'repo-1',
   templateKey: 'react-add-button',
   status: TicketStatus.assigned,
   content,
@@ -118,7 +117,7 @@ function stubHappyGates() {
   assertGitHubConnected.mockImplementation(async () => {
     callOrder.push('connection');
   });
-  assertStarterRepo.mockImplementation(async () => {
+  pickStarterRepo.mockImplementation(async () => {
     callOrder.push('repo');
     return repo;
   });
@@ -173,9 +172,29 @@ describe('ticket.service', () => {
       expect(result.branchName).toMatch(/^ticket-react-add-button-/);
       expect(createTicketBranch).toHaveBeenCalledWith(
         'user-1',
+        repo,
         result.branchName,
-        'main',
       );
+    });
+
+    it('TC-104: stores templateKey, templateVersion, tier, concepts, and scenarioDomain in content', async () => {
+      stubHappyGates();
+      selectNextTicketTemplate.mockResolvedValueOnce({
+        templateKey: 'react-add-button',
+        templateVersion: 2,
+        tier: 1,
+        concepts: ['react-props', 'react-events'],
+        scenarioDomain: 'e-commerce',
+        whyItMatters: 'Buttons are essential for interaction',
+      });
+
+      const result = await assignNextTicket('user-1');
+      expect(result.content.templateKey).toBe('react-add-button');
+      expect(result.content.templateVersion).toBe(2);
+      expect(result.content.tier).toBe(1);
+      expect(result.content.concepts).toEqual(['react-props', 'react-events']);
+      expect(result.content.scenarioDomain).toBe('e-commerce');
+      expect(result.content.whyItMatters).toBe('Buttons are essential for interaction');
     });
 
     it('assigns ticket even when user does not have a paid subscription', async () => {
@@ -223,7 +242,7 @@ describe('ticket.service', () => {
     it('throws 409 when starter repo is missing', async () => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockRejectedValue(
+      pickStarterRepo.mockRejectedValue(
         new ApiError(
           HTTP_STATUS.CONFLICT,
           'Create your starter repository before requesting a ticket',
@@ -245,7 +264,7 @@ describe('ticket.service', () => {
     ])('throws 409 when an active ticket exists (%s)', async (status) => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst.mockResolvedValue({ ...baseTicket, status });
 
       await expect(assignNextTicket('user-1')).rejects.toMatchObject({
@@ -253,6 +272,21 @@ describe('ticket.service', () => {
         message: 'You already have an active ticket',
       });
       expect(generateTicketContent).not.toHaveBeenCalled();
+    });
+
+    it('uses the repository of the chosen track for template, branch and ticket', async () => {
+      stubHappyGates();
+      const django = { ...repo, id: 'repo-2', starterTemplate: 'django' };
+      pickStarterRepo.mockResolvedValue(django);
+
+      await assignNextTicket('user-1', 'django');
+
+      expect(pickStarterRepo).toHaveBeenCalledWith('user-1', 'django');
+      expect(selectNextTicketTemplate).toHaveBeenCalledWith('user-1', 'django');
+      expect(createTicketBranch).toHaveBeenCalledWith('user-1', django, expect.any(String));
+      expect(ticketCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ starterRepoId: 'repo-2' }) }),
+      );
     });
 
     it('assigns when only done and abandoned tickets exist', async () => {
@@ -458,11 +492,6 @@ describe('ticket.service', () => {
           },
         ],
       });
-      starterRepoFindUnique.mockResolvedValue({
-        fullName: 'ada/starter',
-        defaultBranch: 'main',
-      });
-
       const result = await getTicketById('user-1', 'ticket-1');
 
       expect(result.ticket.id).toBe('ticket-1');
@@ -499,8 +528,6 @@ describe('ticket.service', () => {
           status,
           submissions: [],
         });
-        starterRepoFindUnique.mockResolvedValue(null);
-
         const result = await getTicketById('user-1', 'ticket-1');
         expect(result.ticket.status).toBe(status);
       },
@@ -572,9 +599,13 @@ describe('ticket.service', () => {
       async (status) => {
         hasPaidAccess.mockResolvedValue(true);
         assertGitHubConnected.mockResolvedValue(undefined);
-        assertStarterRepo.mockResolvedValue(repo);
+        pickStarterRepo.mockResolvedValue(repo);
+        getTicketRepo.mockResolvedValue({ starterTemplate: 'node_express' });
         ticketFindFirst
-          .mockResolvedValueOnce({ ...baseTicket, status })
+          .mockResolvedValueOnce({
+            ...baseTicket,
+            status,
+          })
           .mockResolvedValueOnce(null);
         ticketUpdateMany.mockResolvedValue({ count: 1 });
         selectNextTicketTemplate.mockResolvedValue({ templateKey: template.key });
@@ -599,6 +630,8 @@ describe('ticket.service', () => {
         );
         expect(result.abandonedTicketId).toBe('ticket-1');
         expect(result.newTicket?.id).toBe('ticket-2');
+        // The replacement stays on the same track.
+        expect(pickStarterRepo).toHaveBeenCalledWith('user-1', 'node_express');
       },
     );
 
@@ -609,7 +642,7 @@ describe('ticket.service', () => {
     ])('throws 409 after submission (%s)', async (status) => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst.mockResolvedValue({ ...baseTicket, status });
 
       await expect(abandonTicket('user-1', 'ticket-1')).rejects.toMatchObject({
@@ -621,7 +654,7 @@ describe('ticket.service', () => {
     it('throws 404 when not owned', async () => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst.mockResolvedValue(null);
 
       await expect(abandonTicket('user-1', 'x')).rejects.toMatchObject({
@@ -632,7 +665,7 @@ describe('ticket.service', () => {
     it('keeps abandon when replacement generation fails', async () => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst
         .mockResolvedValueOnce(baseTicket)
         .mockResolvedValueOnce(null);
@@ -650,7 +683,7 @@ describe('ticket.service', () => {
     it('keeps abandon when replacement branch fails', async () => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst
         .mockResolvedValueOnce(baseTicket)
         .mockResolvedValueOnce(null);
@@ -672,7 +705,7 @@ describe('ticket.service', () => {
     it('does not delete tickets on abandon', async () => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst
         .mockResolvedValueOnce(baseTicket)
         .mockResolvedValueOnce(null);
@@ -692,7 +725,7 @@ describe('ticket.service', () => {
     it('throws 409 on abandon vs submit race', async () => {
       hasPaidAccess.mockResolvedValue(true);
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst.mockResolvedValue(baseTicket);
       ticketUpdateMany.mockResolvedValue({ count: 0 });
 
@@ -704,7 +737,7 @@ describe('ticket.service', () => {
 
     it('abandons ticket without requiring paid access', async () => {
       assertGitHubConnected.mockResolvedValue(undefined);
-      assertStarterRepo.mockResolvedValue(repo);
+      pickStarterRepo.mockResolvedValue(repo);
       ticketFindFirst
         .mockResolvedValueOnce({ ...baseTicket, status: TicketStatus.assigned })
         .mockResolvedValueOnce(null);

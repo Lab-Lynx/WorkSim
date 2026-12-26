@@ -6,20 +6,26 @@ import {
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
-  Ticket,
+  Tag,
   Settings,
+  ShieldCheck,
   GitBranch,
   CreditCard,
   Award,
+  BadgeCheck,
+  Briefcase,
   Layers2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 
 import { useFocusPageHeading } from '@/hooks/useFocusPageHeading';
 import { useCurrentTicket } from '@/hooks/tickets/useCurrentTicket';
+import { useMe } from '@/hooks/auth/useMe';
 import { useLogout } from '@/hooks/auth/useLogout';
 import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner';
-import { SubscriptionBanner } from '@/components/layout/SubscriptionBanner';
+import { SubscriptionBanner } from '@/features/layout/components/SubscriptionBanner';
+import FeedbackButton from '@/features/feedback/components/FeedbackButton';
 import ThemeToggle from '@/components/common/ThemeToggle';
 import { ROUTES } from '@/constants';
 import { cn } from '@/lib/utils';
@@ -28,15 +34,17 @@ interface AppLayoutProps {
   children: React.ReactNode;
 }
 
-const breadcrumbLabels: Record<string, string> = {
-  [ROUTES.DASHBOARD]: 'Dashboard',
-  [ROUTES.BILLING]: 'Billing',
-  [ROUTES.BILLING_RETURN]: 'Checkout',
-  [ROUTES.GITHUB]: 'GitHub',
-  [ROUTES.PROFILE]: 'Experience Profile',
-  [ROUTES.SUBMISSIONS]: 'Submissions',
-  [ROUTES.SETTINGS]: 'Settings',
-};
+const pageHeaders: { path: string; label: string; icon: LucideIcon }[] = [
+  { path: ROUTES.DASHBOARD, label: 'Dashboard', icon: LayoutGrid },
+  { path: ROUTES.BILLING, label: 'Billing', icon: CreditCard },
+  { path: ROUTES.GITHUB, label: 'GitHub', icon: GitBranch },
+  { path: ROUTES.PROFILE, label: 'Experience Profile', icon: Award },
+  { path: ROUTES.SUBMISSIONS, label: 'Submissions', icon: Layers2 },
+  { path: ROUTES.CERTIFICATE, label: 'Certificate', icon: BadgeCheck },
+  { path: ROUTES.SETTINGS, label: 'Settings', icon: Settings },
+  { path: ROUTES.ADMIN, label: 'Admin', icon: ShieldCheck },
+  { path: '/tickets', label: 'Current Ticket', icon: Tag },
+];
 
 export default function AppLayout({ children }: AppLayoutProps) {
   useFocusPageHeading();
@@ -49,6 +57,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const {
     data: currentTicket,
   } = useCurrentTicket();
+  const { data: user } = useMe();
   const { mutate: logout, isPending: isLoggingOut } = useLogout();
 
   const closeMobileMenu = () => setMobileOpen(false);
@@ -81,26 +90,27 @@ export default function AppLayout({ children }: AppLayoutProps) {
     {
       label: 'Current Ticket',
       to: `/tickets/${activeTicketId ?? 'current'}`,
-      icon: Ticket,
+      icon: Tag,
       ticketNav: true as const,
     },
     { label: 'Submissions', to: ROUTES.SUBMISSIONS, icon: Layers2 },
     { label: 'Experience Profile', to: ROUTES.PROFILE, icon: Award },
+    { label: 'Certificate', to: ROUTES.CERTIFICATE, icon: BadgeCheck },
     { label: 'GitHub', to: ROUTES.GITHUB, icon: GitBranch },
     { label: 'Billing', to: ROUTES.BILLING, icon: CreditCard },
+    ...(user?.role === 'admin' ? [{ label: 'Admin', to: ROUTES.ADMIN, icon: ShieldCheck }] : []),
   ];
 
-  const pageLabel =
-    breadcrumbLabels[location.pathname] ??
-    (location.pathname.startsWith('/tickets/') ? 'Current Ticket' : 'Workspace');
+  const { label: pageLabel, icon: PageIcon } = pageHeaders.find(
+    ({ path }) => location.pathname === path || location.pathname.startsWith(`${path}/`)
+  ) ?? { label: 'Workspace', icon: Briefcase };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }, collapsed = false) =>
     cn(
-      'flex items-center gap-3 rounded-2xl px-3 py-2 text-sm font-medium transition-all duration-200 ease-out',
-      'hover:bg-white/50 hover:text-sidebar-accent-foreground',
+      'flex items-center gap-3 rounded-full px-3 py-2 text-sm transition-colors duration-200 ease-out',
       isActive
-        ? 'bg-card text-foreground shadow-sm ring-1 ring-border/60'
-        : 'text-sidebar-foreground/80',
+        ? 'bg-sidebar-primary font-medium text-sidebar-primary-foreground shadow-sm'
+        : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
       collapsed && 'justify-center px-0',
     );
 
@@ -108,7 +118,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     <nav className="space-y-1" aria-label="Main navigation">
       <p
         className={cn(
-          'mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground',
+          'mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground',
           collapsed && 'sr-only',
         )}
       >
@@ -145,7 +155,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     <div className="space-y-1">
       <p
         className={cn(
-          'mb-2 px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground',
+          'mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground',
           collapsed && 'sr-only',
         )}
       >
@@ -160,10 +170,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
         <span className={cn(collapsed && 'sr-only')}>Settings</span>
       </NavLink>
       <ThemeToggle collapsed={collapsed} />
+      <FeedbackButton collapsed={collapsed} />
       <button
         type="button"
         className={cn(
-          'group flex w-full items-center rounded-2xl py-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-destructive',
+          'group flex w-full items-center rounded-full py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-destructive',
           collapsed ? 'justify-center px-0' : 'justify-start gap-3 px-3',
         )}
         onClick={handleLogout}
@@ -240,27 +251,28 @@ export default function AppLayout({ children }: AppLayoutProps) {
         </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-3 md:p-4">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-card shadow-[0_1px_3px_rgba(0,0,0,0.06)] ring-1 ring-border/50 animate-in fade-in duration-500">
-            <header className="z-10 flex h-14 shrink-0 items-center gap-2 border-b border-border/40 bg-card px-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-card shadow-[6px_4px_35px_0_rgb(0_0_0/0.03)] ring-1 ring-border/50 animate-in fade-in duration-500">
+            <header className="z-10 flex h-16 shrink-0 items-center gap-3 bg-card px-4 md:px-9">
               <button
                 type="button"
                 onClick={() => setMobileOpen(!mobileOpen)}
-                className="inline-flex size-8 items-center justify-center rounded-md border border-border transition-colors duration-200 md:hidden"
+                className="inline-flex size-8 items-center justify-center rounded-full border border-border transition-colors duration-200 md:hidden"
                 aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
               >
                 {mobileOpen ? <X className="size-4" /> : <Menu className="size-4" />}
               </button>
-              <div className="hidden h-4 w-px bg-border md:block" />
-              <div className="flex min-w-0 items-center gap-2 text-sm">
-                <span className="hidden text-muted-foreground sm:inline">Workspace</span>
-                <span className="hidden text-muted-foreground sm:inline">/</span>
-                <span
-                  key={pageLabel}
-                  className="truncate font-medium text-foreground animate-in fade-in slide-in-from-bottom-1 duration-300"
-                >
-                  {pageLabel}
-                </span>
-              </div>
+              <span
+                className="hidden size-7 shrink-0 items-center justify-center rounded-full border border-border bg-background text-muted-foreground md:inline-flex"
+                aria-hidden="true"
+              >
+                <PageIcon className="size-3.5" />
+              </span>
+              <span
+                key={pageLabel}
+                className="truncate text-sm font-medium text-foreground animate-in fade-in slide-in-from-bottom-1 duration-300"
+              >
+                {pageLabel}
+              </span>
             </header>
 
             {mobileOpen && (
@@ -274,7 +286,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
               </div>
             )}
 
-            <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-transparent p-4 md:p-8">
+            <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-transparent px-4 pt-2 pb-8 md:px-9 md:pb-10">
               <div
                 key={location.pathname}
                 className="flex min-h-0 flex-col gap-6 animate-in fade-in duration-700 fill-mode-both"

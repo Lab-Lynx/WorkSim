@@ -286,7 +286,11 @@ describe('Voxide Assistant integration (Assistant.tsx)', () => {
       data: {
         connected: true,
         githubLogin: 'octocat',
-        repo: { fullName: 'octocat/repo', defaultBranch: 'main' },
+        repo: { fullName: 'octocat/a', starterTemplate: 'react', defaultBranch: 'main' },
+        repos: [
+          { fullName: 'octocat/a', starterTemplate: 'react', defaultBranch: 'main' },
+          { fullName: 'octocat/b', starterTemplate: 'django', defaultBranch: 'main' },
+        ],
       },
     });
 
@@ -297,6 +301,10 @@ describe('Voxide Assistant integration (Assistant.tsx)', () => {
     expect(result.status).toBe('ok');
     expect(result.connected).toBe(true);
     expect(result.githubLogin).toBe('octocat');
+    expect(result.repos).toEqual([
+      { track: 'react', fullName: 'octocat/a', defaultBranch: 'main' },
+      { track: 'django', fullName: 'octocat/b', defaultBranch: 'main' },
+    ]);
   });
 
   it('getExperienceProfile returns completed simulation history', async () => {
@@ -368,6 +376,92 @@ describe('Voxide Assistant integration (Assistant.tsx)', () => {
     const result = await handler!({ route: '/dashboard' });
     expect(navigateSpy).toHaveBeenCalledWith('/dashboard');
     expect(result.status).toBe('navigated');
+  });
+
+  describe('payment and certificate actions', () => {
+    const run = (name: string) => ai.actions.get(name)!.handler!({});
+
+    const answers: Record<string, unknown> = {
+      '/payments/info': {
+        price: '450.00',
+        currency: 'ETB',
+        freeTicketsTotal: 3,
+        freeTicketsUsed: 1,
+        activePassEndsAt: null,
+        methods: [{ method: 'cbe', enabled: true, payee: { name: 'WorkSim', account: '1000999' } }],
+      },
+      '/payments/intents/current': {
+        intent: {
+          id: 'i1',
+          code: 'WS-SECRET',
+          method: 'cbe',
+          amount: '450.00',
+          expiresAt: '2026-12-01T12:00:00.000Z',
+          payee: { name: 'WorkSim', account: '1000999' },
+        },
+      },
+      '/certificates/eligibility': {
+        eligible: false,
+        tasksDone: 2,
+        tasksRequired: 5,
+        average: '70.00',
+        averageRequired: '60.00',
+        missing: ['Finish 3 more tasks'],
+        certificate: null,
+      },
+    };
+
+    beforeEach(() => {
+      apiRequestSpy.mockImplementation((async (_method: string, path: string) => ({
+        statusCode: 200,
+        message: 'OK',
+        data: answers[path],
+      })) as never);
+    });
+
+    it('getPaymentStatus reads the pass and the open payment, without the account or the code', async () => {
+      const result = await run('getPaymentStatus');
+
+      expect(result).toEqual({
+        status: 'ok',
+        passActiveUntil: null,
+        freeTicketsLeft: 2,
+        price: '450.00',
+        currency: 'ETB',
+        openPayment: { method: 'cbe', amount: '450.00', expiresAt: '2026-12-01T12:00:00.000Z' },
+      });
+      expect(JSON.stringify(result)).not.toMatch(/1000999|WS-SECRET/);
+    });
+
+    it('getCertificateProgress reads the progress, and uses the cache the second time', async () => {
+      expect(await run('getCertificateProgress')).toMatchObject({
+        status: 'ok',
+        eligible: false,
+        tasksDone: 2,
+        missing: ['Finish 3 more tasks'],
+        hasCertificate: false,
+      });
+      await run('getCertificateProgress');
+      expect(apiRequestSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['getPaymentStatus', 'getCertificateProgress'])(
+      '%s only reads, and reports a failure',
+      async (name) => {
+        await run(name);
+        expect(apiRequestSpy.mock.calls.every((call: unknown[]) => call[0] === 'GET')).toBe(true);
+
+        queryClient.clear();
+        apiRequestSpy.mockRejectedValue(new Error('Server error'));
+        expect(await run(name)).toEqual({ status: 'error', message: 'Server error' });
+      }
+    );
+
+    it('has no voice action that pays, verifies, claims or does admin work (D-P18)', () => {
+      expect([...ai.actions.keys()].filter((name) => /pay|verif|claim|admin/i.test(name))).toEqual([
+        'getPaymentStatus',
+      ]);
+    });
   });
 
   it('bindState exposes live session and ticket state', () => {

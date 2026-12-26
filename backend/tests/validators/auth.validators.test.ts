@@ -33,7 +33,12 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
 
     it('trims name and requires at least 2 characters', async () => {
       const parsed = await registerSchema.parseAsync({
-        body: { name: '  Ada Lovelace  ', email: 'ada@example.com', password: 'password123' },
+        body: {
+          name: '  Ada Lovelace  ',
+          email: 'ada@example.com',
+          password: 'password123',
+          acceptTerms: true,
+        },
       });
       expect(parsed.body.name).toBe('Ada Lovelace');
     });
@@ -59,13 +64,44 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
       }
     });
 
-    it('accepts a valid register payload', async () => {
-      const valid = await registerSchema.parseAsync({
+    it('requires acceptTerms to be true and rejects missing or false (TC-08, FR-103)', async () => {
+      const missingResult = registerSchema.safeParse({
         body: { name: 'Ada Lovelace', email: 'ada@example.com', password: 'password123' },
+      });
+      expect(missingResult.success).toBe(false);
+      if (!missingResult.success) {
+        const issue = missingResult.error.issues.find((i) => i.path.includes('acceptTerms'));
+        expect(issue?.message).toMatch(/terms/i);
+      }
+
+      const falseResult = registerSchema.safeParse({
+        body: {
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          password: 'password123',
+          acceptTerms: false,
+        },
+      });
+      expect(falseResult.success).toBe(false);
+      if (!falseResult.success) {
+        const issue = falseResult.error.issues.find((i) => i.path.includes('acceptTerms'));
+        expect(issue?.message).toMatch(/terms/i);
+      }
+    });
+
+    it('accepts a valid register payload with acceptTerms: true', async () => {
+      const valid = await registerSchema.parseAsync({
+        body: {
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          password: 'password123',
+          acceptTerms: true,
+        },
       });
       expect(valid.body.name).toBe('Ada Lovelace');
       expect(valid.body.email).toBe('ada@example.com');
       expect(valid.body.password).toBe('password123');
+      expect(valid.body.acceptTerms).toBe(true);
     });
   });
 

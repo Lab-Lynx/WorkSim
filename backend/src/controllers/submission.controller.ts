@@ -22,7 +22,7 @@ export const submit = asyncHandler(async (req: AuthRequest, res: Response) => {
   const { ticketId } = req.params as { ticketId: string };
 
   const row = await submissionService.submitWork(user.id, ticketId);
-  const repo = await githubService.getStarterRepoSummary(user.id);
+  const repo = await githubService.getTicketRepo(ticketId);
 
   res.status(HTTP_STATUS.ACCEPTED).json(
     new SuccessResponse(HTTP_STATUS.ACCEPTED, 'Submission received', {
@@ -69,7 +69,7 @@ export const retry = asyncHandler(async (req: AuthRequest, res: Response) => {
     ticketId,
     Number(attempt) as SubmissionAttempt,
   );
-  const repo = await githubService.getStarterRepoSummary(user.id);
+  const repo = await githubService.getTicketRepo(ticketId);
 
   res.status(HTTP_STATUS.ACCEPTED).json(
     new SuccessResponse(HTTP_STATUS.ACCEPTED, 'Retry started', {

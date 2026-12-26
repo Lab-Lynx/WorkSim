@@ -21,7 +21,18 @@ import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
  */
 
 const databaseUrl = process.env.DATABASE_URL;
-const describeDb = databaseUrl ? describe : describe.skip;
+let dbAvailable = false;
+if (databaseUrl) {
+  try {
+    const probe = new Pool({ connectionString: databaseUrl });
+    await probe.query('SELECT 1');
+    await probe.end();
+    dbAvailable = true;
+  } catch {
+    dbAvailable = false;
+  }
+}
+const describeDb = dbAvailable ? describe : describe.skip;
 
 function createPrisma(): PrismaClient {
   const pool = new Pool({ connectionString: databaseUrl });
@@ -45,8 +56,23 @@ async function isConstraintRejection(promise: Promise<unknown>): Promise<boolean
 
 describeDb('db-constraints (Doc 9 §9.3.7)', () => {
   const prisma = createPrisma();
+  let dbAvailable = false;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbAvailable = true;
+    } catch {
+      dbAvailable = false;
+    }
+  });
+
+  beforeEach(async (ctx) => {
+    if (!dbAvailable) {
+      ctx.skip();
+      return;
+    }
+
     await prisma.$executeRawUnsafe(`
       TRUNCATE TABLE
         "Evaluation",
@@ -411,13 +437,24 @@ describeDb('db-constraints (Doc 9 §9.3.7)', () => {
       prisma.starterRepo.create({
         data: {
           userId: user.id,
-          starterTemplate: StarterTemplate.django,
+          starterTemplate: StarterTemplate.react,
           githubRepoId: `other-${randomUUID()}`,
           fullName: 'alice/other',
           defaultBranch: 'main',
         },
       }),
     ).rejects.toBeTruthy();
+
+    // One repository for each track, so another track is fine.
+    await prisma.starterRepo.create({
+      data: {
+        userId: user.id,
+        starterTemplate: StarterTemplate.django,
+        githubRepoId: `django-${randomUUID()}`,
+        fullName: 'alice/django',
+        defaultBranch: 'main',
+      },
+    });
 
     const otherUser = await createUser();
     await expect(
@@ -477,5 +514,126 @@ describeDb('db-constraints (Doc 9 §9.3.7)', () => {
     expect(values).toEqual(
       ['abandoned', 'assigned', 'done', 'in_progress', 'resubmitted', 'submitted_v1'].sort(),
     );
+  });
+
+  describe('product-phase core tables (Doc 14 §14.2, §14.3)', () => {
+    async function createCertificate(userId: string, publicId = randomUUID().slice(0, 32)) {
+      return prisma.certificate.create({
+        data: {
+          userId,
+          publicId,
+          displayName: 'Ada Lovelace',
+          taskCount: 5,
+          averageScore: new Prisma.Decimal('72.40'),
+          rubricAverages: { requirementsMet: 70 },
+          stacks: ['react'],
+          concepts: ['react.forms'],
+          taskSummaries: [],
+        },
+      });
+    }
+
+    beforeEach(async () => {
+      await prisma.$executeRawUnsafe('TRUNCATE TABLE "AuditLog", "EmailLog", "FeedbackMessage"');
+    });
+
+    it('DR-17: allows one certificate per user', async () => {
+      const user = await createUser();
+      await createCertificate(user.id);
+
+      await expect(createCertificate(user.id)).rejects.toMatchObject({ code: 'P2002' });
+    });
+
+    it('DR-17: rejects a duplicate certificate publicId', async () => {
+      const [first, second] = [await createUser(), await createUser()];
+      await createCertificate(first.id, 'same-public-id');
+
+      await expect(createCertificate(second.id, 'same-public-id')).rejects.toMatchObject({
+        code: 'P2002',
+      });
+    });
+
+    it('DR-17: rejects deleting a user that has a certificate (Restrict)', async () => {
+      const user = await createUser();
+      await createCertificate(user.id);
+
+      await expect(prisma.user.delete({ where: { id: user.id } })).rejects.toBeTruthy();
+      expect(await prisma.user.count({ where: { id: user.id } })).toBe(1);
+    });
+
+    it('DR-21: accepts only the user and admin roles', async () => {
+      const user = await createUser();
+      expect(user.role).toBe('user');
+
+      await expect(
+        prisma.user.update({ where: { id: user.id }, data: { role: 'admin' } }),
+      ).resolves.toMatchObject({ role: 'admin' });
+      await expect(
+        prisma.user.update({ where: { id: user.id }, data: { role: 'owner' } }),
+      ).rejects.toThrow(/user_role_allowed/);
+    });
+
+    it('DR-21: new users start enabled with no accepted terms', async () => {
+      expect(await createUser()).toMatchObject({
+        disabledAt: null,
+        disabledReason: null,
+        termsAcceptedAt: null,
+        termsVersion: null,
+      });
+    });
+
+    it('DR-18: EmailLog rejects an unknown email type', async () => {
+      const insert = (type: string) =>
+        prisma.$executeRawUnsafe(
+          `INSERT INTO "EmailLog" ("id", "type", "provider", "status")
+           VALUES ($1, '${type}', 'mailjet', 'sent')`,
+          randomUUID(),
+        );
+
+      await expect(insert('verification')).resolves.toBe(1);
+      expect(await isConstraintRejection(insert('newsletter'))).toBe(true);
+    });
+
+    it('DR-16, DR-18: the email log and audit services now save real rows', async () => {
+      const user = await createUser();
+      const { recordEmailLog } = await import('../../src/services/email-log.service.js');
+      const { writeAuditLog } = await import('../../src/services/audit.service.js');
+
+      await recordEmailLog({
+        userId: user.id,
+        type: 'verification',
+        provider: 'mailjet',
+        status: 'sent',
+        providerMessageId: 'msg-1',
+      });
+      await writeAuditLog({
+        actorId: user.id,
+        action: 'admin.grant',
+        targetType: 'user',
+        targetId: user.id,
+      });
+
+      expect(await prisma.emailLog.findFirst({ where: { userId: user.id } })).toMatchObject({
+        type: 'verification',
+        status: 'sent',
+        providerMessageId: 'msg-1',
+      });
+      expect(await prisma.auditLog.findFirst({ where: { targetId: user.id } })).toMatchObject({
+        action: 'admin.grant',
+      });
+    });
+
+    it('DR-16, DR-22: audit and feedback rows outlive the user they mention', async () => {
+      const user = await createUser();
+      await prisma.auditLog.create({
+        data: { actorId: user.id, action: 'user.disable', targetType: 'user', targetId: user.id },
+      });
+      await prisma.feedbackMessage.create({ data: { userId: user.id, message: 'Nice app' } });
+
+      await prisma.user.delete({ where: { id: user.id } });
+
+      expect(await prisma.auditLog.count({ where: { targetId: user.id } })).toBe(1);
+      expect(await prisma.feedbackMessage.count({ where: { userId: user.id } })).toBe(1);
+    });
   });
 });

@@ -3,7 +3,7 @@ import type { ErrorEvent } from '@sentry/node';
 import { env } from '../../config/env.js';
 import ApiError from '../../utils/ApiError.js';
 
-const SENSITIVE_HEADERS = ['cookie', 'authorization', 'set-cookie', 'x-api-key', 'x-chapa-signature', 'x-hub-signature-256'];
+const SENSITIVE_HEADERS = ['cookie', 'authorization', 'set-cookie', 'x-api-key', 'x-chapa-signature', 'x-hub-signature-256', 'x-job-secret'];
 
 /**
  * Strips anything that could carry credentials or user content before an event leaves the process.
@@ -14,6 +14,7 @@ export function scrubSentryEvent(event: ErrorEvent): ErrorEvent {
     delete event.request.cookies;
     delete event.request.data;
     delete event.request.query_string;
+    if (event.request.url) event.request.url = event.request.url.split('?')[0];
     if (event.request.headers) {
       for (const header of Object.keys(event.request.headers)) {
         if (SENSITIVE_HEADERS.includes(header.toLowerCase())) {

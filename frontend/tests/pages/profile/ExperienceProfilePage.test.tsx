@@ -6,6 +6,8 @@ import { useExperienceProfile } from '@/hooks/profile/useExperienceProfile';
 import type { ProfileItem } from '@/types';
 
 vi.mock('@/hooks/profile/useExperienceProfile');
+// It has its own tests.
+vi.mock('@/features/profile/components/CertificateProgressCard', () => ({ default: () => null }));
 
 const items: ProfileItem[] = [
   {
@@ -71,5 +73,12 @@ describe('ExperienceProfilePage (FE-098)', () => {
     vi.mocked(useExperienceProfile).mockReturnValue({ isLoading: false, data: [items[0]] } as never);
     renderPage();
     expect(screen.getByText('1 completed ticket')).toBeInTheDocument();
+  });
+
+  it('says that the page is private and never offers to share it', () => {
+    vi.mocked(useExperienceProfile).mockReturnValue({ isLoading: false, data: items } as never);
+    renderPage();
+    expect(screen.getByText(/Only you can see this page/)).toBeInTheDocument();
+    expect(screen.queryByText(/public|share/i)).not.toBeInTheDocument();
   });
 });

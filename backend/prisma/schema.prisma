@@ -27,6 +27,26 @@ enum PaymentStatus {
   pending
   succeeded
   failed
+  under_review
+  rejected
+  expired
+}
+
+enum PaymentProvider {
+  chapa
+  manual_cbe
+  manual_telebirr
+}
+
+/// Result of one "verify" try (DR-15). The per-hour and per-day limits count these rows.
+enum PaymentAttemptOutcome {
+  verified
+  not_found
+  amount_too_low
+  wrong_receiver
+  too_early
+  already_claimed
+  provider_unavailable
 }
 
 enum StarterTemplate {
@@ -60,22 +80,29 @@ enum WebhookProvider {
 model User {
   id              String    @id @default(uuid())
   email           String    @unique
-  passwordHash    String
+  /// Null for an account that was made with Google or GitHub and has no password yet.
+  passwordHash    String?
   role            String    @default("user")
   name            String?
   emailVerifiedAt DateTime?
+  termsAcceptedAt DateTime?
+  termsVersion    String?   @db.VarChar(20)
+  disabledAt      DateTime?
+  disabledReason  String?   @db.VarChar(500)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   refreshTokens           RefreshToken[]
+  socialAccounts          SocialAccount[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   githubConnection        GitHubConnection?
   githubOAuthStates       GitHubOAuthState[]
-  starterRepo             StarterRepo?
+  starterRepos            StarterRepo[]
   subscriptions           Subscription[]
   payments                Payment[]
   tickets                 Ticket[]
+  certificate             Certificate?
 }
 
 model GitHubOAuthState {
@@ -91,6 +118,26 @@ model GitHubOAuthState {
 }
 
 /// One row per issued refresh token (as built — unchanged).
+enum SocialProvider {
+  google
+  github
+}
+
+/// Sign-in with Google or GitHub. It has no token, because we only read who the user is.
+/// GitHubConnection is something else: it is for the repository.
+model SocialAccount {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       SocialProvider
+  /// The ID at the provider. It never changes, but the email there can change.
+  providerUserId String         @db.VarChar(255)
+  createdAt      DateTime       @default(now())
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
 model RefreshToken {
   id        String    @id @default(uuid())
   tokenHash String    @unique
@@ -141,13 +188,18 @@ model GitHubConnection {
 
 model StarterRepo {
   id              String          @id @default(uuid())
-  userId          String          @unique
+  userId          String
   user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// The track. A user has at most one repository for each.
   starterTemplate StarterTemplate
   githubRepoId    String          @unique
   fullName        String
   defaultBranch   String
   createdAt       DateTime        @default(now())
+
+  tickets Ticket[]
+
+  @@unique([userId, starterTemplate])
 }
 
 model Subscription {
@@ -167,21 +219,52 @@ model Subscription {
   @@index([userId, status])
 }
 
+/// A Chapa checkout or a manual (CBE / Telebirr) payment intent.
+/// Three more rules live in hand-written SQL, because Prisma cannot express them (Doc 14 §14.3):
+///  - payment_one_open_intent_per_user: one pending manual intent per user (DR-13)
+///  - payment_reference_claimed_once: a reference belongs to one succeeded or under_review payment (DR-14)
+///  - payment_manual_needs_intent: a manual payment always has intentCode and expiresAt (DR-12)
 model Payment {
-  id             String        @id @default(uuid())
+  id             String          @id @default(uuid())
   userId         String
-  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict)
   subscriptionId String?
-  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
-  chapaTxRef     String        @unique
-  amount         Decimal       @db.Decimal(12, 2)
+  subscription   Subscription?   @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  provider       PaymentProvider @default(chapa)
+  chapaTxRef     String?         @unique
+  externalRef    String?         @db.VarChar(64)
+  intentCode     String?         @unique @db.VarChar(12)
+  amount         Decimal         @db.Decimal(12, 2)
   currency       String
-  status         PaymentStatus @default(pending)
+  status         PaymentStatus   @default(pending)
+  expiresAt      DateTime?
+  verifiedAt     DateTime?
+  payerName      String?         @db.VarChar(120)
+  overpaidBy     Decimal?        @db.Decimal(12, 2)
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?         @db.VarChar(500)
   paidAt         DateTime?
-  createdAt      DateTime      @default(now())
+  createdAt      DateTime        @default(now())
+
+  attempts PaymentAttempt[]
 
   @@index([subscriptionId])
   @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model PaymentAttempt {
+  id        String                @id @default(uuid())
+  paymentId String
+  payment   Payment               @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  userId    String
+  reference String                @db.VarChar(64)
+  outcome   PaymentAttemptOutcome
+  createdAt DateTime              @default(now())
+
+  @@index([userId, createdAt])
+  @@index([paymentId])
 }
 
 model WebhookEvent {
@@ -196,23 +279,27 @@ model WebhookEvent {
 }
 
 model Ticket {
-  id          String       @id @default(uuid())
-  userId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  templateKey String
-  status      TicketStatus @default(assigned)
-  content     Json
-  branchName  String?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  completedAt DateTime?
-  abandonedAt DateTime?
+  id            String       @id @default(uuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Where the work happens. Empty only for old tickets of users who never made a repository.
+  starterRepoId String?
+  starterRepo   StarterRepo? @relation(fields: [starterRepoId], references: [id], onDelete: Restrict)
+  templateKey   String
+  status        TicketStatus @default(assigned)
+  content       Json
+  branchName    String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  completedAt   DateTime?
+  abandonedAt   DateTime?
 
   mentorMessages MentorMessage[]
   submissions    Submission[]
 
   @@unique([userId, branchName])
   @@index([userId, status])
+  @@index([starterRepoId])
 }
 
 model MentorMessage {
@@ -238,6 +325,7 @@ model Submission {
   ciPassed      Boolean?
   ciRunUrl      String?
   failureReason String?
+  evidence      Json?
   submittedAt   DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
@@ -247,14 +335,116 @@ model Submission {
 }
 
 model Evaluation {
-  id                    String     @id @default(uuid())
-  submissionId          String     @unique
-  submission            Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
-  feedback              String     @db.Text
-  requirementsMetScore  Int?
-  correctnessTestsScore Int?
-  codeQualityScore      Int?
-  problemSolvingScore   Int?
-  totalScore            Decimal?   @db.Decimal(5, 2)
-  createdAt             DateTime   @default(now())
+  id                     String     @id @default(uuid())
+  submissionId           String     @unique
+  submission             Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  feedback               String     @db.Text
+  requirementsMetScore   Int?
+  correctnessTestsScore  Int?
+  codeQualityScore       Int?
+  problemSolvingScore    Int?
+  totalScore             Decimal?   @db.Decimal(5, 2)
+  communicationBreakdown Json?
+  model                  String?    @db.VarChar(60)
+  promptVersion          String?    @default("1") @db.VarChar(20)
+  createdAt              DateTime   @default(now())
+}
+
+model AiUsageLog {
+  id           String   @id @default(uuid())
+  userId       String?
+  ticketId     String?
+  provider     String   @db.VarChar(20)
+  purpose      String   @db.VarChar(40)
+  model        String   @db.VarChar(60)
+  inputTokens  Int?
+  outputTokens Int?
+  latencyMs    Int
+  outcome      String   @db.VarChar(20)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([provider, createdAt])
+}
+
+/// Append-only record of admin writes (DR-16). actorId is not a relation, so rows outlive the actor.
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String   @db.VarChar(60)
+  targetType String   @db.VarChar(40)
+  targetId   String   @db.VarChar(64)
+  note       String?  @db.VarChar(500)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+/// One certificate per user (DR-17). Restrict keeps a certified user from being deleted by accident.
+model Certificate {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  publicId       String    @unique @db.VarChar(32)
+  displayName    String    @db.VarChar(80)
+  issuedAt       DateTime  @default(now())
+  taskCount      Int
+  averageScore   Decimal   @db.Decimal(5, 2)
+  rubricAverages Json
+  stacks         String[]
+  concepts       String[]
+  taskSummaries  Json
+  policyVersion  Int       @default(1)
+  revokedAt      DateTime?
+  revokedReason  String?   @db.VarChar(500)
+}
+
+enum EmailType {
+  verification
+  password_reset
+  payment_result
+  renewal_reminder
+  other
+}
+
+/// One row per email attempt (DR-18). Never stores the body, subject or token.
+model EmailLog {
+  id                String    @id @default(uuid())
+  userId            String?
+  type              EmailType
+  provider          String    @db.VarChar(20)
+  status            String    @db.VarChar(10)
+  providerMessageId String?   @db.VarChar(80)
+  errorCode         String?   @db.VarChar(60)
+  createdAt         DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([type, createdAt])
+}
+
+model FeedbackMessage {
+  id        String   @id @default(uuid())
+  userId    String?
+  page      String?  @db.VarChar(120)
+  message   String   @db.VarChar(2000)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Messages from the public contact form. The sender may have no account.
+model ContactMessage {
+  id        String    @id @default(uuid())
+  firstName String    @db.VarChar(80)
+  lastName  String    @db.VarChar(80)
+  email     String    @db.VarChar(254)
+  topic     String    @db.VarChar(20)
+  message   String    @db.VarChar(2000)
+  /// Empty when the email to support was not sent. Then a person must read it here.
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
 }

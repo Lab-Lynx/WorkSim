@@ -58,7 +58,7 @@ export const requireStarterRepo = async (
       throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Not authenticated');
     }
 
-    const repo = await prisma.starterRepo.findUnique({
+    const repo = await prisma.starterRepo.findFirst({
       where: { userId: req.user.id },
     });
 

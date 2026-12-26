@@ -21,12 +21,20 @@ export const LOG_REDACT_PATHS = [
   'req.headers["x-api-key"]',
   'req.headers["x-chapa-signature"]',
   'req.headers["x-hub-signature-256"]',
+  'req.headers["x-job-secret"]',
   'res.headers["set-cookie"]',
   ...SENSITIVE_KEYS,
   ...SENSITIVE_KEYS.map((key) => `*.${key}`),
 ];
 
 export const LOG_REDACT_CENSOR = '[Redacted]';
+
+/** A query can hold a GitHub login code or an email address, so only the path goes to the logs. */
+export const withoutQuery = (req: { url?: string; query?: unknown }) => ({
+  ...req,
+  url: req.url?.split('?')[0],
+  query: undefined,
+});
 
 const logger = pino({
   level: env.NODE_ENV === 'production' ? 'info' : 'debug',

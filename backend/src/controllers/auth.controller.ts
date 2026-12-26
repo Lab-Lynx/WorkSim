@@ -5,30 +5,28 @@ import { SuccessResponse } from '../utils/ApiResponse.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import ApiError from '../utils/ApiError.js';
 import { setAuthCookies, clearAuthCookies } from '../utils/cookies.js';
+import { serializeUser } from '../serializers/user.serializer.js';
 import * as authService from '../services/auth.service.js';
 import * as emailService from '../services/email.service.js';
-
-const toPublicUser = (user: authService.SafeUser) => ({
-  id: user.id,
-  name: user.name,
-  email: user.email,
-  role: user.role,
-  emailVerifiedAt: user.emailVerifiedAt ? user.emailVerifiedAt.toISOString() : null,
-  createdAt: user.createdAt.toISOString(),
-});
 
 /**
  * EP-01 — create account, log in, send verification email.
  * Email-send failure must not undo the account or session (Doc 5).
  */
 export const register = asyncHandler(async (req, res: Response) => {
-  const { name, email, password } = req.body as {
+  const { name, email, password, acceptTerms } = req.body as {
     name: string;
     email: string;
     password: string;
+    acceptTerms: boolean;
   };
 
-  const { user, verificationToken } = await authService.registerUser(name, email, password);
+  const { user, verificationToken } = await authService.registerUser(
+    name,
+    email,
+    password,
+    acceptTerms,
+  );
   const tokens = await authService.issueTokens(user);
   setAuthCookies(res, tokens);
 
@@ -40,7 +38,7 @@ export const register = asyncHandler(async (req, res: Response) => {
 
   res.status(HTTP_STATUS.CREATED).json(
     new SuccessResponse(HTTP_STATUS.CREATED, 'User registered', {
-      user: toPublicUser(user),
+      user: serializeUser(user),
     }),
   );
 });
@@ -54,29 +52,7 @@ export const login = asyncHandler(async (req, res: Response) => {
 
   res
     .status(HTTP_STATUS.OK)
-    .json(new SuccessResponse(HTTP_STATUS.OK, 'Logged in', { user: toPublicUser(user) }));
-});
-
-/** Tells the UI whether to show the "Continue as guest" button. Reveals no credentials. */
-export const guestStatus = asyncHandler(async (_req, res: Response) => {
-  res
-    .status(HTTP_STATUS.OK)
-    .json(
-      new SuccessResponse(HTTP_STATUS.OK, 'Guest login status', {
-        enabled: authService.isGuestLoginEnabled(),
-      }),
-    );
-});
-
-/** Logs in the preconfigured demo account without the client sending any credentials. */
-export const guestLogin = asyncHandler(async (_req, res: Response) => {
-  const user = await authService.loginAsGuest();
-  const tokens = await authService.issueTokens(user);
-  setAuthCookies(res, tokens);
-
-  res
-    .status(HTTP_STATUS.OK)
-    .json(new SuccessResponse(HTTP_STATUS.OK, 'Logged in as guest', { user: toPublicUser(user) }));
+    .json(new SuccessResponse(HTTP_STATUS.OK, 'Logged in', { user: serializeUser(user) }));
 });
 
 export const refresh = asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -125,7 +101,7 @@ export const me = asyncHandler(async (req: AuthRequest, res: Response) => {
   const user = await authService.getUserById(req.user.id);
   res
     .status(HTTP_STATUS.OK)
-    .json(new SuccessResponse(HTTP_STATUS.OK, 'Current user', { user: toPublicUser(user) }));
+    .json(new SuccessResponse(HTTP_STATUS.OK, 'Current user', { user: serializeUser(user) }));
 });
 
 /** EP-06 */

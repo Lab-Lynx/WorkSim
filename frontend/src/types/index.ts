@@ -1,3 +1,7 @@
+import type { Communication, PaymentProvider } from './api';
+
+export type * from './api';
+
 export type ISODateString = string;
 export type UUID = string;
 
@@ -7,6 +11,8 @@ export interface ApiEnvelope<T> {
   message: string;
   data: T;
   errors?: unknown;
+  /** Set by newer endpoints, for example EMAIL_NOT_VERIFIED. */
+  code?: string;
 }
 
 export interface ApiResult<T> {
@@ -24,6 +30,8 @@ export interface User {
   role: string;
   emailVerifiedAt: ISODateString | null;
   createdAt: ISODateString;
+  termsAcceptedAt?: ISODateString | null;
+  termsVersion?: string | null;
 }
 
 export type SubscriptionStatus = 'active' | 'past_due' | 'canceled';
@@ -47,13 +55,15 @@ export interface SubscriptionStatusResponse {
   freeTickets?: FreeTicketUsage;
 }
 
-export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
+export type PaymentStatus = 
+  'pending' | 'succeeded' | 'failed' | 'under_review' | 'rejected' | 'expired';
 
 export interface Payment {
   id: UUID;
   amount: string;
   currency: string;
   status: PaymentStatus;
+  provider?: PaymentProvider;
   paidAt: ISODateString | null;
   createdAt: ISODateString;
 }
@@ -69,7 +79,10 @@ export interface Repo {
 export interface GitHubConnectionSummary {
   connected: boolean;
   githubLogin: string | null;
+  /** The oldest repository. */
   repo: Repo | null;
+  /** One for each track, the oldest first. Read it with `userRepos`. */
+  repos?: Repo[];
 }
 
 export type TicketStatus =
@@ -86,6 +99,10 @@ export interface Ticket {
   touchedFiles: string[];
   acceptanceCriteria: string[];
   testChecklist: string[];
+  /** Empty for tickets made before the concept catalog. */
+  tier?: 1 | 2 | 3 | null;
+  concepts?: string[];
+  whyItMatters?: string | null;
   branchName: string;
   repo: {
     fullName: string;
@@ -110,6 +127,7 @@ export interface EvaluationScores {
 export interface Evaluation {
   feedback: string;
   scores: EvaluationScores | null;
+  communication?: Communication | null;
   createdAt: ISODateString;
 }
 

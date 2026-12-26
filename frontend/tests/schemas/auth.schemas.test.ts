@@ -27,19 +27,26 @@ describe('auth schemas', () => {
 
   it('accepts valid inputs for every auth form', () => {
     expect(
-      registerSchema.parse({ name: 'Ada Lovelace', email: validEmail, password: validPassword })
+      registerSchema.parse({
+        name: 'Ada Lovelace',
+        email: validEmail,
+        password: validPassword,
+        acceptTerms: true,
+      })
     ).toEqual({
       name: 'Ada Lovelace',
       email: validEmail,
       password: validPassword,
+      acceptTerms: true,
     });
     expect(loginSchema.parse({ email: validEmail, password: 'x' })).toEqual({
       email: validEmail,
       password: 'x',
     });
     expect(forgotPasswordSchema.parse({ email: validEmail })).toEqual({ email: validEmail });
-    expect(resetPasswordSchema.parse({ newPassword: validPassword })).toEqual({
+    expect(resetPasswordSchema.parse({ newPassword: validPassword, confirmPassword: validPassword })).toEqual({
       newPassword: validPassword,
+      confirmPassword: validPassword,
     });
     expect(
       changePasswordSchema.parse({ currentPassword: 'old', newPassword: validPassword })
@@ -57,18 +64,20 @@ describe('auth schemas', () => {
         name: ' Ada ',
         email: ' person@example.com ',
         password: validPassword,
+        acceptTerms: true,
       })
     ).toEqual({
       name: 'Ada',
       email: validEmail,
       password: validPassword,
+      acceptTerms: true,
     });
     expect(updateProfileSchema.parse({ name: ' Ada ' })).toEqual({ name: 'Ada' });
   });
 
   it('reports exact register field-level validation messages', () => {
     const issues = issuesFor(registerSchema, { name: 'A', email: '', password: 'short' });
-    expect(issues).toHaveLength(3);
+    expect(issues).toHaveLength(4);
     expect(issues).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: ['name'], message: 'Name must be at least 2 characters' }),
@@ -76,6 +85,10 @@ describe('auth schemas', () => {
         expect.objectContaining({
           path: ['password'],
           message: 'Password must be at least 8 characters',
+        }),
+        expect.objectContaining({
+          path: ['acceptTerms'],
+          message: 'You must accept the Terms and the Privacy Policy',
         }),
       ])
     );

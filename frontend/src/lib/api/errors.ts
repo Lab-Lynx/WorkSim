@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { UseFormSetError, FieldValues, Path } from 'react-hook-form';
 import axios from 'axios';
 import { queryKeys } from '@/lib/query-keys';
+import { ERROR_CODES, getErrorCodeInfo } from './error-codes';
 
 export type ApiErrorKind = 'api' | 'network' | 'timeout' | 'unexpected_response';
 
@@ -9,13 +10,21 @@ export class ApiError extends Error {
   status: number; // HTTP or envelope status; 0 when no response arrived
   kind: ApiErrorKind;
   errors?: unknown;
+  code?: string;
 
-  constructor(status: number, message: string, kind: ApiErrorKind, errors?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    kind: ApiErrorKind,
+    errors?: unknown,
+    code?: string
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.kind = kind;
     this.errors = errors;
+    this.code = code;
     Object.setPrototypeOf(this, ApiError.prototype);
   }
 }
@@ -34,7 +43,8 @@ export type UiErrorAction =
   | 'go_billing'
   | 'reconnect_github'
   | 'refetch'
-  | 'request_new_link';
+  | 'request_new_link'
+  | 'verify_email';
 
 export interface UiError {
   status: number;
@@ -44,6 +54,7 @@ export interface UiError {
   isNotFound: boolean;
   isTimeout: boolean;
   errors?: unknown;
+  code?: string;
 }
 
 export type FormErrorContext = 'register' | 'changePassword' | 'resetPassword';
@@ -96,6 +107,10 @@ function getErrorStatus(error: unknown): number | undefined {
   return undefined;
 }
 
+function getErrorCode(error: unknown): string | undefined {
+  return isApiErrorLike(error) && typeof error.code === 'string' ? error.code : undefined;
+}
+
 export function mapApiError(error: unknown): UiError {
   if (!isApiErrorLike(error)) {
     return {
@@ -126,13 +141,17 @@ export function mapApiError(error: unknown): UiError {
     };
   }
 
+  const code = typeof error.code === 'string' ? error.code : undefined;
+  const known = getErrorCodeInfo(code);
+
   let action: UiErrorAction;
   let isNotFound = false;
 
   if (status === 402) {
     action = 'go_billing';
   } else if (status === 403) {
-    action = 'reconnect_github';
+    // Older GitHub endpoints answer 403 without a code. A code always means something else.
+    action = code ? 'none' : 'reconnect_github';
   } else if (status === 404) {
     action = 'none';
     isNotFound = true;
@@ -149,11 +168,12 @@ export function mapApiError(error: unknown): UiError {
   return {
     status,
     kind: 'api',
-    message: typeof error.message === 'string' ? error.message : '',
-    action,
+    message: known?.message ?? (typeof error.message === 'string' ? error.message : ''),
+    action: known?.action ?? action,
     isNotFound,
     isTimeout: false,
     errors,
+    code,
   };
 }
 
@@ -228,7 +248,12 @@ export function handleGlobalApiError(error: unknown, queryClient: QueryClient): 
   if (status === 402) {
     queryClient.invalidateQueries({ queryKey: queryKeys.subscription });
   } else if (status === 403) {
-    queryClient.invalidateQueries({ queryKey: queryKeys.githubConnection });
+    const code = getErrorCode(error);
+    if (code === ERROR_CODES.EMAIL_NOT_VERIFIED) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.me });
+    } else if (!code) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.githubConnection });
+    }
   }
 }
 

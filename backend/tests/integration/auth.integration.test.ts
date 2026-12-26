@@ -10,6 +10,7 @@ import { hashToken } from '../../src/lib/crypto/token-hash.js';
  * Covers register -> verify (incl. already-used soft success, expired 410),
  * resend non-enumeration, reset revokes all sessions, change-password wrong current password,
  * login rate limiting, session rotation, logout-all, unverified login, Bearer-only 401.
+ * Product phase (Doc 17 TC-01–TC-11, TC-167): guest removal, terms, disabled accounts.
  */
 
 const sendVerificationEmailMock = vi.fn();
@@ -24,7 +25,8 @@ vi.mock('../../src/services/email.service.js', () => ({
 
 const { default: app } = await import('../../src/app.js');
 const { prisma } = await import('../../src/config/db.js');
-const { authLimiter, defaultLimiter } = await import(
+const { env } = await import('../../src/config/env.js');
+const { authLimiter, defaultLimiter, registrationLimiter } = await import(
   '../../src/middlewares/rateLimiter.middleware.js'
 );
 
@@ -32,7 +34,16 @@ const { authLimiter, defaultLimiter } = await import(
 type ApiBody = Record<string, any>;
 
 const databaseUrl = process.env.DATABASE_URL;
-const describeDb = databaseUrl ? describe : describe.skip;
+let dbAvailable = false;
+if (databaseUrl) {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbAvailable = true;
+  } catch {
+    dbAvailable = false;
+  }
+}
+const describeDb = dbAvailable ? describe : describe.skip;
 
 function extractCookies(res: Response): Record<string, string> {
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
@@ -54,29 +65,47 @@ function getSetCookieHeaders(res: Response): string[] {
 }
 
 describeDb('auth.integration (Doc 9 §9.3.6)', () => {
-  let server: http.Server;
+  let server: http.Server | undefined;
   let baseUrl: string;
+  let dbAvailable = false;
 
   beforeAll(async () => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbAvailable = true;
+    } catch {
+      dbAvailable = false;
+      return;
+    }
+
     server = http.createServer(app);
     await new Promise<void>((resolve) => {
-      server.listen(0, '127.0.0.1', () => resolve());
+      server!.listen(0, '127.0.0.1', () => resolve());
     });
-    const address = server.address() as { port: number };
+    const address = server!.address() as { port: number };
     baseUrl = `http://127.0.0.1:${address.port}/api/v1`;
   });
 
   afterAll(async () => {
-    if (typeof server.closeAllConnections === 'function') {
-      server.closeAllConnections();
+    if (server) {
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+      await new Promise<void>((resolve, reject) => {
+        server!.close((err) => (err ? reject(err) : resolve()));
+      });
     }
-    await new Promise<void>((resolve, reject) => {
-      server.close((err) => (err ? reject(err) : resolve()));
-    });
-    await prisma.$disconnect();
+    if (prisma && dbAvailable) {
+      await prisma.$disconnect();
+    }
   });
 
-  beforeEach(async () => {
+  beforeEach(async (ctx) => {
+    if (!dbAvailable) {
+      ctx.skip();
+      return;
+    }
+
     vi.clearAllMocks();
 
     // Reset rate limit counters between tests
@@ -94,6 +123,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
     await resetKeys(authLimiter);
     await resetKeys(defaultLimiter);
+    await resetKeys(registrationLimiter);
 
     // Clean DB
     await prisma.$executeRawUnsafe(`
@@ -122,7 +152,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Ada Lovelace', email, password }),
+      body: JSON.stringify({ name: 'Ada Lovelace', email, password, acceptTerms: true }),
     });
 
     expect(regRes.status).toBe(HTTP_STATUS.CREATED);
@@ -193,7 +223,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const res1 = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'User One', email, password }),
+      body: JSON.stringify({ name: 'User One', email, password, acceptTerms: true }),
     });
     expect(res1.status).toBe(HTTP_STATUS.CREATED);
 
@@ -201,7 +231,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const res2 = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'User Two', email, password }),
+      body: JSON.stringify({ name: 'User Two', email, password, acceptTerms: true }),
     });
     expect(res2.status).toBe(HTTP_STATUS.CONFLICT);
     const body2 = (await res2.json()) as ApiBody;
@@ -220,12 +250,12 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
       fetch(`${baseUrl}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Race A', email, password }),
+        body: JSON.stringify({ name: 'Race A', email, password, acceptTerms: true }),
       }),
       fetch(`${baseUrl}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Race B', email, password }),
+        body: JSON.stringify({ name: 'Race B', email, password, acceptTerms: true }),
       }),
     ]);
 
@@ -243,7 +273,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Known', email, password }),
+      body: JSON.stringify({ name: 'Known', email, password, acceptTerms: true }),
     });
 
     // 1. Unknown email
@@ -279,7 +309,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Unverified User', email, password }),
+      body: JSON.stringify({ name: 'Unverified User', email, password, acceptTerms: true }),
     });
 
     const user = await prisma.user.findUnique({ where: { email } });
@@ -308,7 +338,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Verify Me', email, password }),
+      body: JSON.stringify({ name: 'Verify Me', email, password, acceptTerms: true }),
     });
     expect(regRes.status).toBe(HTTP_STATUS.CREATED);
 
@@ -392,9 +422,15 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Resend Test', email: unverifiedEmail, password }),
+      body: JSON.stringify({ name: 'Resend Test', email: unverifiedEmail, password, acceptTerms: true }),
     });
     sendVerificationEmailMock.mockClear();
+
+    // Registration just issued a token; age it past the 60-second resend cooldown (FR-58).
+    await prisma.emailVerificationToken.updateMany({
+      where: { user: { email: unverifiedEmail } },
+      data: { createdAt: new Date(Date.now() - 61_000) },
+    });
 
     // 1. Resend for existing unverified user
     const res1 = await fetch(`${baseUrl}/auth/resend-verification`, {
@@ -423,6 +459,20 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
       'If an unverified account exists for this email, a new verification link has been sent',
     );
     expect(sendVerificationEmailMock).not.toHaveBeenCalled();
+
+    // 3. A second request too soon gets the same refusal for both addresses (#399)
+    const again = async (email: string) => {
+      const res = await fetch(`${baseUrl}/auth/resend-verification`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const body = (await res.json()) as ApiBody & { code?: string };
+      return { status: res.status, code: body.code, message: body.message.replace(/\d+/, 'N') };
+    };
+    const known = await again(unverifiedEmail);
+    expect(known.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+    expect(await again(nonExistentEmail)).toEqual(known);
   });
 
   it('Concurrent refresh — two simultaneous refreshes with the same cookie yield one 200 and one 401', async () => {
@@ -432,7 +482,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Refresh Race', email, password }),
+      body: JSON.stringify({ name: 'Refresh Race', email, password, acceptTerms: true }),
     });
     const { refreshToken } = extractCookies(regRes);
     expect(refreshToken).toBeDefined();
@@ -459,7 +509,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Reuse Tester', email, password }),
+      body: JSON.stringify({ name: 'Reuse Tester', email, password, acceptTerms: true }),
     });
     const { refreshToken: initialRefresh } = extractCookies(regRes);
 
@@ -491,7 +541,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Logout All User', email, password }),
+      body: JSON.stringify({ name: 'Logout All User', email, password, acceptTerms: true }),
     });
     const sessionA = extractCookies(regRes);
 
@@ -535,7 +585,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Reset User', email, password: oldPassword }),
+      body: JSON.stringify({ name: 'Reset User', email, password: oldPassword, acceptTerms: true }),
     });
 
     // Request reset link
@@ -594,7 +644,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Session Revoke', email, password }),
+      body: JSON.stringify({ name: 'Session Revoke', email, password, acceptTerms: true }),
     });
     const sessionA = extractCookies(regRes);
 
@@ -650,7 +700,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Change PW', email, password: currentPassword }),
+      body: JSON.stringify({ name: 'Change PW', email, password: currentPassword, acceptTerms: true }),
     });
     const { accessToken } = extractCookies(regRes);
 
@@ -704,7 +754,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Bearer User', email, password }),
+      body: JSON.stringify({ name: 'Bearer User', email, password, acceptTerms: true }),
     });
     const { accessToken } = extractCookies(regRes);
     expect(accessToken).toBeDefined();
@@ -729,7 +779,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Rate Limit User', email, password }),
+      body: JSON.stringify({ name: 'Rate Limit User', email, password, acceptTerms: true }),
     });
 
     type ResettableLimiter = {
@@ -761,5 +811,107 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     expect(blockedRes.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
     const body = (await blockedRes.json()) as ApiBody;
     expect(body.message).toBe('Too many login attempts, please try again later.');
+  });
+
+  describe('product phase: guest removal, terms and disabled accounts', () => {
+    const post = (path: string, body: unknown, cookie?: string) =>
+      fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+
+    async function registerAda() {
+      const credentials = { email: `ada.${randomUUID()}@example.com`, password: 'password123' };
+      const res = await post('/auth/register', { name: 'Ada', ...credentials, acceptTerms: true });
+      expect(res.status).toBe(HTTP_STATUS.CREATED);
+      const cookie = getSetCookieHeaders(res)
+        .map((header) => header.split(';')[0])
+        .join('; ');
+      return { credentials, cookie };
+    }
+
+    it('TC-01, TC-02: GET and POST /auth/guest return 404', async () => {
+      expect((await fetch(`${baseUrl}/auth/guest`)).status).toBe(HTTP_STATUS.NOT_FOUND);
+      expect((await post('/auth/guest', {})).status).toBe(HTTP_STATUS.NOT_FOUND);
+    });
+
+    it('TC-08: register without acceptTerms: true returns 400 and creates no user', async () => {
+      const body = { name: 'Ada', email: 'no-terms@example.com', password: 'password123' };
+
+      expect((await post('/auth/register', body)).status).toBe(HTTP_STATUS.BAD_REQUEST);
+      expect((await post('/auth/register', { ...body, acceptTerms: false })).status).toBe(
+        HTTP_STATUS.BAD_REQUEST,
+      );
+      expect(await prisma.user.count({ where: { email: body.email } })).toBe(0);
+    });
+
+    it('TC-09: register stores termsAcceptedAt and termsVersion', async () => {
+      const { credentials } = await registerAda();
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { email: credentials.email } });
+      expect(row.termsAcceptedAt).toBeInstanceOf(Date);
+      expect(row.termsVersion).toBe(env.TERMS_VERSION);
+    });
+
+    it('EP-02: a disabled user gets 403 ACCOUNT_DISABLED only with the right password', async () => {
+      const { credentials } = await registerAda();
+      await prisma.user.update({
+        where: { email: credentials.email },
+        data: { disabledAt: new Date(), disabledReason: 'private admin note' },
+      });
+
+      const wrong = await post('/auth/login', { ...credentials, password: 'wrong-password' });
+      expect(wrong.status).toBe(HTTP_STATUS.UNAUTHORIZED);
+
+      const right = await post('/auth/login', credentials);
+      expect(right.status).toBe(HTTP_STATUS.FORBIDDEN);
+      expect(getSetCookieHeaders(right)).toEqual([]);
+      const text = await right.text();
+      expect(text).toContain('ACCOUNT_DISABLED');
+      expect(text).not.toContain('private admin note');
+    });
+
+    it('TC-167: a disabled user cannot keep using an existing access token', async () => {
+      const { credentials, cookie } = await registerAda();
+      const me = () => fetch(`${baseUrl}/users/me`, { headers: { Cookie: cookie } });
+      expect((await me()).status).toBe(HTTP_STATUS.OK);
+
+      await prisma.user.update({
+        where: { email: credentials.email },
+        data: { disabledAt: new Date() },
+      });
+
+      expect((await me()).status).toBe(HTTP_STATUS.FORBIDDEN);
+    });
+
+    it('TC-11, EP-59: only the current terms version is accepted, with no verified-email gate', async () => {
+      const { credentials, cookie } = await registerAda();
+      const where = { email: credentials.email };
+      await prisma.user.update({ where, data: { termsVersion: 'old', termsAcceptedAt: null } });
+
+      const stale = await post('/users/me/accept-terms', { version: 'old' }, cookie);
+      expect(stale.status).toBe(HTTP_STATUS.BAD_REQUEST);
+      expect((await post('/users/me/accept-terms', {}, cookie)).status).toBe(
+        HTTP_STATUS.BAD_REQUEST,
+      );
+      expect(await prisma.user.findUnique({ where })).toMatchObject({
+        termsVersion: 'old',
+        termsAcceptedAt: null,
+      });
+
+      const current = await post(
+        '/users/me/accept-terms',
+        { version: env.TERMS_VERSION },
+        cookie,
+      );
+      expect(current.status).toBe(HTTP_STATUS.OK);
+      expect(((await current.json()) as ApiBody).data).toMatchObject({
+        user: { emailVerifiedAt: null, termsVersion: env.TERMS_VERSION },
+      });
+      const row = await prisma.user.findUniqueOrThrow({ where });
+      expect(row.termsVersion).toBe(env.TERMS_VERSION);
+      expect(row.termsAcceptedAt).toBeInstanceOf(Date);
+    });
   });
 });

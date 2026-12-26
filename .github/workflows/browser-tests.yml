@@ -1,0 +1,107 @@
+name: Browser Tests (Playwright)
+
+on:
+  pull_request:
+    branches: [main, Dev]
+    paths:
+      - "frontend/**"
+      - "backend/src/controllers/payment*"
+      - "backend/src/controllers/certificate*"
+      - "backend/src/controllers/admin*"
+      - "backend/src/routes/payment*"
+      - "backend/src/routes/certificate*"
+      - "backend/src/routes/admin*"
+      - "backend/src/services/payment*"
+      - "backend/src/services/certificate*"
+      - "backend/src/services/admin*"
+      - "e2e/**"
+      - ".github/workflows/browser-tests.yml"
+  schedule:
+    # Nightly test run at 02:00 UTC (Doc 17 §17.1, §17.10)
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  browser-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: test_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d test_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_db
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_db
+      ACCESS_TOKEN_SECRET: ci-access-secret-not-for-production
+      REFRESH_TOKEN_SECRET: ci-refresh-secret-not-for-production
+      CLIENT_URL: http://localhost:5173
+      VITE_API_URL: http://localhost:3000/api/v1
+      CHAPA_SECRET_KEY: ci-chapa-secret-not-for-production
+      CHAPA_WEBHOOK_SECRET: ci-chapa-webhook-secret-not-for-production
+      CHAPA_RETURN_URL: http://localhost:5173/billing/return
+      GITHUB_CLIENT_ID: ci-github-client-id-not-for-production
+      GITHUB_CLIENT_SECRET: ci-github-client-secret-not-for-production
+      GITHUB_CALLBACK_URL: http://localhost:3000/api/v1/github/callback
+      GITHUB_TOKEN_ENCRYPTION_KEY: ci-github-token-encryption-key-not-for-production
+      GITHUB_WEBHOOK_SECRET: ci-github-webhook-secret-not-for-production
+      GEMINI_API_KEY: ci-gemini-key-not-for-production
+      GROQ_API_KEY: ci-groq-key-not-for-production
+      JOB_SECRET: ci-job-secret-not-for-production
+      EMAIL_PROVIDER: console
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.1
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies & setup database
+        run: |
+          cd backend
+          npm ci
+          npm run prisma:generate
+          npx prisma migrate deploy
+          npm run build
+
+      - name: Install frontend dependencies & build
+        run: |
+          cd frontend
+          npm ci
+          npm run build
+
+      - name: Install e2e dependencies
+        run: |
+          cd e2e
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright browser journeys
+        run: |
+          cd e2e
+          npx playwright test
+        env:
+          CI: true
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 7

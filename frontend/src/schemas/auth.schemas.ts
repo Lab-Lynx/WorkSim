@@ -20,6 +20,7 @@ export const registerSchema = z.object({
   name: nameSchema,
   email: emailSchema,
   password: passwordSchema,
+  acceptTerms: z.literal(true, 'You must accept the Terms and the Privacy Policy'),
 });
 
 export const loginSchema = z.object({
@@ -35,9 +36,12 @@ export const resendVerificationSchema = z.object({
   email: emailSchema,
 });
 
-export const resetPasswordSchema = z.object({
-  newPassword: passwordSchema,
-});
+export const resetPasswordSchema = z
+  .object({ newPassword: passwordSchema, confirmPassword: z.string() })
+  .refine((values) => values.newPassword === values.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'The passwords are not the same',
+  });
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),

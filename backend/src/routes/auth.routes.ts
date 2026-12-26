@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import validate from '../middlewares/validate.middleware.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
-import { authLimiter, registrationLimiter } from '../middlewares/rateLimiter.middleware.js';
+import {
+  authLimiter,
+  registrationLimiter,
+  resendVerificationLimiter,
+} from '../middlewares/rateLimiter.middleware.js';
 import {
   registerSchema,
   loginSchema,
@@ -11,6 +15,7 @@ import {
   changePasswordSchema,
 } from '../schemas/auth.schema.js';
 import * as authController from '../controllers/auth.controller.js';
+import * as socialSignInController from '../controllers/social-sign-in.controller.js';
 
 const router = Router();
 
@@ -23,8 +28,6 @@ router.post(
   authController.register,
 );
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
-router.get('/guest', authController.guestStatus);
-router.post('/guest', authLimiter, authController.guestLogin);
 router.post('/refresh', authController.refresh);
 router.post('/logout', authMiddleware, authController.logout);
 router.post('/logout-all', authMiddleware, authController.logoutAll);
@@ -36,6 +39,7 @@ router.post(
   '/resend-verification',
   authLimiter,
   validate(emailOnlySchema),
+  resendVerificationLimiter,
   authController.resendVerification,
 );
 router.post(
@@ -51,5 +55,10 @@ router.post(
   validate(changePasswordSchema),
   authController.changePassword,
 );
+
+// EP-61 – EP-63: sign in with Google or GitHub. The browser opens the last two itself.
+router.get('/providers', socialSignInController.listProviders);
+router.get('/social/:provider', socialSignInController.start);
+router.get('/social/:provider/callback', socialSignInController.callback);
 
 export default router;

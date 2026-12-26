@@ -21,6 +21,7 @@ import {
 import type { Express } from 'express';
 import { encryptGitHubToken } from '../../src/lib/crypto/github-token.js';
 import type { TicketTemplate } from '../../src/types/domain.js';
+import { resetIpRateLimits } from '../helpers/rate-limits.js';
 
 /**
  * Doc 9 §9.3.12 — submission routes against real Postgres.
@@ -49,6 +50,7 @@ const describeDb = process.env.DATABASE_URL ? describe : describe.skip;
 const createBranch = vi.fn();
 const generateTicketWording = vi.fn();
 const getBranchSubmissionState = vi.fn();
+const getPullRequestEvidence = vi.fn();
 const startSubmissionPipeline = vi.fn();
 const applyCiResult = vi.fn();
 const getCommitCiState = vi.fn();
@@ -67,6 +69,7 @@ vi.mock('../../src/services/github.service.js', async (importOriginal) => {
     ...actual,
     getBranchSubmissionState: (...args: unknown[]) => getBranchSubmissionState(...args),
     getCommitCiState: (...args: unknown[]) => getCommitCiState(...args),
+    getPullRequestEvidence: (...args: unknown[]) => getPullRequestEvidence(...args),
   };
 });
 
@@ -144,11 +147,18 @@ describeDb('submission-pipeline (Doc 9 §9.3.12)', () => {
     }
 
     vi.clearAllMocks();
+    await resetIpRateLimits();
     createBranch.mockResolvedValue(undefined);
     startSubmissionPipeline.mockResolvedValue(undefined);
     applyCiResult.mockResolvedValue(undefined);
     getCommitCiState.mockResolvedValue({ state: 'none' });
     getBranchSubmissionState.mockResolvedValue(branchState);
+    getPullRequestEvidence.mockResolvedValue({
+      title: 'Add search',
+      description: 'Why\u0000 and how',
+      commits: [{ sha: 'deadbeef', message: `${'m'.repeat(299)}😀` }],
+      attemptDiff: null,
+    });
     generateTicketWording.mockImplementation(async (template: TicketTemplate) =>
       defaultWording(template),
     );
@@ -173,7 +183,7 @@ describeDb('submission-pipeline (Doc 9 §9.3.12)', () => {
 
   async function createUser(email = `${randomUUID()}@example.com`) {
     return prisma.user.create({
-      data: { email, passwordHash: 'hash', role: 'user' },
+      data: { email, passwordHash: 'hash', role: 'user', emailVerifiedAt: new Date() },
     });
   }
 
@@ -272,7 +282,7 @@ describeDb('submission-pipeline (Doc 9 §9.3.12)', () => {
       where: { ticketId_attempt: { ticketId, attempt: 1 } },
     });
     expect(row.diff).toBe(branchState.diff);
-    await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(user.id, row.headSha));
+    await vi.waitFor(() => expect(getCommitCiState).toHaveBeenCalledWith(user.id, ticketId, row.headSha));
     expect(startSubmissionPipeline).not.toHaveBeenCalled();
   });
 
@@ -348,6 +358,38 @@ describeDb('submission-pipeline (Doc 9 §9.3.12)', () => {
     const ticket = await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } });
     expect(ticket.status).toBe(TicketStatus.in_progress);
     expect(await prisma.submission.count({ where: { ticketId } })).toBe(0);
+  });
+
+  it('TC-120: saves the evidence, and the API answer does not show it', async () => {
+    const user = await seedReadyUser();
+    const ticketId = await startInProgressTicket(user.id);
+    const { status, json } = await api('POST', `/tickets/${ticketId}/submissions`, { userId: user.id });
+    expect(status).toBe(202);
+    expect(JSON.stringify(json)).not.toContain('Add search');
+
+    const row = await prisma.submission.findFirstOrThrow({ where: { ticketId } });
+    expect(row.evidence).toEqual({
+      title: 'Add search',
+      description: 'Why and how',
+      commits: [{ sha: 'deadbeef', message: 'm'.repeat(299) }],
+      capturedAt: expect.any(String),
+    });
+  });
+
+  it('TC-120: a GitHub error while reading the evidence saves nothing, and the user can submit again', async () => {
+    const user = await seedReadyUser();
+    const ticketId = await startInProgressTicket(user.id);
+    const { default: ApiError } = await import('../../src/utils/ApiError.js');
+    getPullRequestEvidence.mockRejectedValueOnce(new ApiError(502, 'GitHub is limiting requests right now'));
+
+    const failed = await api('POST', `/tickets/${ticketId}/submissions`, { userId: user.id });
+    expect(failed.status).toBe(502);
+    expect(await prisma.submission.count({ where: { ticketId } })).toBe(0);
+    expect((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } })).status).toBe(
+      TicketStatus.in_progress,
+    );
+
+    expect((await api('POST', `/tickets/${ticketId}/submissions`, { userId: user.id })).status).toBe(202);
   });
 
   it('retry failed submission — same row id, no third row', async () => {

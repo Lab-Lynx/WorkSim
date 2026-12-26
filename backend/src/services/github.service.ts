@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
-import { StarterTemplate } from '@prisma/client';
+import { Prisma, type StarterRepo, type StarterTemplate } from '@prisma/client';
 import ApiError from '../utils/ApiError.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import logger from '../utils/logger.js';
@@ -13,6 +13,7 @@ import type {
 import * as githubIntegration from '../integrations/github.js';
 import { decryptGitHubToken, encryptGitHubToken } from '../lib/crypto/github-token.js';
 import { hashToken } from '../lib/crypto/token-hash.js';
+import { trackOfTemplate } from '../ticket-templates/index.js';
 
 const GITHUB_NOT_CONNECTED = 'GitHub is not connected. Connect GitHub to continue';
 const BRANCH_CREATE_FAILED =
@@ -26,6 +27,23 @@ const OAUTH_REJECTION_REASONS: Record<string, string> = {
   bad_verification_code: 'code_expired',
   incorrect_client_credentials: 'credentials_invalid',
   redirect_uri_mismatch: 'redirect_mismatch',
+};
+
+/**
+ * The repositories stay with the GitHub account that made it, so another account could not open or
+ * submit work there. The name can change, the ID cannot, so the ID decides when the names differ.
+ */
+const ownsStarterRepo = async (
+  userId: string,
+  identity: { accessToken: string; githubUserId: string; githubLogin: string },
+): Promise<boolean> => {
+  // Every repository of a user was made with the same account, so one is enough.
+  const repo = await prisma.starterRepo.findFirst({ where: { userId } });
+  if (!repo) return true;
+  const owner = repo.fullName.split('/')[0]!;
+  if (owner.toLowerCase() === identity.githubLogin.toLowerCase()) return true;
+  const ownerId = await githubIntegration.getRepoOwnerId(repo.githubRepoId, identity.accessToken);
+  return ownerId === identity.githubUserId;
 };
 
 const frontendOAuthRedirect = (status: 'connected' | 'error', reason?: string): string => {
@@ -62,7 +80,9 @@ export const createGitHubAuthorization = async (userId: string): Promise<string>
 export const completeGitHubAuthorization = async (
   state: string | undefined,
   code: string | undefined,
+  githubError?: string,
 ): Promise<string> => {
+  if (githubError === 'access_denied') return frontendOAuthRedirect('error', 'access_denied');
   if (!state || !code) return frontendOAuthRedirect('error', 'state_invalid');
   const claimed = await prisma.gitHubOAuthState.updateMany({
     where: {
@@ -80,6 +100,9 @@ export const completeGitHubAuthorization = async (
       select: { userId: true },
     });
     const identity = await githubIntegration.exchangeOAuthCode(code);
+    if (!(await ownsStarterRepo(oauthState.userId, identity))) {
+      return frontendOAuthRedirect('error', 'account_mismatch');
+    }
     await prisma.gitHubConnection.upsert({
       where: { userId: oauthState.userId },
       create: {
@@ -122,58 +145,95 @@ export const assertGitHubConnected = async (userId: string): Promise<void> => {
   }
 };
 
-export const assertStarterRepo = async (userId: string) => {
-  const repo = await prisma.starterRepo.findUnique({ where: { userId } });
-  if (!repo) {
-    throw new ApiError(
-      HTTP_STATUS.CONFLICT,
-      'Create your starter repository before requesting a ticket',
-    );
-  }
-  return repo;
-};
+const REPO_MISSING = 'Create your starter repository before requesting a ticket';
 
-/** Read-only repo summary for Ticket serialization (may be null). */
-export const getStarterRepoSummary = async (
+const REPO_SUMMARY = { fullName: true, starterTemplate: true, defaultBranch: true } as const;
+
+/**
+ * The repository for the next ticket. Without a track it is the one of the last ticket, so a user
+ * stays on the same track until they choose another one.
+ */
+export const pickStarterRepo = async (
   userId: string,
-): Promise<{ fullName: string; defaultBranch: string } | null> => {
-  return prisma.starterRepo.findUnique({
+  starterTemplate?: StarterTemplate,
+): Promise<StarterRepo> => {
+  const repos = await prisma.starterRepo.findMany({
     where: { userId },
-    select: { fullName: true, defaultBranch: true },
+    orderBy: { createdAt: 'asc' },
   });
+  if (repos.length === 0) throw new ApiError(HTTP_STATUS.CONFLICT, REPO_MISSING);
+
+  if (starterTemplate) {
+    const repo = repos.find((r) => r.starterTemplate === starterTemplate);
+    if (!repo) {
+      throw new ApiError(HTTP_STATUS.CONFLICT, 'Create a repository for this track first');
+    }
+    return repo;
+  }
+  if (repos.length === 1) return repos[0]!;
+
+  const last = await prisma.ticket.findFirst({
+    where: { userId, starterRepoId: { not: null } },
+    orderBy: { createdAt: 'desc' },
+    select: { starterRepoId: true },
+  });
+  return repos.find((r) => r.id === last?.starterRepoId) ?? repos[0]!;
 };
 
 /**
- * Return connection status and existing starter repo (EP-20 / Doc 8 getGitHubConnection).
+ * The repository of one ticket. It is null when the user has no repository for its track.
+ *
+ * During a deploy the old server can still create tickets, and those do not name their repository.
+ * Such a ticket gets it here, the first time somebody uses it.
+ */
+export const getTicketRepo = async (ticketId: string): Promise<RepoSummary | null> => {
+  const ticket = await prisma.ticket.findUnique({
+    where: { id: ticketId },
+    select: { userId: true, templateKey: true, starterRepo: { select: REPO_SUMMARY } },
+  });
+  if (!ticket) return null;
+  if (ticket.starterRepo) return ticket.starterRepo;
+
+  const starterTemplate = trackOfTemplate(ticket.templateKey);
+  if (!starterTemplate) return null;
+  const repo = await prisma.starterRepo.findUnique({
+    where: { userId_starterTemplate: { userId: ticket.userId, starterTemplate } },
+    select: { id: true, ...REPO_SUMMARY },
+  });
+  if (!repo) return null;
+
+  await prisma.ticket.updateMany({
+    where: { id: ticketId, starterRepoId: null },
+    data: { starterRepoId: repo.id },
+  });
+  const { fullName, defaultBranch } = repo;
+  return { fullName, starterTemplate, defaultBranch };
+};
+
+/**
+ * Return connection status and the starter repos, the oldest first. `repo` is the first one, for
+ * clients that know only one (EP-20 / Doc 8 getGitHubConnection).
  */
 export const getGitHubConnection = async (
   userId: string,
 ): Promise<GitHubConnectionSummary> => {
-  const [connection, starterRepo] = await Promise.all([
+  const [connection, repos] = await Promise.all([
     prisma.gitHubConnection.findUnique({
       where: { userId },
       select: { githubLogin: true },
     }),
-    prisma.starterRepo.findUnique({
+    prisma.starterRepo.findMany({
       where: { userId },
-      select: {
-        fullName: true,
-        starterTemplate: true,
-        defaultBranch: true,
-      },
+      orderBy: { createdAt: 'asc' },
+      select: REPO_SUMMARY,
     }),
   ]);
 
   return {
     connected: connection !== null,
     githubLogin: connection?.githubLogin ?? null,
-    repo: starterRepo
-      ? {
-          fullName: starterRepo.fullName,
-          starterTemplate: starterRepo.starterTemplate,
-          defaultBranch: starterRepo.defaultBranch,
-        }
-      : null,
+    repo: repos[0] ?? null,
+    repos,
   };
 };
 
@@ -193,13 +253,44 @@ export const disconnectGitHub = async (userId: string): Promise<void> => {
   await prisma.gitHubConnection.delete({ where: { userId } });
 };
 
+const TRACK_TAKEN = 'You already have a repository for this track';
+
+/** A GitHub account cannot have two repositories with one name, so later ones say their track. */
+const defaultRepoName = (starterTemplate: string, isFirst: boolean): string =>
+  isFirst ? 'work-simulator' : `work-simulator-${starterTemplate.replace('_', '-')}`;
+
+/** The repositories that this server creates right now, as `user:track`. */
+const creating = new Set<string>();
+
 /**
  * Create starter repository from template in user's GitHub account (EP-22 / Doc 8 createStarterRepo).
+ * GitHub can need many seconds, so we do not hold a database connection or lock while we wait.
+ * The unique index refuses a second repository that another server saves at the same moment.
  */
 export const createStarterRepo = async (
   userId: string,
   starterTemplate: StarterTemplate | string,
-  repoName: string = 'work-simulator',
+  repoName?: string,
+): Promise<RepoSummary> => {
+  const key = `${userId}:${starterTemplate}`;
+  if (creating.has(key)) {
+    throw new ApiError(
+      HTTP_STATUS.CONFLICT,
+      'Your repository for this track is already being created',
+    );
+  }
+  creating.add(key);
+  try {
+    return await createRepoForTrack(userId, starterTemplate, repoName);
+  } finally {
+    creating.delete(key);
+  }
+};
+
+const createRepoForTrack = async (
+  userId: string,
+  starterTemplate: StarterTemplate | string,
+  repoName?: string,
 ): Promise<RepoSummary> => {
   const connection = await prisma.gitHubConnection.findUnique({
     where: { userId },
@@ -212,13 +303,20 @@ export const createStarterRepo = async (
     );
   }
 
-  const existingRepo = await prisma.starterRepo.findUnique({
+  const existing = await prisma.starterRepo.findMany({
     where: { userId },
+    select: { starterTemplate: true, fullName: true },
   });
-  if (existingRepo) {
+  if (existing.some((repo) => repo.starterTemplate === starterTemplate)) {
+    throw new ApiError(HTTP_STATUS.CONFLICT, TRACK_TAKEN);
+  }
+  // After a rename or delete on GitHub the old name is free there, but another track still uses it.
+  const newName = repoName || defaultRepoName(starterTemplate, existing.length === 0);
+  const newFullName = `${connection.githubLogin}/${newName}`.toLowerCase();
+  if (existing.some((repo) => repo.fullName.toLowerCase() === newFullName)) {
     throw new ApiError(
       HTTP_STATUS.CONFLICT,
-      'You already have a starter repository',
+      `Another track already uses a repository named '${newName}'. Choose another name`,
     );
   }
 
@@ -231,7 +329,7 @@ export const createStarterRepo = async (
   try {
     repoResult = await githubIntegration.createStarterRepository({
       starterTemplate,
-      repoName: repoName || 'work-simulator',
+      repoName: newName,
       accessToken,
       webhookUrl,
       webhookSecret: env.GITHUB_WEBHOOK_SECRET,
@@ -264,7 +362,10 @@ export const createStarterRepo = async (
       defaultBranch: created.defaultBranch,
     };
   } catch (error) {
-    if (error instanceof ApiError) throw error;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      logger.warn({ userId, unusedRepo: repoResult.fullName }, 'Second starter repo for one track');
+      throw new ApiError(HTTP_STATUS.CONFLICT, TRACK_TAKEN);
+    }
     logger.error({ err: error }, 'Failed to persist starter repo to database');
     throw new ApiError(
       HTTP_STATUS.BAD_GATEWAY,
@@ -274,25 +375,17 @@ export const createStarterRepo = async (
 };
 
 /**
- * Create the ticket branch on the user's starter repo (Doc 8 createTicketBranch).
- * Looks up connection + repo; delegates the API call to integrations/github.
+ * Create the ticket branch on one starter repo (Doc 8 createTicketBranch).
+ * Looks up the connection; delegates the API call to integrations/github.
  */
 export const createTicketBranch = async (
   userId: string,
+  repo: Pick<StarterRepo, 'fullName' | 'defaultBranch'>,
   branchName: string,
-  baseBranch: string,
 ): Promise<void> => {
   const connection = await prisma.gitHubConnection.findUnique({ where: { userId } });
   if (!connection) {
     throw new ApiError(HTTP_STATUS.FORBIDDEN, GITHUB_NOT_CONNECTED);
-  }
-
-  const repo = await prisma.starterRepo.findUnique({ where: { userId } });
-  if (!repo) {
-    throw new ApiError(
-      HTTP_STATUS.CONFLICT,
-      'Create your starter repository before requesting a ticket',
-    );
   }
 
   const [owner, repoName] = repo.fullName.split('/');
@@ -306,7 +399,7 @@ export const createTicketBranch = async (
       owner,
       repo: repoName,
       branchName,
-      baseBranch: baseBranch || repo.defaultBranch,
+      baseBranch: repo.defaultBranch,
       accessToken,
     });
   } catch (err) {
@@ -317,20 +410,24 @@ export const createTicketBranch = async (
         'Your GitHub connection is no longer valid. Reconnect GitHub to continue',
       );
     }
+    if (err instanceof githubIntegration.GitHubRateLimitError) {
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, githubIntegration.GITHUB_RATE_LIMITED_MESSAGE);
+    }
     if (err instanceof githubIntegration.GitHubProviderError) {
-      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, `${BRANCH_CREATE_FAILED}. ${err.message}`);
+      logger.error({ err }, 'GitHub refused to create the ticket branch');
     }
     throw new ApiError(HTTP_STATUS.BAD_GATEWAY, BRANCH_CREATE_FAILED);
   }
 };
 
-/** CI state of a commit on the user's starter repo. */
+/** CI state of a commit on the repository of a ticket. */
 export const getCommitCiState = async (
   userId: string,
+  ticketId: string,
   headSha: string,
 ): Promise<githubIntegration.CommitCiState> => {
   const connection = await prisma.gitHubConnection.findUnique({ where: { userId } });
-  const repo = await prisma.starterRepo.findUnique({ where: { userId } });
+  const repo = await getTicketRepo(ticketId);
   if (!connection || !repo) return { state: 'none' };
 
   const [owner, repoName] = repo.fullName.split('/');
@@ -344,25 +441,31 @@ export const getCommitCiState = async (
   });
 };
 
+const GITHUB_RECONNECT = 'Your GitHub connection is no longer valid. Reconnect GitHub to continue';
+const GITHUB_ACCESS_DENIED =
+  'GitHub did not let us read your repository. Check that it still exists and that WorkSim has access, then try again';
+
 /**
- * Read branch/PR/diff for submitWork (Doc 8 getBranchSubmissionState).
+ * Run a GitHub read on the repository of a ticket. Typed GitHub errors become messages the user can act on. All of
+ * them can be tried again (502), except a revoked token: then the user must connect again (403).
  */
-export const getBranchSubmissionState = async (
+const readTicketRepo = async <T>(
   userId: string,
-  branchName: string,
-): Promise<GitHubSubmissionState> => {
+  ticketId: string,
+  read: (access: {
+    owner: string;
+    repo: string;
+    defaultBranch: string;
+    accessToken: string;
+  }) => Promise<T>,
+): Promise<T> => {
   const connection = await prisma.gitHubConnection.findUnique({ where: { userId } });
   if (!connection) {
     throw new ApiError(HTTP_STATUS.FORBIDDEN, GITHUB_NOT_CONNECTED);
   }
 
-  const repo = await prisma.starterRepo.findUnique({ where: { userId } });
-  if (!repo) {
-    throw new ApiError(
-      HTTP_STATUS.CONFLICT,
-      'Create your starter repository before requesting a ticket',
-    );
-  }
+  const repo = await getTicketRepo(ticketId);
+  if (!repo) throw new ApiError(HTTP_STATUS.CONFLICT, REPO_MISSING);
 
   const [owner, repoName] = repo.fullName.split('/');
   if (!owner || !repoName) {
@@ -370,33 +473,62 @@ export const getBranchSubmissionState = async (
   }
 
   const accessToken = decryptGitHubToken(connection.accessTokenEncrypted);
-  let prResult;
   try {
-    prResult = await githubIntegration.getPullRequestAndDiff({
+    return await read({ owner, repo: repoName, defaultBranch: repo.defaultBranch, accessToken });
+  } catch (err: unknown) {
+    if (err instanceof ApiError) throw err;
+    if (err instanceof githubIntegration.GitHubTokenInvalidError) {
+      await prisma.gitHubConnection.delete({ where: { userId } }).catch(() => {});
+      throw new ApiError(HTTP_STATUS.FORBIDDEN, GITHUB_RECONNECT);
+    }
+    if (err instanceof githubIntegration.GitHubRateLimitError) {
+      logger.warn({ userId, retryAfterSeconds: err.retryAfterSeconds }, 'GitHub rate limit reached');
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, githubIntegration.GITHUB_RATE_LIMITED_MESSAGE);
+    }
+    if (err instanceof githubIntegration.GitHubAccessDeniedError) {
+      throw new ApiError(HTTP_STATUS.BAD_GATEWAY, GITHUB_ACCESS_DENIED);
+    }
+    logger.error({ userId, err }, 'GitHub read failed');
+    throw new ApiError(HTTP_STATUS.BAD_GATEWAY, PR_READ_FAILED);
+  }
+};
+
+/**
+ * Read branch/PR/diff for submitWork (Doc 8 getBranchSubmissionState).
+ */
+export const getBranchSubmissionState = (
+  userId: string,
+  ticketId: string,
+  branchName: string,
+): Promise<GitHubSubmissionState> =>
+  readTicketRepo(userId, ticketId, async ({ owner, repo, defaultBranch, accessToken }) => {
+    const pr = await githubIntegration.getPullRequestAndDiff({
       owner,
-      repo: repoName,
+      repo,
       branchName,
-      defaultBranch: repo.defaultBranch,
+      defaultBranch,
       accessToken,
     });
-  } catch (err: unknown) {
-    if (err instanceof ApiError && err.statusCode === HTTP_STATUS.FORBIDDEN) {
-      await prisma.gitHubConnection.delete({ where: { userId } }).catch(() => {});
-      throw new ApiError(
-        HTTP_STATUS.FORBIDDEN,
-        'Your GitHub connection is no longer valid. Reconnect GitHub to continue',
-      );
-    }
-    throw err;
-  }
+    return {
+      fullName: `${owner}/${repo}`,
+      branchName,
+      defaultBranch,
+      prNumber: pr.prNumber,
+      prUrl: pr.prUrl,
+      headSha: pr.headSha,
+      diff: pr.diff,
+    };
+  });
 
-  return {
-    fullName: repo.fullName,
-    branchName,
-    defaultBranch: repo.defaultBranch,
-    prNumber: prResult.prNumber,
-    prUrl: prResult.prUrl,
-    headSha: prResult.headSha,
-    diff: prResult.diff,
-  };
-};
+/**
+ * PR title, description, commits and, on attempt 2, what changed since attempt 1. The submission
+ * saves the answer. A retry after failed CI reads it again (FR-86).
+ */
+export const getPullRequestEvidence = (
+  userId: string,
+  ticketId: string,
+  input: { prNumber: number; headSha: string; previousHeadSha?: string },
+): Promise<githubIntegration.PullRequestEvidence> =>
+  readTicketRepo(userId, ticketId, ({ owner, repo, accessToken }) =>
+    githubIntegration.getPullRequestEvidence({ owner, repo, accessToken, ...input }),
+  );

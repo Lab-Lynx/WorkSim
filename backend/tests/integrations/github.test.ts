@@ -157,9 +157,13 @@ describe('createStarterRepository', () => {
       'https://api.github.com/repos/octocat/work-simulator/hooks',
       expect.objectContaining({ method: 'POST' }),
     );
+    // Every call stops by itself, so the user does not wait forever.
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.signal).toBeInstanceOf(AbortSignal);
+    }
   });
 
-  it('includes the GitHub status and message when repository creation is refused', async () => {
+  it('says what to do, without the raw GitHub text, when repository creation is refused', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 403,
@@ -170,11 +174,11 @@ describe('createStarterRepository', () => {
       createStarterRepository({ ...input, starterTemplate: 'react' }),
     ).rejects.toMatchObject({
       statusCode: 502,
-      message: 'GitHub could not create the repository (403): Resource not accessible by integration',
+      message: 'GitHub did not allow us to create the repository. Reconnect GitHub, then try again',
     });
   });
 
-  it('falls back to the status alone when GitHub returns a non-JSON error body', async () => {
+  it('gives a plain message when GitHub fails', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -185,7 +189,7 @@ describe('createStarterRepository', () => {
       createStarterRepository({ ...input, starterTemplate: 'react' }),
     ).rejects.toMatchObject({
       statusCode: 502,
-      message: 'GitHub could not create the repository (500), please try again',
+      message: 'GitHub could not create the repository, please try again',
     });
   });
 

@@ -14,11 +14,17 @@ import {
 } from '../lib/scoring/rubric.js';
 import { callEvaluatorModel } from '../integrations/groq.js';
 import { env } from '../config/env.js';
+import { formatUntrustedEvidence } from '../lib/ai/untrusted-text.js';
+import { calculateCommunicationScore } from '../lib/scoring/communication.js';
+import { getConcept } from '../ticket-templates/concepts.js';
 import type {
   EvaluationInput,
   MentorTranscriptMessage,
   TicketContent,
 } from '../types/domain.js';
+
+/** Stored with every evaluation. Change it when the evaluator prompt changes. */
+const EVALUATION_PROMPT_VERSION = '1';
 
 export function calculateWeightedScore(scores: RubricScores): number {
   return calculateRubricWeightedScore(scores);
@@ -79,9 +85,12 @@ function validateTicketContent(rawContent: unknown): TicketContent {
 }
 
 export function buildEvaluationInput(
-  submission: Pick<Submission, 'attempt' | 'diff' | 'ciPassed'>,
-  ticket: Pick<Ticket, 'content'>,
+  submission: Pick<Submission, 'attempt' | 'diff' | 'ciPassed'> & {
+    evidence?: unknown;
+  },
+  ticket: Pick<Ticket, 'content'> & { concepts?: string[] },
   transcript?: Pick<MentorMessage, 'role' | 'content'>[],
+  attempt1Feedback?: string | null,
 ): EvaluationInput {
   if (submission.ciPassed === null || submission.ciPassed === undefined) {
     throw new ApiError(
@@ -103,28 +112,64 @@ export function buildEvaluationInput(
 
   const ticketContent = validateTicketContent(ticket.content);
 
-  if (submission.attempt === 1) {
-    return {
-      attempt: 1,
-      ticketContent,
-      diff: submission.diff,
-      ciPassed: submission.ciPassed,
-    };
+  // Extract concept review focus lines for code quality evaluation (FR-86, Doc 15 §15.6, TC-119)
+  const rawConcepts =
+    (ticketContent as unknown as Record<string, unknown>).concepts ??
+    (ticket as unknown as Record<string, unknown>).concepts ??
+    ((ticket.content as Record<string, unknown>)?.concepts as unknown);
+
+  const conceptReviewFocus: string[] = [];
+  if (Array.isArray(rawConcepts)) {
+    for (const c of rawConcepts) {
+      if (typeof c === 'string') {
+        const conceptDef = getConcept(c);
+        if (conceptDef?.reviewFocus) {
+          conceptReviewFocus.push(conceptDef.reviewFocus);
+        }
+      }
+    }
   }
 
-  const mappedTranscript: MentorTranscriptMessage[] | undefined = transcript
-    ? transcript.map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-      }))
-    : undefined;
+  // Format untrusted student evidence (Doc 15 §15.6, FR-86, TC-115, TC-116)
+  const rawEvidence = submission.evidence as Record<string, unknown> | undefined;
+  let untrustedEvidenceText: string | undefined;
+  let suspiciousText = false;
+
+  if (rawEvidence && typeof rawEvidence === 'object') {
+    const prTitle = (rawEvidence.prTitle ?? rawEvidence.title) as string | undefined;
+    const prDescription = (rawEvidence.prDescription ?? rawEvidence.description ?? rawEvidence.body) as string | undefined;
+    const commits = rawEvidence.commits as Array<{ message: string; sha?: string } | string> | undefined;
+    const attemptDiff = (rawEvidence.attemptDiff ?? rawEvidence.diffBetweenAttempts) as string | undefined;
+
+    const evidenceResult = formatUntrustedEvidence({
+      pr: prTitle || prDescription ? { title: prTitle, description: prDescription } : undefined,
+      commits,
+      mentorTranscript: submission.attempt === 2 ? (transcript as Array<{ role: string; content: string }>) : undefined,
+      attemptDiff: submission.attempt === 2 ? attemptDiff : undefined,
+      reviewFeedback: submission.attempt === 2 ? attempt1Feedback : undefined,
+    });
+
+    untrustedEvidenceText = evidenceResult.formattedText || undefined;
+    suspiciousText = evidenceResult.suspiciousText;
+  }
+
+  const mappedTranscript: MentorTranscriptMessage[] | undefined =
+    submission.attempt === 2 && transcript
+      ? transcript.map((msg) => ({
+          role: msg.role,
+          content: msg.content,
+        }))
+      : undefined;
 
   return {
-    attempt: 2,
+    attempt: submission.attempt,
     ticketContent,
     diff: submission.diff,
     ciPassed: submission.ciPassed,
     ...(mappedTranscript ? { transcript: mappedTranscript } : {}),
+    ...(untrustedEvidenceText ? { untrustedEvidenceText } : {}),
+    ...(conceptReviewFocus.length > 0 ? { conceptReviewFocus } : {}),
+    suspiciousText,
   };
 }
 
@@ -139,11 +184,20 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
   }
 
   let transcript: MentorMessage[] | undefined;
+  let attempt1Feedback: string | null = null;
+
   if (submission.attempt === 2) {
     transcript = await prisma.mentorMessage.findMany({
       where: { ticketId: submission.ticketId },
       orderBy: { createdAt: 'asc' },
     });
+
+    // Find attempt 1 review feedback for attempt 2 (Doc 15 §15.6)
+    const attempt1Submission = await prisma.submission.findFirst({
+      where: { ticketId: submission.ticketId, attempt: 1 },
+      include: { evaluation: true },
+    });
+    attempt1Feedback = attempt1Submission?.evaluation?.feedback ?? null;
   }
 
   assertAiBudget(submission, submission.ticket, transcript);
@@ -152,6 +206,7 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
     submission,
     submission.ticket,
     transcript,
+    attempt1Feedback,
   );
 
   const evaluatorOutput = await callEvaluatorModel(evaluationInput);
@@ -168,6 +223,22 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
   }
 
   const feedback = evaluatorOutput.feedback.trim();
+
+  // Extract PR and commits info from submission.evidence for communication scoring (FR-87)
+  const rawEvidence = submission.evidence as Record<string, unknown> | undefined;
+  const prDescription = (rawEvidence?.prDescription ?? rawEvidence?.description ?? rawEvidence?.body) as string | undefined;
+  const commits = rawEvidence?.commits as Array<{ message: string; sha?: string } | string> | undefined;
+
+  const communicationBreakdown = calculateCommunicationScore(
+    evaluatorOutput.communication ?? {},
+    {
+      attempt: submission.attempt as 1 | 2,
+      prDescription,
+      commits,
+      mentorMessageCount: transcript ? transcript.length : 0,
+      suspiciousText: evaluationInput.suspiciousText,
+    },
+  );
 
   let requirementsMetScore: number | null = null;
   let correctnessTestsScore: number | null = null;
@@ -201,17 +272,26 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
       );
     }
 
-    const weightedTotal = calculateWeightedScore({
-      requirementsMet,
-      correctnessTests,
-      codeQuality,
-      problemSolving,
-    });
+    // The communication result fills the 15% category (Doc 15 §15.6, D-P10)
+    const hasCommunicationData = Boolean(
+      evaluatorOutput.communication ||
+      (rawEvidence && (rawEvidence.prTitle || rawEvidence.prDescription || rawEvidence.body || rawEvidence.commits))
+    );
 
+    problemSolvingScore = hasCommunicationData
+      ? (communicationBreakdown.totalScore ?? Math.round(problemSolving))
+      : Math.round(problemSolving);
     requirementsMetScore = Math.round(requirementsMet);
     correctnessTestsScore = Math.round(correctnessTests);
     codeQualityScore = Math.round(codeQuality);
-    problemSolvingScore = Math.round(problemSolving);
+
+    const weightedTotal = calculateWeightedScore({
+      requirementsMet: requirementsMetScore,
+      correctnessTests: correctnessTestsScore,
+      codeQuality: codeQualityScore,
+      problemSolving: problemSolvingScore,
+    });
+
     totalScore = new Prisma.Decimal(weightedTotal.toFixed(2));
   }
 
@@ -225,6 +305,9 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
         codeQualityScore,
         problemSolvingScore,
         totalScore,
+        communicationBreakdown: communicationBreakdown as unknown as Prisma.InputJsonValue,
+        model: env.GROQ_MODEL,
+        promptVersion: EVALUATION_PROMPT_VERSION,
       },
     });
   } catch (err: unknown) {

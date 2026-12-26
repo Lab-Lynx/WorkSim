@@ -17,7 +17,7 @@ const errorMiddleware = (err: Error, req: Request, res: Response, _next: NextFun
   if (err instanceof ApiError) {
     return res
       .status(err.statusCode)
-      .json(new ErrorResponse(err.statusCode, err.message, err.errors));
+      .json(new ErrorResponse(err.statusCode, err.message, err.errors, err.code));
   }
 
   // 3. Handle Unknown/Unexpected System Crashes (e.g., Database connection drops, syntax bugs)
