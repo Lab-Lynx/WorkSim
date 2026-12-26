@@ -10,8 +10,9 @@ export const registerSchema = z.object({
       .string({ message: 'Valid email is required' })
       .email('Invalid email address'),
     password: z
-      .string({ message: 'Password must be at least 8 characters' })
-      .min(8, 'Password must be at least 8 characters'),
+      .string({ message: 'Password must be at least 12 characters' })
+      .min(12, 'Password must be at least 12 characters')
+      .max(72, 'Password must be at most 72 characters'),
     acceptTerms: z
       .boolean({ message: 'You must accept the terms of service' })
       .refine((val) => val === true, { message: 'You must accept the terms of service' }),
@@ -51,8 +52,9 @@ export const resetPasswordSchema = z.object({
       .string({ message: 'Token is required' })
       .min(1, 'Token is required'),
     newPassword: z
-      .string({ message: 'Password must be at least 8 characters' })
-      .min(8, 'Password must be at least 8 characters'),
+      .string({ message: 'Password must be at least 12 characters' })
+      .min(12, 'Password must be at least 12 characters')
+      .max(72, 'Password must be at most 72 characters'),
   }),
 });
 

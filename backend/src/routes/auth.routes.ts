@@ -34,7 +34,12 @@ router.post('/logout-all', authMiddleware, authController.logoutAll);
 router.get('/me', authMiddleware, authController.me);
 
 // EP-06 – EP-10
-router.post('/verify-email', validate(verifyEmailSchema), authController.verifyEmail);
+router.post(
+  '/verify-email',
+  authLimiter,
+  validate(verifyEmailSchema),
+  authController.verifyEmail,
+);
 router.post(
   '/resend-verification',
   authLimiter,
@@ -48,7 +53,12 @@ router.post(
   validate(emailOnlySchema),
   authController.forgotPassword,
 );
-router.post('/reset-password', validate(resetPasswordSchema), authController.resetPassword);
+router.post(
+  '/reset-password',
+  authLimiter,
+  validate(resetPasswordSchema),
+  authController.resetPassword,
+);
 router.post(
   '/change-password',
   authMiddleware,

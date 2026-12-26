@@ -9,6 +9,8 @@ import { hashToken } from '../../src/lib/crypto/token-hash.js';
 const userFindUnique = vi.fn();
 const userCreate = vi.fn();
 const userUpdate = vi.fn().mockResolvedValue({ count: 1 });
+// prisma.user.update (singular) — used by revokeAllSessions to bump sessionsValidFrom.
+const userUpdateSingle = vi.fn().mockResolvedValue({ id: 'user-123' });
 
 const emailTokenFindUnique = vi.fn();
 const emailTokenFindMany = vi.fn();
@@ -36,6 +38,7 @@ vi.mock('../../src/config/db.js', () => ({
       findUnique: userFindUnique,
       create: userCreate,
       updateMany: userUpdate,
+      update: userUpdateSingle,
     },
     emailVerificationToken: {
       findUnique: emailTokenFindUnique,
@@ -88,12 +91,16 @@ const {
   registerUser,
   authenticateUser,
   revokeAllSessions,
+  rotateRefreshToken,
   verifyEmail,
   resendVerificationEmail,
   requestPasswordReset,
   resetPassword,
   changePassword,
 } = await import('../../src/services/auth.service.js');
+
+const { generateRefreshToken } = await import('../../src/utils/jwt.js');
+const { hashToken: hashRefreshToken } = await import('../../src/utils/hashToken.js');
 
 const { env } = await import('../../src/config/env.js');
 
@@ -162,7 +169,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
       emailTokenCreate.mockResolvedValue({ id: 'token-1' });
 
-      const result = await registerUser('Abel', 'a@x.com', 'password1');
+      const result = await registerUser('Abel', 'a@x.com', 'password1', false);
 
       expect(userCreate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -235,7 +242,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         createdAt: baseUserRow.createdAt,
       });
 
-      await registerUser('Abel', ' A@X.com ', 'password1');
+      await registerUser('Abel', ' A@X.com ', 'password1', false);
       const registeredEmail = userCreate.mock.calls[0][0].data.email;
 
       // Mock user lookup for authenticateUser
@@ -257,11 +264,11 @@ describe('auth.service (doc 9 §9.2.1)', () => {
     it('registerUser — duplicate email throws 409', async () => {
       userFindUnique.mockResolvedValue(baseUserRow);
 
-      await expect(registerUser('Abel', 'a@x.com', 'password1')).rejects.toMatchObject({
+      await expect(registerUser('Abel', 'a@x.com', 'password1', false)).rejects.toMatchObject({
         statusCode: HTTP_STATUS.CONFLICT,
         message: 'Email already in use',
       });
-      await expect(registerUser('Abel', 'a@x.com', 'password1')).rejects.toBeInstanceOf(ApiError);
+      await expect(registerUser('Abel', 'a@x.com', 'password1', false)).rejects.toBeInstanceOf(ApiError);
     });
 
     it('registerUser — concurrent duplicate (P2002 on create) throws 409', async () => {
@@ -273,7 +280,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         }),
       );
 
-      await expect(registerUser('Abel', 'a@x.com', 'password1')).rejects.toMatchObject({
+      await expect(registerUser('Abel', 'a@x.com', 'password1', false)).rejects.toMatchObject({
         statusCode: HTTP_STATUS.CONFLICT,
         message: 'Email already in use',
       });
@@ -284,7 +291,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       const dbErr = new Error('Database connection failed');
       userCreate.mockRejectedValue(dbErr);
 
-      await expect(registerUser('Abel', 'a@x.com', 'password1')).rejects.toThrow('Database connection failed');
+      await expect(registerUser('Abel', 'a@x.com', 'password1', false)).rejects.toThrow('Database connection failed');
     });
 
     it('registerUser — password never logged', async () => {
@@ -293,7 +300,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         ...baseUserRow,
       });
 
-      await registerUser('Abel', 'a@x.com', 'sensitive_password_123');
+      await registerUser('Abel', 'a@x.com', 'sensitive_password_123', false);
 
       const logs = JSON.stringify(allLoggerCalls());
       expect(logs).not.toContain('sensitive_password_123');
@@ -408,6 +415,76 @@ describe('auth.service (doc 9 §9.2.1)', () => {
 
       compareSpy.mockRestore();
     });
+
+    it('authenticateUser — unknown account still runs bcrypt.compare so timing is constant (L3)', async () => {
+      userFindUnique.mockResolvedValue(null);
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+
+      await expect(authenticateUser('nobody@x.com', 'password1')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid email or password',
+      });
+      // A comparison must run even with no account, so response time does not reveal it.
+      expect(compareSpy).toHaveBeenCalledTimes(1);
+
+      compareSpy.mockRestore();
+    });
+
+    it('authenticateUser — a password-less (social) account still runs bcrypt.compare (L3)', async () => {
+      userFindUnique.mockResolvedValue({ ...baseUserRow, passwordHash: null });
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+
+      await expect(authenticateUser('a@x.com', 'password1')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid email or password',
+      });
+      expect(compareSpy).toHaveBeenCalledTimes(1);
+
+      compareSpy.mockRestore();
+    });
+  });
+
+  describe('rotateRefreshToken (H3 refresh-token reuse detection)', () => {
+    it('reuse of a revoked refresh token revokes ALL of the user sessions and returns 401', async () => {
+      const rawRefresh = generateRefreshToken({ id: 'user-123' });
+      // The stored token is already revoked: presenting it again is replay/theft.
+      refreshTokenFindUnique.mockResolvedValue({
+        id: 'rt-1',
+        userId: 'user-123',
+        tokenHash: hashRefreshToken(rawRefresh),
+        expiresAt: new Date(Date.now() + 3600000),
+        revokedAt: new Date(Date.now() - 1000),
+      });
+      refreshTokenUpdateMany.mockResolvedValue({ count: 2 });
+
+      await expect(rotateRefreshToken(rawRefresh)).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid or expired session',
+      });
+
+      // Breach response: every live session for this user is revoked...
+      expect(refreshTokenUpdateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-123', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      // ...and sessionsValidFrom is bumped so outstanding access tokens die too.
+      expect(userUpdateSingle).toHaveBeenCalledWith({
+        where: { id: 'user-123' },
+        data: { sessionsValidFrom: expect.any(Date) },
+      });
+    });
+
+    it('a not-found refresh token is a plain 401 and does not revoke sessions', async () => {
+      const rawRefresh = generateRefreshToken({ id: 'user-123' });
+      refreshTokenFindUnique.mockResolvedValue(null);
+
+      await expect(rotateRefreshToken(rawRefresh)).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid or expired session',
+      });
+      expect(refreshTokenUpdateMany).not.toHaveBeenCalled();
+      expect(userUpdateSingle).not.toHaveBeenCalled();
+    });
   });
 
   describe('revokeAllSessions', () => {
@@ -419,6 +496,17 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       expect(refreshTokenUpdateMany).toHaveBeenCalledWith({
         where: { userId: 'user-123', revokedAt: null },
         data: { revokedAt: expect.any(Date) },
+      });
+    });
+
+    it('revokeAllSessions — bumps sessionsValidFrom so stateless access tokens die too (M7)', async () => {
+      refreshTokenUpdateMany.mockResolvedValue({ count: 1 });
+
+      await revokeAllSessions('user-123');
+
+      expect(userUpdateSingle).toHaveBeenCalledWith({
+        where: { id: 'user-123' },
+        data: { sessionsValidFrom: expect.any(Date) },
       });
     });
 
@@ -823,13 +911,41 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       expect(userUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'user-123', disabledAt: null },
-          data: { passwordHash: 'bcrypt-hashed-newpass' },
+          // M7: sessionsValidFrom is bumped alongside the new password hash.
+          data: expect.objectContaining({
+            passwordHash: 'bcrypt-hashed-newpass',
+            sessionsValidFrom: expect.any(Date),
+          }),
         }),
       );
       expect(refreshTokenUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { userId: 'user-123', revokedAt: null },
           data: { revokedAt: expect.any(Date) },
+        }),
+      );
+
+      hashSpy.mockRestore();
+    });
+
+    it('resetPassword — L11: burns every other outstanding reset token for the user', async () => {
+      passwordResetTokenFindUnique.mockResolvedValue({
+        id: 'pr-token-1',
+        userId: 'user-123',
+        tokenHash: hashed,
+        expiresAt: new Date(Date.now() + 3600000),
+        usedAt: null,
+      });
+      const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('bcrypt-hashed-newpass' as never);
+
+      await resetPassword(rawToken, 'newpass123');
+
+      // One updateMany claims the presented token (id-scoped); another sweeps every
+      // remaining unused reset token for the user so older links cannot be reused.
+      expect(passwordResetTokenUpdateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user-123', usedAt: null },
+          data: { usedAt: expect.any(Date) },
         }),
       );
 
@@ -971,6 +1087,43 @@ describe('auth.service (doc 9 §9.2.1)', () => {
 
       compareSpy.mockRestore();
       hashSpy.mockRestore();
+    });
+
+    it('changePassword — revokes every session after a successful change (M6)', async () => {
+      userFindUnique.mockResolvedValue(baseUserRow);
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(true as never);
+      const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('new-hash-xyz' as never);
+      refreshTokenUpdateMany.mockResolvedValue({ count: 3 });
+
+      await changePassword('user-123', 'oldpassword1', 'newpassword1');
+
+      // All other sessions are evicted: refresh tokens revoked...
+      expect(refreshTokenUpdateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-123', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+      // ...and sessionsValidFrom bumped so stale access tokens are rejected too.
+      expect(userUpdateSingle).toHaveBeenCalledWith({
+        where: { id: 'user-123' },
+        data: { sessionsValidFrom: expect.any(Date) },
+      });
+
+      compareSpy.mockRestore();
+      hashSpy.mockRestore();
+    });
+
+    it('changePassword — does not revoke sessions when the current password is wrong', async () => {
+      userFindUnique.mockResolvedValue(baseUserRow);
+      const compareSpy = vi.spyOn(bcrypt, 'compare').mockResolvedValue(false as never);
+
+      await expect(
+        changePassword('user-123', 'wrongpassword', 'newpassword1'),
+      ).rejects.toMatchObject({ statusCode: HTTP_STATUS.BAD_REQUEST });
+
+      expect(refreshTokenUpdateMany).not.toHaveBeenCalled();
+      expect(userUpdateSingle).not.toHaveBeenCalled();
+
+      compareSpy.mockRestore();
     });
 
     it('changePassword — wrong current password throws 400 and does not update', async () => {
