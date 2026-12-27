@@ -2,30 +2,109 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="manifest" href="/site.webmanifest" />
+
     <title>WorkSim · Work Simulator</title>
     <meta
       name="description"
-      content="WorkSim is a work simulator that gives developers realistic tickets on a real GitHub repo, then reviews their pull requests with AI feedback."
+      content="WorkSim gives developers realistic tickets on their own GitHub repo, real pull requests, and AI review with a mentor, so they practice how software teams actually work."
     />
+    <link rel="canonical" href="https://worksim.ethiodeploy.com/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+
     <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="WorkSim" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content="WorkSim · Work Simulator" />
     <meta
       property="og:description"
-      content="Practice real engineering work: realistic tickets, real pull requests, AI-powered review."
+      content="Practice real engineering work: realistic tickets, real pull requests, and AI-powered review with a mentor."
     />
-    <meta property="og:image" content="/logo.png" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:url" content="https://worksim.ethiodeploy.com/" />
+    <meta property="og:image" content="https://worksim.ethiodeploy.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="WorkSim — practice real tickets, pull requests and code reviews."
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="WorkSim · Work Simulator" />
     <meta
       name="twitter:description"
-      content="Practice real engineering work: realistic tickets, real pull requests, AI-powered review."
+      content="Practice real engineering work: realistic tickets, real pull requests, and AI-powered review with a mentor."
     />
+    <meta name="twitter:image" content="https://worksim.ethiodeploy.com/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="WorkSim — practice real tickets, pull requests and code reviews."
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://worksim.ethiodeploy.com/#organization",
+            "name": "WorkSim",
+            "url": "https://worksim.ethiodeploy.com/",
+            "logo": "https://worksim.ethiodeploy.com/logo.png",
+            "description": "A work simulator where developers practice realistic tickets, pull requests and code reviews with AI feedback.",
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "email": "messibre27@gmail.com",
+              "url": "https://worksim.ethiodeploy.com/contact"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://worksim.ethiodeploy.com/#website",
+            "url": "https://worksim.ethiodeploy.com/",
+            "name": "WorkSim",
+            "description": "Practice real engineering work: realistic tickets, real pull requests, and AI-powered review with a mentor.",
+            "publisher": { "@id": "https://worksim.ethiodeploy.com/#organization" },
+            "inLanguage": "en"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "WorkSim",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web",
+            "url": "https://worksim.ethiodeploy.com/",
+            "description": "Realistic tickets on a real GitHub repo, pull requests, and AI review with a mentor, plus a rubric score and a practice certificate.",
+            "offers": [
+              {
+                "@type": "Offer",
+                "name": "Free tickets",
+                "price": "0",
+                "priceCurrency": "ETB",
+                "description": "Three free practice tickets to start."
+              },
+              {
+                "@type": "Offer",
+                "name": "30-day pass",
+                "price": "450",
+                "priceCurrency": "ETB",
+                "description": "Every ticket, review and the certificate for 30 days."
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

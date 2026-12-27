@@ -8,13 +8,14 @@ import { HOW_IT_WORKS_STEPS, REVIEW_NOTE } from '@/content/how-it-works';
 import ExplainerLines from '@/features/explainers/components/ExplainerLines';
 import StepCard from '@/features/how-it-works/components/StepCard';
 import WorkFlow from '@/features/how-it-works/components/WorkFlow';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
+import { PAGE_SEO } from '@/config/seo';
 
 const sectionTitle = 'text-3xl font-medium tracking-tight text-balance';
 
 /** PG-15 */
 export default function HowItWorksPage(): React.JSX.Element {
-  useDocumentTitle('How it works');
+  useSeo(PAGE_SEO.howItWorks);
 
   return (
     <PublicPage>

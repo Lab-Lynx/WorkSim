@@ -1,3 +1,8 @@
+# WorkSim — https://worksim.ethiodeploy.com
+# Public marketing, legal and certificate pages are open to everyone, search
+# engines and AI agents alike. The signed-in app is blocked below.
+# AI agents: a short, linked summary of the site is at /llms.txt
+
 User-agent: *
 Allow: /
 Disallow: /dashboard
@@ -8,5 +13,8 @@ Disallow: /profile
 Disallow: /settings
 Disallow: /submissions
 Disallow: /tickets
+Disallow: /admin
 Disallow: /reset-password
 Disallow: /verify-email
+
+Sitemap: https://worksim.ethiodeploy.com/sitemap.xml

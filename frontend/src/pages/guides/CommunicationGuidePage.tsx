@@ -3,7 +3,8 @@ import InlineCode from '@/components/common/InlineCode';
 import PageHeading from '@/components/common/PageHeading';
 import PublicPage from '@/components/layout/PublicPage';
 import { COMMUNICATION_GUIDE } from '@/content/communication-guide';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
+import { PAGE_SEO } from '@/config/seo';
 
 function Points({
   title,
@@ -42,7 +43,7 @@ function Example({ label, text }: { label: string; text: string }): React.JSX.El
 
 /** PG-16 */
 export default function CommunicationGuidePage(): React.JSX.Element {
-  useDocumentTitle('Communication guide');
+  useSeo(PAGE_SEO.communicationGuide);
 
   return (
     <PublicPage>
