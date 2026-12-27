@@ -14,7 +14,7 @@ import {
 } from '../lib/scoring/rubric.js';
 import { callEvaluatorModel } from '../integrations/groq.js';
 import { env } from '../config/env.js';
-import { formatUntrustedEvidence } from '../lib/ai/untrusted-text.js';
+import { containsSuspiciousInjection, formatUntrustedEvidence } from '../lib/ai/untrusted-text.js';
 import { calculateCommunicationScore } from '../lib/scoring/communication.js';
 import { getConcept } from '../ticket-templates/concepts.js';
 import type {
@@ -130,10 +130,18 @@ export function buildEvaluationInput(
     }
   }
 
-  // Format untrusted student evidence (Doc 15 §15.6, FR-86, TC-115, TC-116)
+  // Single source of truth for whether the student's untrusted text looks like instructions to the
+  // evaluator. The main code diff and (on attempt 2) the mentor transcript are student-authored and
+  // were previously never checked, so an injection in either went undetected (H1, M2). Check them
+  // here alongside the evidence so one flag drives the integrity flag and the score decision.
   const rawEvidence = submission.evidence as Record<string, unknown> | undefined;
   let untrustedEvidenceText: string | undefined;
-  let suspiciousText = false;
+  let suspiciousText = containsSuspiciousInjection(submission.diff);
+
+  if (submission.attempt === 2 && transcript) {
+    suspiciousText =
+      suspiciousText || transcript.some((msg) => containsSuspiciousInjection(msg.content));
+  }
 
   if (rawEvidence && typeof rawEvidence === 'object') {
     const prTitle = (rawEvidence.prTitle ?? rawEvidence.title) as string | undefined;
@@ -150,7 +158,7 @@ export function buildEvaluationInput(
     });
 
     untrustedEvidenceText = evidenceResult.formattedText || undefined;
-    suspiciousText = evidenceResult.suspiciousText;
+    suspiciousText = suspiciousText || evidenceResult.suspiciousText;
   }
 
   const mappedTranscript: MentorTranscriptMessage[] | undefined =
@@ -240,13 +248,19 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
     },
   );
 
+  // The student authors the diff, PR text and transcript and can try to steer or break out of the
+  // evaluator prompt. When that is detected we never trust the model's numbers for this submission:
+  // the integrity flag is recorded (in communicationBreakdown above) and, on the final attempt, the
+  // score is withheld and the submission is held for manual review below (H1).
+  const injectionDetected = evaluationInput.suspiciousText === true;
+
   let requirementsMetScore: number | null = null;
   let correctnessTestsScore: number | null = null;
   let codeQualityScore: number | null = null;
   let problemSolvingScore: number | null = null;
   let totalScore: Prisma.Decimal | null = null;
 
-  if (submission.attempt === 2) {
+  if (submission.attempt === 2 && !injectionDetected) {
     const rawScores = evaluatorOutput.scores;
     if (!rawScores || typeof rawScores !== 'object') {
       throw new ApiError(
@@ -295,8 +309,9 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
     totalScore = new Prisma.Decimal(weightedTotal.toFixed(2));
   }
 
+  let evaluation: Evaluation;
   try {
-    return await prisma.evaluation.create({
+    evaluation = await prisma.evaluation.create({
       data: {
         submissionId: submission.id,
         feedback,
@@ -319,9 +334,25 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
         where: { submissionId: submission.id },
       });
       if (existing) {
-        return existing;
+        evaluation = existing;
+      } else {
+        throw err;
       }
+    } else {
+      throw err;
     }
-    throw err;
   }
+
+  // The evaluation (with its suspicious-text integrity flag and withheld scores) is now persisted so
+  // an admin can see it. For a final attempt we then fail the pipeline step so the submission is held
+  // for manual review instead of completing: this keeps the ticket out of `done`, so it is neither
+  // certifiable nor counted anywhere, rather than auto-passing on the model's untrusted number (H1).
+  if (injectionDetected && submission.attempt === 2) {
+    throw new ApiError(
+      HTTP_STATUS.UNPROCESSABLE_ENTITY,
+      'This submission was flagged for manual review and was not scored automatically.',
+    );
+  }
+
+  return evaluation;
 }

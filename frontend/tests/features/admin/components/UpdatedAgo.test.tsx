@@ -5,11 +5,11 @@ import UpdatedAgo from '@/features/admin/components/UpdatedAgo';
 describe('UpdatedAgo', () => {
   afterEach(() => vi.useRealTimers());
 
-  it('counts the seconds', () => {
-    vi.useFakeTimers({ now: 10_000 });
-    render(<UpdatedAgo updatedAt={9_000} />);
-    expect(screen.getByText('Updated 1 second ago')).toBeInTheDocument();
-    act(() => void vi.advanceTimersByTime(11_000));
-    expect(screen.getByText('Updated 12 seconds ago')).toBeInTheDocument();
+  it('shows a coarse, friendly freshness label', () => {
+    vi.useFakeTimers({ now: 100_000 });
+    render(<UpdatedAgo updatedAt={99_000} />);
+    expect(screen.getByText('Updated just now')).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(130_000));
+    expect(screen.getByText('Updated 2m ago')).toBeInTheDocument();
   });
 });

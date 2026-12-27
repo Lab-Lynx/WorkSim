@@ -20,15 +20,17 @@ const envSchema = z.object({
   DATABASE_URL: z.string(),
 
   // Access token — short-lived, sent on every request via cookie.
-  ACCESS_TOKEN_SECRET: z.string(),
+  // A weak or empty secret lets an attacker forge a login token for any user,
+  // so the server must refuse to start without a strong one (>= 32 chars).
+  ACCESS_TOKEN_SECRET: z.string().min(32, 'ACCESS_TOKEN_SECRET must be at least 32 characters'),
   ACCESS_TOKEN_EXPIRES_IN: z.string().default('15m'),
 
   // Refresh token — long-lived, only sent to /api/v1/auth/*, tracked in
   // the DB (hashed) so it can be revoked on logout or reuse detection.
-  REFRESH_TOKEN_SECRET: z.string(),
+  REFRESH_TOKEN_SECRET: z.string().min(32, 'REFRESH_TOKEN_SECRET must be at least 32 characters'),
   REFRESH_TOKEN_EXPIRES_IN: z.string().default('30d'),
 
-  BCRYPT_SALT_ROUNDS: z.string().default('10'),
+  BCRYPT_SALT_ROUNDS: z.string().default('12'),
 
   // The frontend's origin. Required for CORS + cookies to work at all:
   // credentials:true CORS cannot pair with a wildcard "*" origin, and the
@@ -45,7 +47,11 @@ const envSchema = z.object({
   GITHUB_CLIENT_ID: z.string().min(1),
   GITHUB_CLIENT_SECRET: z.string().min(1),
   GITHUB_CALLBACK_URL: z.string().url(),
-  GITHUB_TOKEN_ENCRYPTION_KEY: z.string().min(1),
+  // Key for AES-256-GCM encryption of stored GitHub tokens. Must be long
+  // enough for the cipher the key is derived for (>= 32 chars).
+  GITHUB_TOKEN_ENCRYPTION_KEY: z
+    .string()
+    .min(32, 'GITHUB_TOKEN_ENCRYPTION_KEY must be at least 32 characters'),
   GITHUB_REQUESTED_SCOPE: z.string().min(1).default('repo,write:repo_hook'),
   GITHUB_WEBHOOK_SECRET: z.string().min(1),
 
@@ -143,7 +149,18 @@ const envSchema = z.object({
   // (e.g. api.example.com / app.example.com) and you want the cookie valid
   // across both. Leave unset for fully separate domains or local dev.
   COOKIE_DOMAIN: z.string().optional(),
-});
+  })
+  // The access and refresh secrets protect different token classes; reusing one
+  // value for both collapses that separation, so the server must refuse to boot.
+  .superRefine((data, ctx) => {
+    if (data.ACCESS_TOKEN_SECRET === data.REFRESH_TOKEN_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REFRESH_TOKEN_SECRET'],
+        message: 'REFRESH_TOKEN_SECRET must differ from ACCESS_TOKEN_SECRET',
+      });
+    }
+  });
 
 export type Environment = z.infer<typeof envSchema>;
 

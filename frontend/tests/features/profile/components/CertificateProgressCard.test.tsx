@@ -17,7 +17,7 @@ describe('CertificateProgressCard', () => {
       'GET /certificates/eligibility': () => ({ ...eligibility, ...change }),
     });
     expect(await screen.findByRole('link', { name: link })).toHaveAttribute('href', '/certificate');
-    expect(screen.getByText(/4 of 5 tasks done/)).toHaveTextContent('Average 63.50%');
+    expect(screen.getByText(/4 of 5 tasks done/)).toHaveTextContent('Average 63.5%');
   });
 
   it('stays away after an error', async () => {

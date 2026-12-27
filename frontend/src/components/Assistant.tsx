@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 'use client';
 
+import { useEffect, useState } from 'react';
 import { VoxideClient, VoxideWidget } from '@voxide/react';
 import { apiRequest } from '@/lib/api/client';
 import { queryClient } from '@/lib/queryClient';
@@ -595,6 +596,19 @@ router.subscribe((state) => {
 });
 
 export function Assistant() {
+  const [pathname, setPathname] = useState(() => router.state?.location?.pathname ?? '/');
+  useEffect(
+    () =>
+      router.subscribe((state) => {
+        if (state.location?.pathname) setPathname(state.location.pathname);
+      }),
+    []
+  );
+
+  // The ticket workspace has its own mentor chat in the same corner, so the
+  // global assistant would sit on top of its Send button.
+  if (/^\/tickets\/[^/]+/.test(pathname)) return null;
+
   return <VoxideWidget client={ai} accentColor="#EBEBEB" />;
 }
 

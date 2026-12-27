@@ -3,7 +3,7 @@ import PageHeading from '@/components/common/PageHeading';
 import PublicPage from '@/components/layout/PublicPage';
 import { ROUTES } from '@/constants';
 import { LEGAL_REVIEW, PRIVACY, REFUNDS, TERMS, type LegalDocument } from '@/content/legal';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
 import { formatDate } from '@/lib/format';
 
 const links = [
@@ -13,7 +13,7 @@ const links = [
 ];
 
 function LegalPage({ document }: { document: LegalDocument }): React.JSX.Element {
-  useDocumentTitle(`${document.title}`);
+  useSeo({ title: document.title, description: document.intro });
 
   return (
     <PublicPage>

@@ -41,7 +41,13 @@ export default function AdminOverviewPage(): React.JSX.Element {
         <PageHeading>Overview</PageHeading>
         <div className="flex flex-wrap items-center gap-4">
           {overview.data && <UpdatedAgo updatedAt={overview.dataUpdatedAt} />}
-          <FilterSelect label="Days" value={range.days} options={ranges} onChange={handleRange} />
+          <FilterSelect
+            label="Date range"
+            hideLabel
+            value={range.days}
+            options={ranges}
+            onChange={handleRange}
+          />
         </div>
       </div>
       {overview.isError && (

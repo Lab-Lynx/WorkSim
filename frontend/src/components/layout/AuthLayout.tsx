@@ -75,10 +75,6 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <div className="flex flex-1 flex-col justify-center [&_input:not([type=checkbox])]:h-11 [&_input:not([type=checkbox])]:bg-muted">
             {children ?? <Outlet />}
           </div>
-
-          <p className="mt-8 text-center text-xs text-muted-foreground">
-            Real tickets. Real practice.
-          </p>
         </div>
 
         <div

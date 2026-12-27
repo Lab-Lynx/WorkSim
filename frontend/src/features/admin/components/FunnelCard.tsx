@@ -30,7 +30,7 @@ export default function FunnelCard({
               <span className="text-xs text-muted-foreground">{label}</span>
               {key !== 'registered' && (
                 <span className="text-xs text-muted-foreground">
-                  {formatPercent(funnel.conversion[key])} of the step before
+                  {formatPercent(Math.min(1, funnel.conversion[key]))} of the step before
                 </span>
               )}
             </li>

@@ -7,7 +7,10 @@ services:
     buildCommand: npm ci --include=dev && npm run prisma:generate && npx prisma migrate deploy && npm run build
     startCommand: npm start
     healthCheckPath: /health
-    autoDeploy: true
+    # Deploys are now a manual promotion (Render dashboard), so a push does not
+    # auto-run `prisma migrate deploy` against the live database. Back up the DB
+    # before promoting a deploy that carries a migration.
+    autoDeploy: false
     buildFilter:
       paths:
         - backend/**

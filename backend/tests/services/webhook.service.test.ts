@@ -8,6 +8,7 @@ const txMock = {
 const prismaMock = {
   webhookEvent: { create: vi.fn() },
   submission: { findFirst: vi.fn(), update: vi.fn() },
+  payment: { findUnique: vi.fn() },
   $transaction: vi.fn(),
 };
 const applyCiResult = vi.fn();
@@ -19,6 +20,12 @@ vi.mock('../../src/services/submission-pipeline.js', () => ({
   applyCiResult,
 }));
 vi.mock('../../src/services/subscription.service.js', () => ({ startOrExtendPass }));
+
+const verifyTransaction = vi.fn();
+vi.mock('../../src/integrations/payments/checkout-provider.js', () => ({
+  isCheckoutEnabled: () => true,
+  getCheckoutProvider: () => ({ verifyTransaction }),
+}));
 vi.mock('../../src/utils/logger.js', () => ({
   default: { error: loggerError, warn: vi.fn(), info: vi.fn() },
 }));
@@ -43,6 +50,8 @@ describe('webhook.service', () => {
       fn(txMock),
     );
     txMock.payment.findUnique.mockResolvedValue({ id: 'pay-1', userId: 'user-1', status: 'pending' });
+    prismaMock.payment.findUnique.mockResolvedValue({ status: 'pending', amount: '450', currency: 'ETB' });
+    verifyTransaction.mockResolvedValue({ status: 'success', amount: '450', currency: 'ETB' });
     txMock.payment.update.mockResolvedValue({});
     txMock.subscription.updateMany.mockResolvedValue({ count: 1 });
     applyCiResult.mockResolvedValue(undefined);

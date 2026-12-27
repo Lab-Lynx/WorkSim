@@ -57,6 +57,7 @@ describe('subscription.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     env.PAYMENT_CHAPA_ENABLED = true;
+    env.PASS_PRICE_ETB = 450;
     paymentFindMany.mockResolvedValue([]);
   });
 
@@ -267,6 +268,35 @@ describe('subscription.service', () => {
         }),
       );
       expect(result).toEqual({ checkoutUrl: 'https://checkout.chapa.co/test' });
+    });
+
+    it('charges the pass price in the pass currency, with no invented fallback (L4)', async () => {
+      subscriptionFindFirst.mockResolvedValue(null);
+      userFindUnique.mockResolvedValue({ email: 'ada@example.com', name: 'Ada Lovelace' });
+      paymentCreate.mockResolvedValue({ id: 'pay-1' });
+      initializePayment.mockResolvedValue({ checkoutUrl: 'https://checkout.chapa.co/test' });
+
+      await createCheckout('user-1');
+
+      expect(paymentCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ amount: env.PASS_PRICE_ETB, currency: 'ETB' }),
+        }),
+      );
+      expect(initializePayment).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: env.PASS_PRICE_ETB, currency: 'ETB' }),
+      );
+    });
+
+    it('fails closed when the pass price is not configured (L4)', async () => {
+      env.PASS_PRICE_ETB = undefined;
+      subscriptionFindFirst.mockResolvedValue(null);
+      userFindUnique.mockResolvedValue({ email: 'ada@example.com', name: 'Ada Lovelace' });
+
+      await expect(createCheckout('user-1')).rejects.toMatchObject({
+        statusCode: HTTP_STATUS.NOT_FOUND,
+      });
+      expect(initializePayment).not.toHaveBeenCalled();
     });
   });
 

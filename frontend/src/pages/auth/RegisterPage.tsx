@@ -46,7 +46,7 @@ export default function RegisterPage(): React.JSX.Element {
 
   return (
     <div className="flex flex-col">
-      <AuthHeading title="Create your account">Please enter your details.</AuthHeading>
+      <AuthHeading title="Create your account" />
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -99,7 +99,7 @@ export default function RegisterPage(): React.JSX.Element {
             {...registerField('password')}
           />
           <p id="password-hint" className="text-xs text-muted-foreground">
-            At least 8 characters
+            At least 12 characters
           </p>
           {errors.password && (
             <p id="password-error" className="text-xs text-destructive">

@@ -146,7 +146,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Register and login — 201 then 200 with httpOnly cookies and no tokens in response bodies', async () => {
     const email = `ada.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     // 1. POST register
     const regRes = await fetch(`${baseUrl}/auth/register`, {
@@ -217,7 +217,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Duplicate email via the real constraint — returns 409 and leaves one user row', async () => {
     const email = `dup.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     // First register
     const res1 = await fetch(`${baseUrl}/auth/register`, {
@@ -244,7 +244,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Concurrent registration — one 201 and one 409; exactly one user row in DB', async () => {
     const email = `concurrent.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     const [resA, resB] = await Promise.all([
       fetch(`${baseUrl}/auth/register`, {
@@ -304,7 +304,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Unverified login allowed — user with emailVerifiedAt null logs in with 200 (Q-04)', async () => {
     const email = `unverified.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -332,7 +332,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Email verification — register, verify (sets emailVerifiedAt), already-used soft success, expired 410', async () => {
     const email = `verify.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     // 1. Register triggers verification email
     const regRes = await fetch(`${baseUrl}/auth/register`, {
@@ -417,7 +417,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Resend verification non-enumeration — identical response for existing vs nonexistent email', async () => {
     const unverifiedEmail = `resend.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -477,7 +477,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Concurrent refresh — two simultaneous refreshes with the same cookie yield one 200 and one 401', async () => {
     const email = `refresh-race.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -504,7 +504,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
 
   it('Reuse after rotation — refreshing with an old rotated cookie returns 401', async () => {
     const email = `reuse.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -531,11 +531,23 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     expect(oldRefreshRes.status).toBe(HTTP_STATUS.UNAUTHORIZED);
     const oldBody = (await oldRefreshRes.json()) as ApiBody;
     expect(oldBody.message).toBe('Invalid or expired session');
+
+    // H3: presenting the revoked token is treated as theft, so the whole chain
+    // dies — the current (second) refresh token is now revoked too.
+    const afterBreach = await fetch(`${baseUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: `refreshToken=${secondRefresh}` },
+    });
+    expect(afterBreach.status).toBe(HTTP_STATUS.UNAUTHORIZED);
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    const tokens = await prisma.refreshToken.findMany({ where: { userId: user!.id } });
+    expect(tokens.every((t) => t.revokedAt !== null)).toBe(true);
   });
 
   it('Logout-all — revokes other sessions; refresh with old cookies is 401; rows kept with revokedAt set', async () => {
     const email = `logoutall.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     // Session A
     const regRes = await fetch(`${baseUrl}/auth/register`, {
@@ -747,9 +759,58 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     expect(loginOldRes.status).toBe(HTTP_STATUS.UNAUTHORIZED);
   });
 
+  it('M6: changing the password evicts other sessions but keeps the current device signed in', async () => {
+    const email = `changepw-sessions.${randomUUID()}@example.com`;
+    const currentPassword = 'current-password-123';
+    const newPassword = 'brand-new-password-789';
+
+    // Session A — the device the user is changing their password on
+    const regRes = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'CP Sessions', email, password: currentPassword, acceptTerms: true }),
+    });
+    const sessionA = extractCookies(regRes);
+
+    // Session B — another device
+    const loginRes = await fetch(`${baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: currentPassword }),
+    });
+    const sessionB = extractCookies(loginRes);
+
+    // Change the password from session A; the response re-issues this device.
+    const changeRes = await fetch(`${baseUrl}/auth/change-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `accessToken=${sessionA.accessToken}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    expect(changeRes.status).toBe(HTTP_STATUS.OK);
+    const reissued = extractCookies(changeRes);
+    expect(reissued.accessToken).toBeDefined();
+    expect(reissued.refreshToken).toBeDefined();
+
+    // Session B is evicted — its refresh token is revoked.
+    const refB = await fetch(`${baseUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: `refreshToken=${sessionB.refreshToken}` },
+    });
+    expect(refB.status).toBe(HTTP_STATUS.UNAUTHORIZED);
+
+    // The current device stays signed in using the re-issued access token.
+    const meRes = await fetch(`${baseUrl}/users/me`, {
+      headers: { Cookie: `accessToken=${reissued.accessToken}` },
+    });
+    expect(meRes.status).toBe(HTTP_STATUS.OK);
+  });
+
   it('Bearer-only request — valid access token in a Bearer header with no cookie returns 401', async () => {
     const email = `bearer.${randomUUID()}@example.com`;
-    const password = 'password123';
+    const password = 'password-12345';
 
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
@@ -813,6 +874,40 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     expect(body.message).toBe('Too many login attempts, please try again later.');
   });
 
+  it('M5: verify-email is rate-limited — 429 once the authLimiter cap is hit', async () => {
+    const hit = () =>
+      fetch(`${baseUrl}/auth/verify-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: 'nonexistent-token' }),
+      });
+
+    // authLimiter has max 10; the first 10 pass through to the handler (400),
+    // the 11th is blocked before the handler runs.
+    for (let i = 0; i < 10; i++) {
+      const res = await hit();
+      expect(res.status).not.toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+    }
+    const blocked = await hit();
+    expect(blocked.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+  });
+
+  it('M5: reset-password is rate-limited — 429 once the authLimiter cap is hit', async () => {
+    const hit = () =>
+      fetch(`${baseUrl}/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: 'nonexistent-token', newPassword: 'valid-password-12345' }),
+      });
+
+    for (let i = 0; i < 10; i++) {
+      const res = await hit();
+      expect(res.status).not.toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+    }
+    const blocked = await hit();
+    expect(blocked.status).toBe(HTTP_STATUS.TOO_MANY_REQUESTS);
+  });
+
   describe('product phase: guest removal, terms and disabled accounts', () => {
     const post = (path: string, body: unknown, cookie?: string) =>
       fetch(`${baseUrl}${path}`, {
@@ -822,7 +917,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
       });
 
     async function registerAda() {
-      const credentials = { email: `ada.${randomUUID()}@example.com`, password: 'password123' };
+      const credentials = { email: `ada.${randomUUID()}@example.com`, password: 'password-12345' };
       const res = await post('/auth/register', { name: 'Ada', ...credentials, acceptTerms: true });
       expect(res.status).toBe(HTTP_STATUS.CREATED);
       const cookie = getSetCookieHeaders(res)
@@ -837,7 +932,7 @@ describeDb('auth.integration (Doc 9 §9.3.6)', () => {
     });
 
     it('TC-08: register without acceptTerms: true returns 400 and creates no user', async () => {
-      const body = { name: 'Ada', email: 'no-terms@example.com', password: 'password123' };
+      const body = { name: 'Ada', email: 'no-terms@example.com', password: 'password-12345' };
 
       expect((await post('/auth/register', body)).status).toBe(HTTP_STATUS.BAD_REQUEST);
       expect((await post('/auth/register', { ...body, acceptTerms: false })).status).toBe(

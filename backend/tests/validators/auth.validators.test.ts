@@ -36,7 +36,7 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
         body: {
           name: '  Ada Lovelace  ',
           email: 'ada@example.com',
-          password: 'password123',
+          password: 'valid-password-123',
           acceptTerms: true,
         },
       });
@@ -53,14 +53,25 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
       }
     });
 
-    it('rejects password under 8 characters with exact message "Password must be at least 8 characters"', async () => {
+    it('rejects password under 12 characters (L9: an 11-char password that passed the old min-8 rule)', async () => {
       const result = registerSchema.safeParse({
-        body: { name: 'Ada Lovelace', email: 'ada@example.com', password: 'short12' },
+        body: { name: 'Ada Lovelace', email: 'ada@example.com', password: 'elevenchars' },
       });
       expect(result.success).toBe(false);
       if (!result.success) {
         const issue = result.error.issues.find((i) => i.path.includes('password'));
-        expect(issue?.message).toBe('Password must be at least 8 characters');
+        expect(issue?.message).toBe('Password must be at least 12 characters');
+      }
+    });
+
+    it('rejects a password longer than 72 characters (L9 max)', async () => {
+      const result = registerSchema.safeParse({
+        body: { name: 'Ada Lovelace', email: 'ada@example.com', password: 'a'.repeat(73) },
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        const issue = result.error.issues.find((i) => i.path.includes('password'));
+        expect(issue?.message).toBe('Password must be at most 72 characters');
       }
     });
 
@@ -94,13 +105,13 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
         body: {
           name: 'Ada Lovelace',
           email: 'ada@example.com',
-          password: 'password123',
+          password: 'valid-password-123',
           acceptTerms: true,
         },
       });
       expect(valid.body.name).toBe('Ada Lovelace');
       expect(valid.body.email).toBe('ada@example.com');
-      expect(valid.body.password).toBe('password123');
+      expect(valid.body.password).toBe('valid-password-123');
       expect(valid.body.acceptTerms).toBe(true);
     });
   });
@@ -219,14 +230,25 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
       }
     });
 
-    it('rejects newPassword under 8 characters with exact message "Password must be at least 8 characters"', async () => {
+    it('rejects newPassword under 12 characters (L9: an 11-char password that passed the old min-8 rule)', async () => {
       const shortPass = resetPasswordSchema.safeParse({
-        body: { token: 'valid-token', newPassword: 'short12' },
+        body: { token: 'valid-token', newPassword: 'elevenchars' },
       });
       expect(shortPass.success).toBe(false);
       if (!shortPass.success) {
         const issue = shortPass.error.issues.find((i) => i.path.includes('newPassword'));
-        expect(issue?.message).toBe('Password must be at least 8 characters');
+        expect(issue?.message).toBe('Password must be at least 12 characters');
+      }
+    });
+
+    it('rejects newPassword longer than 72 characters (L9 max)', async () => {
+      const longPass = resetPasswordSchema.safeParse({
+        body: { token: 'valid-token', newPassword: 'a'.repeat(73) },
+      });
+      expect(longPass.success).toBe(false);
+      if (!longPass.success) {
+        const issue = longPass.error.issues.find((i) => i.path.includes('newPassword'));
+        expect(issue?.message).toBe('Password must be at most 72 characters');
       }
     });
 
@@ -300,7 +322,7 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
         expect.arrayContaining([
           expect.stringContaining('body.name: Name must be at least 2 characters'),
           expect.stringContaining('body.email: Invalid email address'),
-          expect.stringContaining('body.password: Password must be at least 8 characters'),
+          expect.stringContaining('body.password: Password must be at least 12 characters'),
         ]),
       );
     });
@@ -350,7 +372,7 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
       expect(err.statusCode).toBe(HTTP_STATUS.BAD_REQUEST);
       expect(err.errors).toEqual(
         expect.arrayContaining([
-          expect.stringContaining('body.newPassword: Password must be at least 8 characters'),
+          expect.stringContaining('body.newPassword: Password must be at least 12 characters'),
         ]),
       );
     });

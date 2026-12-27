@@ -169,6 +169,14 @@ export const changePassword = asyncHandler(async (req: AuthRequest, res: Respons
 
   await authService.changePassword(req.user.id, currentPassword, newPassword);
 
+  // changePassword revoked every session (including this one) and bumped the
+  // sessions-valid-after marker, so the current access token is now stale.
+  // Re-issue this device a fresh session so the person stays signed in where
+  // they just changed their password, while other devices stay logged out (M6).
+  const user = await authService.getUserById(req.user.id);
+  const tokens = await authService.issueTokens(user);
+  setAuthCookies(res, tokens);
+
   res
     .status(HTTP_STATUS.OK)
     .json(new SuccessResponse(HTTP_STATUS.OK, 'Password changed', null));

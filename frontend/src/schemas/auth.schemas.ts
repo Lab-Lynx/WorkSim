@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 72;
 
 const EMAIL_REQUIRED_MESSAGE = 'Email is required';
 const INVALID_EMAIL_MESSAGE = 'Enter a valid email address';
-const PASSWORD_MESSAGE = 'Password must be at least 8 characters';
+const PASSWORD_MESSAGE = 'Password must be between 12 and 72 characters';
 const NAME_MESSAGE = 'Name must be at least 2 characters';
 
 const emailSchema = z
@@ -14,7 +15,10 @@ const emailSchema = z
   .pipe(z.email(INVALID_EMAIL_MESSAGE));
 
 const nameSchema = z.string().trim().min(2, NAME_MESSAGE);
-const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH, PASSWORD_MESSAGE);
+const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, PASSWORD_MESSAGE)
+  .max(PASSWORD_MAX_LENGTH, PASSWORD_MESSAGE);
 
 export const registerSchema = z.object({
   name: nameSchema,

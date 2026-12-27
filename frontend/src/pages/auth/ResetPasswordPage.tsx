@@ -80,7 +80,7 @@ export default function ResetPasswordPage(): React.JSX.Element {
 
     return (
         <div className="flex flex-col">
-            <AuthHeading title="Set a new password">Please enter your details.</AuthHeading>
+            <AuthHeading title="Set a new password" />
 
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">

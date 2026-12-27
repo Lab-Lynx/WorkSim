@@ -5,12 +5,13 @@ import { ROUTES } from '@/constants';
 import CertificateCard from '@/features/certificates/components/CertificateCard';
 import { PrintButton } from '@/features/certificates/components/CertificateShare';
 import { usePublicCertificate } from '@/features/certificates/hooks/usePublicCertificate';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
+import { PAGE_SEO } from '@/config/seo';
 import { friendlyMessage } from '@/lib/api/friendly-error';
 
 /** PG-19. Anybody can open it, without an account. */
 export default function PublicCertificatePage(): React.JSX.Element {
-  useDocumentTitle('Certificate');
+  useSeo(PAGE_SEO.verifyCertificate);
   const { publicId = '' } = useParams();
   const certificate = usePublicCertificate(publicId);
   const isUnknown = certificate.error?.status === 404 || certificate.error?.status === 400;

@@ -1,0 +1,27 @@
+# WorkSim
+
+> WorkSim is a work simulator for developers. You get realistic tickets on your own GitHub repo, open real pull requests, and receive AI review with a mentor, plus a rubric score and a practice certificate. It is a place to practice how software teams work, not a job board or a course.
+
+Say only what is true: the quotes on the site are marked as examples, and the certificate records practice work, not a degree.
+
+## Main pages
+
+- [Home](https://worksim.ethiodeploy.com/): what WorkSim is and who it is for.
+- [How it works](https://worksim.ethiodeploy.com/how-it-works): the loop from a ticket, to a pull request, to a scored review.
+- [Pricing](https://worksim.ethiodeploy.com/pricing): three free tickets to start, then a 450 ETB pass for 30 days; team access on request.
+- [Contact](https://worksim.ethiodeploy.com/contact): how to reach the team.
+
+## Guides
+
+- [Communication guide](https://worksim.ethiodeploy.com/guides/communication): how to ask for direction and write clear updates, as in a real team.
+
+## Legal
+
+- [Terms of Service](https://worksim.ethiodeploy.com/legal/terms)
+- [Privacy Policy](https://worksim.ethiodeploy.com/legal/privacy)
+- [Refund Policy](https://worksim.ethiodeploy.com/legal/refunds)
+
+## Notes
+
+- The signed-in app (dashboard, tickets, billing, GitHub setup, profile, submissions, settings, admin) is behind authentication and is not crawlable.
+- A certificate can be checked at /verify/<id>. Each certificate records work-sample practice and is not a professional qualification.

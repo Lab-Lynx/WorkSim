@@ -11,7 +11,7 @@ describe('CertificateCard', () => {
       'Abeba Tesfaye',
       'completed 5 practice tasks',
       '20 Nov 2026',
-      '78.50%',
+      '78.5%',
       'loading states, forms',
       'React',
       'Settings page · Level 2',

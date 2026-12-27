@@ -12,7 +12,7 @@ import {
 } from '../../src/schemas/auth.schemas';
 
 const validEmail = 'person@example.com';
-const validPassword = 'password123';
+const validPassword = 'password1234';
 
 function issuesFor(schema: z.ZodType, value: unknown) {
   const result = schema.safeParse(value);
@@ -22,7 +22,7 @@ function issuesFor(schema: z.ZodType, value: unknown) {
 
 describe('auth schemas', () => {
   it('exports the password minimum length', () => {
-    expect(PASSWORD_MIN_LENGTH).toBe(8);
+    expect(PASSWORD_MIN_LENGTH).toBe(12);
   });
 
   it('accepts valid inputs for every auth form', () => {
@@ -84,7 +84,7 @@ describe('auth schemas', () => {
         expect.objectContaining({ path: ['email'], message: 'Email is required' }),
         expect.objectContaining({
           path: ['password'],
-          message: 'Password must be at least 8 characters',
+          message: 'Password must be between 12 and 72 characters',
         }),
         expect.objectContaining({
           path: ['acceptTerms'],
@@ -133,7 +133,7 @@ describe('auth schemas', () => {
         }),
         expect.objectContaining({
           path: ['newPassword'],
-          message: 'Password must be at least 8 characters',
+          message: 'Password must be between 12 and 72 characters',
         }),
       ])
     );

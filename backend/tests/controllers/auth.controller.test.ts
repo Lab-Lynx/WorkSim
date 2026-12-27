@@ -226,6 +226,7 @@ describe('auth.controller (EP-06–EP-10 + register verification)', () => {
 
   it('changePassword uses req.user.id and ignores body userId', async () => {
     changePassword.mockResolvedValue(undefined);
+    getUserById.mockResolvedValue(safeUser);
 
     const req = {
       user: { id: 'user-1', role: 'user' },
@@ -244,6 +245,26 @@ describe('auth.controller (EP-06–EP-10 + register verification)', () => {
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'Password changed', data: null }),
     );
+  });
+
+  it('changePassword re-issues the current session so the active device stays signed in (M6)', async () => {
+    changePassword.mockResolvedValue(undefined);
+    getUserById.mockResolvedValue(safeUser);
+
+    const req = {
+      user: { id: 'user-1', role: 'user' },
+      body: { currentPassword: 'oldpass12', newPassword: 'newpass12' },
+    };
+    const res = mockRes();
+    const next = vi.fn();
+
+    await changePasswordController(req as never, res as never, next);
+
+    // After revoking all sessions, the controller mints a fresh session for this device.
+    expect(getUserById).toHaveBeenCalledWith('user-1');
+    expect(issueTokens).toHaveBeenCalledWith(safeUser);
+    expect(setAuthCookies).toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('changePassword forwards wrong-current-password 400 to next', async () => {

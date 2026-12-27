@@ -41,7 +41,7 @@ function verifyEt(body) {
         amount: 450,
         currency: 'ETB',
         timestamp: new Date().toISOString(),
-        senderName: 'Student Payer',
+        senderName: 'Verified Tester',
         referenceNumber: reference,
         settlementAccountMatch: { matched: true, matchedSettlementAccount: settlementAccount },
       },
