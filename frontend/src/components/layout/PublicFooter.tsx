@@ -5,7 +5,7 @@ import { SUPPORT_EMAIL } from '@/config/app.config';
 import { ROUTES } from '@/constants';
 import { FOOTER_LINKS, NAV_LINKS, SOCIAL_LINKS } from '@/content/landing';
 
-const ICON_LINK = 'text-muted-foreground transition-colors hover:text-foreground';
+const ICON_LINK = 'text-white/55 transition-colors hover:text-white';
 
 /** The big name at the end. The upper half is blurred, like in the design. */
 function GiantName() {
@@ -13,7 +13,7 @@ function GiantName() {
     <svg viewBox="0 0 1000 152" className={className}>
       <text
         x="0"
-        y="149"
+        y="150"
         textLength="1000"
         lengthAdjust="spacingAndGlyphs"
         fill="currentColor"
@@ -25,16 +25,25 @@ function GiantName() {
     </svg>
   );
   return (
-    <div aria-hidden className="relative mt-8 overflow-hidden text-foreground select-none">
-      {name('w-full [clip-path:inset(50%_0_0_0)]')}
-      {name('absolute inset-0 w-full opacity-80 blur-[6px] [clip-path:inset(-2rem_-2rem_50%_-2rem)] sm:blur-md')}
+    <div
+      aria-hidden
+      className="relative mt-4 overflow-hidden pt-12 text-white select-none sm:mt-6 sm:pt-16"
+    >
+      {name('block w-full [clip-path:inset(52%_0_0_0)]')}
+      {name(
+        'pointer-events-none absolute inset-x-0 bottom-0 block w-full opacity-90 blur-[12px] [clip-path:inset(-4rem_-4rem_48%_-4rem)] sm:blur-[18px]'
+      )}
     </div>
   );
 }
 
 export function PublicFooter() {
   return (
-    <footer className="dark border-t border-[#4a2a19] bg-[#0a0a0b] px-6 pt-14 text-foreground">
+    <footer className="dark relative bg-[#09090B] px-6 pt-16 text-foreground">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent_0%,rgba(145,92,38,0.28)_18%,rgba(195,126,52,0.6)_50%,rgba(145,92,38,0.28)_82%,transparent_100%)]"
+      />
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap justify-between gap-10">
           <div>
@@ -45,7 +54,7 @@ export function PublicFooter() {
                 width={140}
                 height={50}
                 loading="lazy"
-                className="h-12 w-auto -translate-x-2 object-contain invert"
+                className="h-11 w-auto -translate-x-2 object-contain invert"
               />
             </Link>
             <div className="mt-5 flex gap-5">
@@ -67,7 +76,7 @@ export function PublicFooter() {
             </div>
           </div>
           <nav aria-label="Explore" className="text-sm">
-            <p className="font-semibold">Explore</p>
+            <p className="font-semibold text-white">Explore</p>
             <ul className="mt-4 space-y-3">
               {NAV_LINKS.map(({ label, to }) => (
                 <li key={to}>
@@ -79,7 +88,7 @@ export function PublicFooter() {
             </ul>
           </nav>
         </div>
-        <div className="mt-12 flex flex-wrap justify-between gap-x-8 gap-y-4 border-t border-border pt-6 text-xs text-muted-foreground">
+        <div className="mt-12 flex flex-wrap justify-between gap-x-8 gap-y-4 border-t border-white/[0.08] pt-6 text-xs text-white/50">
           <p>© {new Date().getFullYear()} WorkSim. Practice experience is not employer certification.</p>
           <nav aria-label="Legal" className="flex flex-wrap gap-x-6 gap-y-3">
             {FOOTER_LINKS.map(({ label, to }) => (
