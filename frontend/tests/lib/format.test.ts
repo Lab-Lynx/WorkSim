@@ -16,9 +16,14 @@ describe('format helpers', () => {
   });
 
   describe('formatDateTime', () => {
-    it('formats a valid ISO date with 24-hour time', () => {
-      expect(formatDateTime('2026-09-19T14:05:00.000Z')).toMatch(
-        /19 Sep 2026, 14:05|18 Sep 2026, 14:05/
+    it('formats a valid ISO date with 24-hour time in the browser timezone', () => {
+      const iso = '2026-09-19T14:05:00.000Z';
+      const date = new Date(iso);
+      const expectedHour = String(date.getHours()).padStart(2, '0');
+      const expectedMinute = String(date.getMinutes()).padStart(2, '0');
+      const expectedMonth = date.toLocaleString('en-US', { month: 'short' });
+      expect(formatDateTime(iso)).toBe(
+        `${date.getDate()} ${expectedMonth} ${date.getFullYear()}, ${expectedHour}:${expectedMinute}`
       );
     });
 
