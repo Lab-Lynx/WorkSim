@@ -28,7 +28,7 @@ export default function WorkflowGrid() {
               key={title}
               className={cn(
                 'grid overflow-hidden rounded-xl border border-border/60 bg-card',
-                isWide ? 'md:col-span-2 md:grid-cols-2' : 'content-between'
+                isWide ? 'md:col-span-2 md:min-h-72 md:grid-cols-2' : 'grid-rows-[1fr_auto]'
               )}
             >
               <div className="p-7 sm:p-10">
@@ -40,7 +40,7 @@ export default function WorkflowGrid() {
                 <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{text}</p>
                 <p className="mt-5 text-sm leading-relaxed text-muted-foreground">{more}</p>
               </div>
-              <WorkflowPicture name={picture} />
+              <WorkflowPicture name={picture} wide={isWide} />
             </li>
           );
         })}
