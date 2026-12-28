@@ -162,7 +162,7 @@ function MentorPreview() {
       </p>
 
       <div className="mt-4 flex items-center justify-between rounded-full border border-white/12 bg-white/[0.03] py-2 pr-2 pl-4">
-        <span className="text-xs text-white/40">Ask the mentor...</span>
+        <span className="text-xs text-white/70">Ask the mentor...</span>
         <span
           aria-hidden
           className="flex size-6 items-center justify-center rounded-full bg-white text-black"
@@ -221,7 +221,7 @@ function GitHubWorkflowPreview() {
           <div className="h-1 w-full rounded-full bg-white/15" />
           <div className="h-1 w-1/2 rounded-full bg-white/15" />
         </div>
-        <p className="mt-3 text-[10px] text-white/45">
+        <p className="mt-3 text-[10px] text-white/70">
           Branches · Commits · Pull requests · Collaboration
         </p>
       </div>
