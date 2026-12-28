@@ -12,6 +12,7 @@ const prismaMock = {
   $transaction: vi.fn(),
 };
 const applyCiResult = vi.fn();
+const getCommitCiState = vi.fn();
 const startOrExtendPass = vi.fn();
 const loggerError = vi.fn();
 
@@ -19,6 +20,7 @@ vi.mock('../../src/config/db.js', () => ({ prisma: prismaMock }));
 vi.mock('../../src/services/submission-pipeline.js', () => ({
   applyCiResult,
 }));
+vi.mock('../../src/services/github.service.js', () => ({ getCommitCiState }));
 vi.mock('../../src/services/subscription.service.js', () => ({ startOrExtendPass }));
 
 const verifyTransaction = vi.fn();
@@ -44,8 +46,13 @@ describe('webhook.service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prismaMock.webhookEvent.create.mockResolvedValue({});
-    prismaMock.submission.findFirst.mockResolvedValue({ id: 'submission-1' });
+    prismaMock.submission.findFirst.mockResolvedValue({
+      id: 'submission-1',
+      ticketId: 'ticket-1',
+      ticket: { userId: 'user-1' },
+    });
     prismaMock.submission.update.mockResolvedValue({});
+    getCommitCiState.mockResolvedValue({ state: 'pending' });
     prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof txMock) => Promise<void>) =>
       fn(txMock),
     );
@@ -114,35 +121,42 @@ describe('webhook.service', () => {
         'workflow_run',
       );
 
+      expect(getCommitCiState).not.toHaveBeenCalled();
       expect(applyCiResult).not.toHaveBeenCalled();
     });
 
-    it('settles a successful workflow run as passed CI', async () => {
+    it('settles as passed only once every run for the commit has passed', async () => {
+      getCommitCiState.mockResolvedValue({ state: 'passed', runUrl: 'https://ci/all' });
+
       await processGitHubWebhook(
         {
           action: 'completed',
-          workflow_run: {
-            head_sha: 'sha-1',
-            conclusion: 'success',
-            html_url: 'https://github.com/example/actions/1',
-          },
+          workflow_run: { head_sha: 'sha-1', conclusion: 'success', html_url: 'https://ci/1' },
           repository: { full_name: 'Lab-Lynx/example' },
         },
         'delivery-2',
         'workflow_run',
       );
 
+      // It re-reads the full CI state for the commit, not just this one run.
+      expect(getCommitCiState).toHaveBeenCalledWith('user-1', 'ticket-1', 'sha-1');
       expect(applyCiResult).toHaveBeenCalledWith('submission-1', {
         passed: true,
-        runUrl: 'https://github.com/example/actions/1',
+        runUrl: 'https://ci/all',
       });
     });
 
-    it('settles a failed workflow run with its conclusion', async () => {
+    it('settles as failed when any run for the commit failed', async () => {
+      getCommitCiState.mockResolvedValue({
+        state: 'failed',
+        runUrl: 'https://ci/tests',
+        conclusion: 'failure',
+      });
+
       await processGitHubWebhook(
         {
           action: 'completed',
-          workflow_run: { head_sha: 'sha-1', conclusion: 'failure', html_url: 'https://ci/1' },
+          workflow_run: { head_sha: 'sha-1', conclusion: 'success', html_url: 'https://ci/1' },
           repository: { full_name: 'Lab-Lynx/example' },
         },
         'delivery-8',
@@ -151,27 +165,28 @@ describe('webhook.service', () => {
 
       expect(applyCiResult).toHaveBeenCalledWith('submission-1', {
         passed: false,
-        runUrl: 'https://ci/1',
+        runUrl: 'https://ci/tests',
         conclusion: 'failure',
       });
     });
 
-    it('reports an unknown conclusion when GitHub sends none', async () => {
+    // #730: "Checks" passing first must not send work to review while "Tests" is
+    // still running. The event's own conclusion is 'success', but the commit has
+    // another run in flight, so nothing settles yet.
+    it('waits when another workflow for the commit is still running', async () => {
+      getCommitCiState.mockResolvedValue({ state: 'pending' });
+
       await processGitHubWebhook(
         {
           action: 'completed',
-          workflow_run: { head_sha: 'sha-1' },
+          workflow_run: { head_sha: 'sha-1', conclusion: 'success', html_url: 'https://ci/checks' },
           repository: { full_name: 'Lab-Lynx/example' },
         },
         'delivery-9',
         'workflow_run',
       );
 
-      expect(applyCiResult).toHaveBeenCalledWith('submission-1', {
-        passed: false,
-        runUrl: null,
-        conclusion: 'unknown',
-      });
+      expect(applyCiResult).not.toHaveBeenCalled();
     });
   });
 

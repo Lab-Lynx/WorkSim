@@ -2,6 +2,7 @@ import { Prisma, SubmissionStatus, WebhookProvider } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import logger from '../utils/logger.js';
 import { applyCiResult } from './submission-pipeline.js';
+import { getCommitCiState } from './github.service.js';
 import { chapaConfirmsPaidInFull, settleChapaPayment } from './payment-settlement.service.js';
 
 type ChapaPayload = {
@@ -70,17 +71,29 @@ export const processGitHubWebhook = async (
       ticket: { starterRepo: { fullName } },
       status: { in: [SubmissionStatus.awaiting_ci, SubmissionStatus.evaluating] },
     },
-    select: { id: true },
+    select: { id: true, ticketId: true, ticket: { select: { userId: true } } },
   });
   if (!submission) return;
 
-  const runUrl = run.html_url ?? null;
-  await applyCiResult(
-    submission.id,
-    run.conclusion === 'success'
-      ? { passed: true, runUrl }
-      : { passed: false, runUrl, conclusion: run.conclusion ?? 'unknown' },
-  );
+  // A commit can trigger more than one workflow — the React starter runs "Checks"
+  // and "Tests" as two separate workflows, so GitHub sends a separate
+  // workflow_run event for each. We must not settle on this one event's result:
+  // passing on the first to finish would send work to review even if the other
+  // workflow fails a moment later (#730). Re-read every run for the commit and
+  // settle only once they have all finished.
+  const ci = await getCommitCiState(submission.ticket.userId, submission.ticketId, run.head_sha);
+  if (ci.state === 'passed') {
+    await applyCiResult(submission.id, { passed: true, runUrl: ci.runUrl });
+  } else if (ci.state === 'failed') {
+    await applyCiResult(submission.id, {
+      passed: false,
+      runUrl: ci.runUrl,
+      conclusion: ci.conclusion,
+    });
+  }
+  // 'pending' or 'none': another workflow is still running, or GitHub has not
+  // listed the runs yet. Wait for the next completed event. If a webhook is
+  // lost, the submission view re-checks CI as a fallback.
 };
 
 export const logWebhookProcessingFailure = (provider: string, error: unknown): void => {
