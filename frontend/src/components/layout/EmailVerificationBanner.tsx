@@ -25,7 +25,7 @@ export function EmailVerificationBanner(): React.JSX.Element | null {
         type="button"
         onClick={() => void resend(user.email)}
         disabled={isPending || isCoolingDown}
-        className="rounded-full bg-brand-strong px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-strong/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        className="rounded-full bg-[#e07a4b] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#e07a4b]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
       >
         {isPending ? 'Sending…' : isCoolingDown ? `Resend in ${cooldownSeconds}s` : 'Resend email'}
       </button>
