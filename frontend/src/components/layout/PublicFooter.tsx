@@ -27,11 +27,11 @@ function GiantName() {
   return (
     <div
       aria-hidden
-      className="relative mt-4 overflow-hidden pt-12 text-white select-none sm:mt-6 sm:pt-16"
+      className="relative mt-4 pt-14 text-white select-none sm:mt-6 sm:pt-20"
     >
       {name('block w-full [clip-path:inset(52%_0_0_0)]')}
       {name(
-        'pointer-events-none absolute inset-x-0 bottom-0 block w-full opacity-90 blur-[12px] [clip-path:inset(-4rem_-4rem_48%_-4rem)] sm:blur-[18px]'
+        'pointer-events-none absolute inset-x-0 bottom-0 block w-full overflow-visible opacity-90 blur-[12px] [clip-path:inset(-6rem_-6rem_48%_-6rem)] sm:blur-[18px]'
       )}
     </div>
   );
@@ -39,7 +39,7 @@ function GiantName() {
 
 export function PublicFooter() {
   return (
-    <footer className="dark relative bg-[#09090B] px-6 pt-16 text-foreground">
+    <footer className="dark relative overflow-hidden bg-[#09090B] px-6 pt-16 text-foreground">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent_0%,rgba(145,92,38,0.28)_18%,rgba(195,126,52,0.6)_50%,rgba(145,92,38,0.28)_82%,transparent_100%)]"

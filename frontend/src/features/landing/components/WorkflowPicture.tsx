@@ -106,35 +106,116 @@ const PICTURES: Record<PictureName, () => React.JSX.Element> = {
       </span>
     </div>
   ),
-  result: () => (
-    <div className="relative h-44 w-64">
-      {['-rotate-12 -translate-x-16 opacity-50', 'rotate-12 translate-x-16 opacity-50', ''].map(
-        (place, page) => (
-          <div
-            key={page}
+  result: () => {
+    const Paper = ({ blurred = false }: { blurred?: boolean }) => (
+      <div className="relative h-48 w-38 rounded-[4px] border border-black/[0.08] bg-white p-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.04)] dark:border-white/10 dark:bg-card">
+        <div className="flex items-center gap-2.5">
+          <span className="size-7 shrink-0 rounded-[4px] bg-[#e5e5e7] dark:bg-foreground/15" />
+          <span className="flex-1 space-y-1.5">
+            <span className="block h-2 w-full rounded-full bg-[#e3e3e6] dark:bg-foreground/15" />
+            <span className="block h-2 w-3/4 rounded-full bg-[#e3e3e6] dark:bg-foreground/15" />
+          </span>
+        </div>
+        <div className="mt-3 space-y-1.5">
+          {['w-full', 'w-[86%]', 'w-full', 'w-full', 'w-[82%]', 'w-full', 'w-[88%]', 'w-[72%]', 'w-[54%]'].map(
+            (width, row) => (
+              <span
+                key={row}
+                className={cn(
+                  'block h-1.5 rounded-full bg-[#e6e6e9] dark:bg-foreground/12',
+                  width
+                )}
+              />
+            )
+          )}
+        </div>
+        <svg
+          viewBox="0 0 42 28"
+          fill="none"
+          className={cn(
+            'absolute right-2.5 bottom-2 h-6 w-8 text-[#4b4b50] dark:text-foreground/75',
+            blurred && 'opacity-70'
+          )}
+          aria-hidden
+        >
+          <path
+            d="M3 20C9 17 17 8 19 4C20 11 16 20 14 25C18 19 25 11 33 8C27 14 21 17 11 18"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    );
+
+    const CornerBrackets = ({ subtle = false }: { subtle?: boolean }) => (
+      <>
+        {[
+          '-top-1.5 -left-1.5 border-t border-l',
+          '-top-1.5 -right-1.5 border-t border-r',
+          '-bottom-1.5 -left-1.5 border-b border-l',
+          '-bottom-1.5 -right-1.5 border-b border-r',
+        ].map((pos) => (
+          <span
+            key={pos}
             className={cn(
-              'absolute inset-x-16 top-0 h-44 space-y-2.5 rounded-lg border border-border/60 bg-card p-4 shadow-md',
-              place
+              'pointer-events-none absolute size-2.5',
+              subtle
+                ? 'border-foreground/25'
+                : 'border-foreground/85 dark:border-white/85',
+              pos
             )}
-          >
-            <Line className={cn('h-2.5', page === 2 && 'bg-brand')} />
-            {[0, 1, 2, 3, 4, 5].map((row) => (
-              <Line key={row} className={row % 2 ? 'w-3/4' : 'w-full'} />
-            ))}
+          />
+        ))}
+      </>
+    );
+
+    return (
+      <div className="relative flex h-52 w-full max-w-[340px] items-center justify-center">
+        {/* Left blurred paper */}
+        <div className="pointer-events-none absolute -translate-x-28 -rotate-[9deg] scale-[0.9] opacity-65 blur-[2px]">
+          <div className="relative">
+            <CornerBrackets subtle />
+            <Paper blurred />
           </div>
-        )
-      )}
-    </div>
-  ),
+        </div>
+
+        {/* Right blurred paper */}
+        <div className="pointer-events-none absolute translate-x-28 rotate-[9deg] scale-[0.9] opacity-65 blur-[2px]">
+          <div className="relative">
+            <CornerBrackets subtle />
+            <Paper blurred />
+          </div>
+        </div>
+
+        {/* Center sharp paper with corner brackets and orange scan bar */}
+        <div className="relative z-10">
+          <CornerBrackets />
+          <Paper />
+          <span className="pointer-events-none absolute top-7 -left-2 -right-2 h-[7px] rounded-full bg-[#f16322] shadow-[0_6px_14px_rgba(241,99,34,0.5)]" />
+        </div>
+      </div>
+    );
+  },
 };
 
 /** Small drawings for the six steps. They repeat the text, so screen readers skip them. */
-export default function WorkflowPicture({ name }: { name: PictureName }) {
+export default function WorkflowPicture({
+  name,
+  wide = false,
+}: {
+  name: PictureName;
+  wide?: boolean;
+}) {
   const Picture = PICTURES[name];
   return (
     <div
       aria-hidden
-      className="flex h-full min-h-60 items-center justify-center overflow-hidden bg-muted/50 p-6 sm:p-8"
+      className={cn(
+        'flex h-64 items-center justify-center overflow-hidden bg-muted/50 p-6 sm:h-72 sm:p-8',
+        wide && 'md:h-full md:min-h-72'
+      )}
     >
       <Picture />
     </div>
