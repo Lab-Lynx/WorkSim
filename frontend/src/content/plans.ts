@@ -32,7 +32,7 @@ export const PLANS = [
     period: `for ${PASS_DAYS} days`,
     action: { label: 'Get the pass', to: ROUTES.BILLING },
     features: [
-      'New tickets every day, up to 3 finished a day',
+      'Up to 3 tickets a day; tickets repeat once you finish a track',
       'AI mentor with guided hints',
       'Feedback and a score for each ticket',
       'A certificate after 5 finished tickets with a good average',

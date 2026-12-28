@@ -8,7 +8,7 @@ export const PAYMENT_METHOD_NAMES: Record<PaymentMethod, string> = {
 };
 
 export const PLAN_FEATURES = [
-  'New tickets every day, up to 3 finished a day',
+  'Up to 3 tickets a day; tickets repeat once you finish a track',
   'AI mentor with guided hints',
   'Feedback on every submission, and a score on the second one',
   'A certificate you can share when you reach the goal',
