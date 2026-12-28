@@ -5,6 +5,9 @@ vi.stubGlobal('fetch', fetchMock);
 vi.stubEnv('GITHUB_REQUESTED_SCOPE', 'write:repo_hook');
 
 const { exchangeOAuthCode, createStarterRepository, revokeOAuthToken } = await import('../../src/integrations/github.js');
+// Read the resolved config so the revoke assertions match whatever client id/secret the
+// environment injects (local vs CI), rather than hardcoding one environment's values.
+const { env } = await import('../../src/config/env.js');
 
 const response = (body: unknown, ok = true): Response =>
   ({
@@ -232,9 +235,11 @@ describe('revokeOAuthToken', () => {
     await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
 
     // Revocation uses the OAuth App's own credentials, not the user token, and names the token to cancel.
-    const expectedBasic = Buffer.from('test_github_client_id:test_github_client_secret').toString('base64');
+    const expectedBasic = Buffer.from(
+      `${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`,
+    ).toString('base64');
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.github.com/applications/test_github_client_id/token',
+      `https://api.github.com/applications/${env.GITHUB_CLIENT_ID}/token`,
       expect.objectContaining({
         method: 'DELETE',
         headers: expect.objectContaining({ Authorization: `Basic ${expectedBasic}` }),
