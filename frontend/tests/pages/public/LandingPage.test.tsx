@@ -49,9 +49,18 @@ describe('LandingPage', () => {
     show();
     expect(screen.getByText('[ 06 ]')).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Example ticket' })).toHaveTextContent(
-      'Shared cart across components'
+      'Add pagination to the activity feed'
     );
-    for (const name of ['React', 'Node.js', 'Django'])
+    for (const name of [
+      'Automated Evaluation',
+      'AI Mentor Guidance',
+      'GitHub Workflow',
+      'Real-World Tickets',
+      'Certificate',
+      'React',
+      'Node.js',
+      'Django',
+    ])
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();
   });
 });
