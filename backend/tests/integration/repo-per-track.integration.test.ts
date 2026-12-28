@@ -276,8 +276,12 @@ describeDb('one repository for each track', () => {
       );
     await hook('react');
     expect(applyCiResult).not.toHaveBeenCalled();
+
+    // The webhook settles from the full CI state of the commit, not this one run.
+    github.getCommitCiState.mockResolvedValue({ state: 'passed', runUrl: 'run' });
     await hook('django');
     expect(applyCiResult).toHaveBeenCalledTimes(1);
+    expect(applyCiResult).toHaveBeenCalledWith(expect.any(String), { passed: true, runUrl: 'run' });
   });
 
   it('12 slow creates do not block the rest of the API', async () => {
