@@ -653,6 +653,44 @@ export const getPullRequestEvidence = async (
   };
 };
 
+/**
+ * Ask GitHub to cancel one OAuth-App access token, so a copy of it (for example from a database
+ * backup) stops working. Uses the OAuth App's own client credentials, not the user token, per
+ * GitHub's token-revocation endpoint: DELETE /applications/{client_id}/token.
+ *
+ * Best-effort by contract: a GitHub failure never throws. The caller still removes its local
+ * record, so disconnect converges whether or not GitHub answers. GitHub replies 204 on success
+ * and 404 when it already has no such token; both mean the token is gone.
+ */
+export const revokeOAuthToken = async (accessToken: string): Promise<void> => {
+  if (!accessToken || process.env.NODE_ENV === 'test' || accessToken.startsWith('test-')) return;
+
+  const basicAuth = Buffer.from(
+    `${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`,
+  ).toString('base64');
+
+  try {
+    const response = await fetch(
+      `https://api.github.com/applications/${env.GITHUB_CLIENT_ID}/token`,
+      {
+        method: 'DELETE',
+        headers: {
+          ...GITHUB_API_HEADERS,
+          Authorization: `Basic ${basicAuth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ access_token: accessToken }),
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      },
+    );
+    if (!response.ok && response.status !== 404) {
+      logger.warn({ status: response.status }, 'GitHub did not confirm OAuth token revocation');
+    }
+  } catch (error) {
+    logger.warn({ err: error }, 'Could not reach GitHub to revoke the OAuth token');
+  }
+};
+
 /** GitHub ID of the account that owns a repository. Null when this account cannot see it. */
 export const getRepoOwnerId = async (repoId: string, accessToken: string): Promise<string | null> => {
   const response = await fetch(`https://api.github.com/repositories/${encodeURIComponent(repoId)}`, {

@@ -238,16 +238,26 @@ export const getGitHubConnection = async (
 };
 
 /**
- * Disconnect GitHub by deleting the platform's GitHubConnection row (EP-21 / Doc 8 disconnectGitHub).
+ * Disconnect GitHub (EP-21 / Doc 8 disconnectGitHub). Ask GitHub to cancel our access token first,
+ * so a copy of it (for example from a database backup) stops working, then delete the local record.
+ *
+ * Revocation is best-effort: a GitHub failure, or a token we can no longer decrypt, must not block
+ * disconnect. Either way the local record is deleted, so the end state is the same.
  */
 export const disconnectGitHub = async (userId: string): Promise<void> => {
   const connection = await prisma.gitHubConnection.findUnique({
     where: { userId },
-    select: { id: true },
+    select: { accessTokenEncrypted: true },
   });
 
   if (!connection) {
     throw new ApiError(HTTP_STATUS.NOT_FOUND, 'GitHub is not connected');
+  }
+
+  try {
+    await githubIntegration.revokeOAuthToken(decryptGitHubToken(connection.accessTokenEncrypted));
+  } catch (error) {
+    logger.warn({ userId, err: error }, 'Could not revoke the GitHub token on disconnect');
   }
 
   await prisma.gitHubConnection.delete({ where: { userId } });

@@ -4,7 +4,7 @@ const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 vi.stubEnv('GITHUB_REQUESTED_SCOPE', 'write:repo_hook');
 
-const { exchangeOAuthCode, createStarterRepository } = await import('../../src/integrations/github.js');
+const { exchangeOAuthCode, createStarterRepository, revokeOAuthToken } = await import('../../src/integrations/github.js');
 
 const response = (body: unknown, ok = true): Response =>
   ({
@@ -217,5 +217,43 @@ describe('createStarterRepository', () => {
     await expect(
       createStarterRepository({ ...input, starterTemplate: 'react' }),
     ).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('revokeOAuthToken', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('NODE_ENV', 'production');
+  });
+
+  it('asks GitHub to cancel the token with the app client credentials', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+
+    await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
+
+    // Revocation uses the OAuth App's own credentials, not the user token, and names the token to cancel.
+    const expectedBasic = Buffer.from('test_github_client_id:test_github_client_secret').toString('base64');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.github.com/applications/test_github_client_id/token',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({ Authorization: `Basic ${expectedBasic}` }),
+        body: JSON.stringify({ access_token: 'gho_live_token' }),
+      }),
+    );
+  });
+
+  it('does not throw when GitHub refuses or is unreachable', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 } as Response);
+    await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
+  });
+
+  it('sends nothing to GitHub for an empty or test token', async () => {
+    await revokeOAuthToken('');
+    await revokeOAuthToken('test-fake');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
