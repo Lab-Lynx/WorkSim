@@ -25,13 +25,21 @@ describe('github.controller', () => {
   });
 
   describe('connect', () => {
-    it('returns an authorization URL with standard SuccessResponse for authenticated user', async () => {
-      createGitHubAuthorization.mockResolvedValue('https://github.com/login/oauth/authorize?state=x');
-      const response = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    it('returns an authorization URL and sets the browser-binding cookie for authenticated user', async () => {
+      createGitHubAuthorization.mockResolvedValue({
+        authorizeUrl: 'https://github.com/login/oauth/authorize?state=x',
+        state: 'x',
+      });
+      const response = { status: vi.fn().mockReturnThis(), json: vi.fn(), cookie: vi.fn() };
 
       await connect({ user: { id: 'user-1' } } as never, response as never, vi.fn());
 
       expect(createGitHubAuthorization).toHaveBeenCalledWith('user-1');
+      expect(response.cookie).toHaveBeenCalledWith(
+        'githubConnectState',
+        'x',
+        expect.objectContaining({ httpOnly: true, path: '/api/v1/github' }),
+      );
       expect(response.status).toHaveBeenCalledWith(200);
       expect(response.json).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -44,19 +52,20 @@ describe('github.controller', () => {
   });
 
   describe('callback', () => {
-    it('redirects callback results without exposing provider errors', async () => {
+    it('passes the browser-binding cookie through and clears it, then redirects', async () => {
       completeGitHubAuthorization.mockResolvedValue(
         'http://localhost:5173/github?github=error&reason=state_invalid',
       );
-      const response = { redirect: vi.fn() };
+      const response = { redirect: vi.fn(), clearCookie: vi.fn() };
 
       await callback(
-        { query: { state: 'state', code: 'code' } } as never,
+        { query: { state: 'state', code: 'code' }, cookies: { githubConnectState: 'state' } } as never,
         response as never,
         vi.fn(),
       );
 
-      expect(completeGitHubAuthorization).toHaveBeenCalledWith('state', 'code', undefined);
+      expect(completeGitHubAuthorization).toHaveBeenCalledWith('state', 'code', undefined, 'state');
+      expect(response.clearCookie).toHaveBeenCalledWith('githubConnectState', expect.any(Object));
       expect(response.redirect).toHaveBeenCalledWith(
         'http://localhost:5173/github?github=error&reason=state_invalid',
       );
