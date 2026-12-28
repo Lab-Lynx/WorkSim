@@ -55,7 +55,7 @@ export function SocialSignIn() {
           key={provider}
           href={getApiUrl(`/auth/social/${provider}${query}`)}
           aria-label={`Continue with ${PROVIDERS[provider].label}`}
-          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-[10px] border border-border bg-white text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-card"
         >
           {PROVIDERS[provider].icon}
           {PROVIDERS[provider].label}

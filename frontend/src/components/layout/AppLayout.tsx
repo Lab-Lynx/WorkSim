@@ -189,7 +189,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="flex h-svh flex-col overflow-hidden overscroll-none bg-sidebar text-foreground">
-      <div className="z-40 flex w-full shrink-0 flex-col">
+      <div className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col gap-2 sm:left-auto sm:w-96">
         <EmailVerificationBanner />
         <SubscriptionBanner />
       </div>

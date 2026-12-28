@@ -15,13 +15,17 @@ const labels: Record<SetupStepKey, string> = {
 };
 const keys = Object.keys(labels) as SetupStepKey[];
 
-function progressAt(key: SetupStepKey, status: SetupStepStatus = 'todo'): SetupProgress {
+function progressAt(
+  key: SetupStepKey,
+  status: SetupStepStatus = 'todo',
+  githubDetail: string | null = 'Connected as @kira07sj'
+): SetupProgress {
   const index = keys.indexOf(key);
   return {
     steps: keys.map((stepKey, i) => ({
       key: stepKey,
       label: labels[stepKey],
-      detail: null,
+      detail: stepKey === 'connect_github' && i < index ? githubDetail : null,
       status: i < index ? 'done' : i === index ? status : 'todo',
     })),
     nextStep: status === 'todo' ? key : null,
@@ -35,7 +39,7 @@ function progressAt(key: SetupStepKey, status: SetupStepStatus = 'todo'): SetupP
 function renderPanel(progress: SetupProgress) {
   const onRetry = vi.fn();
   const onGetTicket = vi.fn();
-  render(
+  const utils = render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <SetupPanel
@@ -46,7 +50,7 @@ function renderPanel(progress: SetupProgress) {
       </MemoryRouter>
     </QueryClientProvider>
   );
-  return { onRetry, onGetTicket };
+  return { onRetry, onGetTicket, ...utils };
 }
 
 describe('SetupPanel', () => {
@@ -55,7 +59,7 @@ describe('SetupPanel', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows only the current step, and marks it in the list', () => {
+  it('starts with email verification as step 1/4', () => {
     renderPanel(progressAt('verify_email'));
 
     expect(screen.getByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
@@ -63,11 +67,10 @@ describe('SetupPanel', () => {
       'href',
       '/settings'
     );
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText('1/4')).toBeInTheDocument();
   });
 
-  it('goes to GitHub from the connect step', async () => {
+  it('goes to GitHub from the connect step (2/4)', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign });
     vi.spyOn(client, 'apiRequest').mockResolvedValue({
@@ -76,6 +79,9 @@ describe('SetupPanel', () => {
       data: { authorizeUrl: 'https://github.com/login/oauth/authorize?x=1' },
     });
     renderPanel(progressAt('connect_github'));
+
+    expect(screen.getByRole('heading', { name: 'Get Started' })).toBeInTheDocument();
+    expect(screen.getByText('2/4')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Connect GitHub' }));
 
@@ -95,39 +101,55 @@ describe('SetupPanel', () => {
     expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeEnabled();
   });
 
-  it('creates the repository for the chosen track', async () => {
+  it('shows GitHub Connected confirmation before track selection and creates the repo', async () => {
     const api = vi.spyOn(client, 'apiRequest').mockResolvedValue({
       statusCode: 201,
       message: 'OK',
-      data: { repo: { fullName: 'a/b', starterTemplate: 'django', defaultBranch: 'main' } },
+      data: { repo: { fullName: 'kira07sj/work-simulator', starterTemplate: 'django', defaultBranch: 'main' } },
     });
     renderPanel(progressAt('create_repo'));
 
+    expect(screen.getByRole('heading', { name: 'GitHub Connected' })).toBeInTheDocument();
+    expect(screen.getByText('@kira07sj')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(screen.getByRole('heading', { name: 'Choose Track' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create a repo' })).toBeDisabled();
+
     fireEvent.click(screen.getByLabelText(/django/i));
-    fireEvent.click(screen.getByRole('button', { name: 'Create repository' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create backend repo' }));
 
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith('POST', '/github/repo', {
         body: { starterTemplate: 'django', repoName: 'work-simulator' },
       })
     );
+
+    expect(await screen.findByRole('heading', { name: 'Repo is created' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Link to repo' })).toHaveAttribute(
+      'href',
+      'https://github.com/kira07sj/work-simulator'
+    );
   });
 
-  it('keeps the form and shows the message when the repository is not created', async () => {
+  it('keeps the selected track and shows the error when the repository is not created', async () => {
     vi.spyOn(client, 'apiRequest').mockRejectedValue(new ApiError(409, 'Name is taken', 'api'));
     renderPanel(progressAt('create_repo'));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     fireEvent.click(screen.getByLabelText(/react/i));
-    fireEvent.click(screen.getByRole('button', { name: 'Create repository' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create frontend repo' }));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByLabelText(/react/i)).toBeChecked();
   });
 
-  it('gets the first ticket in the last step', () => {
+  it('gets the first ticket in the last step (4/4)', () => {
     const { onGetTicket } = renderPanel(progressAt('get_ticket'));
 
     expect(screen.getByRole('heading', { name: 'Your workspace is ready' })).toBeInTheDocument();
+    expect(screen.getByText('4/4')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Get your first ticket' }));
     expect(onGetTicket).toHaveBeenCalledOnce();
   });

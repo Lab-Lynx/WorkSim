@@ -9,7 +9,7 @@ export function AuthHeading({ title, children }: { title: string; children?: Rea
     <div className="mb-6">
       <h1
         tabIndex={-1}
-        className="text-2xl font-semibold tracking-tight text-foreground outline-none"
+        className="text-[1.75rem] font-bold tracking-tight text-foreground outline-none"
       >
         {title}
       </h1>
@@ -19,7 +19,7 @@ export function AuthHeading({ title, children }: { title: string; children?: Rea
 }
 
 const PRIMARY =
-  'h-11 w-full rounded-lg bg-[#e07a4b] text-white hover:bg-[#e07a4b]/90 focus-visible:ring-2 focus-visible:ring-ring';
+  'h-11 w-full rounded-xl bg-[#e07a4b] text-sm font-medium text-white hover:bg-[#e07a4b]/90 focus-visible:ring-2 focus-visible:ring-ring';
 
 export function AuthSubmitButton({ className, ...props }: SubmitButtonProps) {
   return <SubmitButton {...props} className={cn(PRIMARY, className)} />;
@@ -46,7 +46,7 @@ export function AuthSwitch({
   children: ReactNode;
 }) {
   return (
-    <p className="mt-6 text-sm text-muted-foreground">
+    <p className="mt-6 text-center text-[13px] text-muted-foreground">
       {text}{' '}
       <Link
         to={to}
