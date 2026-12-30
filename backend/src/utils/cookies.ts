@@ -113,3 +113,28 @@ export const takeSocialFlowCookie = (
       }
     : null;
 };
+
+const GITHUB_CONNECT_TTL_MS = 10 * 60 * 1000;
+const GITHUB_CONNECT_COOKIE = 'githubConnectState';
+// Same cross-site rules as the auth cookies: /connect is an XHR, and in production the frontend and
+// API are on different domains, so the connect cookie must survive the same round-trip those do.
+// Scoped to the GitHub routes the callback redirect lands on.
+const githubConnectCookieOptions: CookieOptions = {
+  ...baseCookieOptions,
+  path: '/api/v1/github',
+};
+
+/** Binds the connect flow to the browser that started it, so only that browser can finish it. */
+export const setGitHubConnectCookie = (res: Response, state: string): void => {
+  res.cookie(GITHUB_CONNECT_COOKIE, state, {
+    ...githubConnectCookieOptions,
+    maxAge: GITHUB_CONNECT_TTL_MS,
+  });
+};
+
+/** Reads the browser-bound connect state and removes it, so each link finishes once. */
+export const takeGitHubConnectCookie = (req: Request, res: Response): string | undefined => {
+  res.clearCookie(GITHUB_CONNECT_COOKIE, githubConnectCookieOptions);
+  const value = req.cookies?.[GITHUB_CONNECT_COOKIE];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+};

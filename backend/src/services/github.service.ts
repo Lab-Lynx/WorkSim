@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { Prisma, type StarterRepo, type StarterTemplate } from '@prisma/client';
@@ -53,7 +53,16 @@ const frontendOAuthRedirect = (status: 'connected' | 'error', reason?: string): 
   return url.toString();
 };
 
-export const createGitHubAuthorization = async (userId: string): Promise<string> => {
+/** Constant-time equality, so the browser-bound state leaks nothing through comparison timing. */
+const sameState = (expected: string, received: string): boolean => {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(received);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+export const createGitHubAuthorization = async (
+  userId: string,
+): Promise<{ authorizeUrl: string; state: string }> => {
   const state = randomBytes(32).toString('base64url');
   await prisma.gitHubOAuthState.create({
     data: {
@@ -74,16 +83,23 @@ export const createGitHubAuthorization = async (userId: string): Promise<string>
       .join(' '),
   );
   url.searchParams.set('state', state);
-  return url.toString();
+  return { authorizeUrl: url.toString(), state };
 };
 
 export const completeGitHubAuthorization = async (
   state: string | undefined,
   code: string | undefined,
-  githubError?: string,
+  githubError: string | undefined,
+  browserState: string | undefined,
 ): Promise<string> => {
   if (githubError === 'access_denied') return frontendOAuthRedirect('error', 'access_denied');
   if (!state || !code) return frontendOAuthRedirect('error', 'state_invalid');
+  // The browser that finishes must be the one that started: it alone holds the connect cookie. A
+  // forwarded authorize link carries the URL state but not the cookie, so it cannot bind the
+  // finisher's GitHub to the initiator's account.
+  if (!browserState || !sameState(browserState, state)) {
+    return frontendOAuthRedirect('error', 'state_invalid');
+  }
   const claimed = await prisma.gitHubOAuthState.updateMany({
     where: {
       stateHash: hashToken(state),

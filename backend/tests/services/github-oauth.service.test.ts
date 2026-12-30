@@ -45,13 +45,49 @@ describe('github OAuth service', () => {
   });
 
   it('says when the user pressed Cancel on GitHub', async () => {
-    await expect(completeGitHubAuthorization('state', undefined, 'access_denied')).resolves.toContain(
-      'reason=access_denied',
-    );
-    await expect(completeGitHubAuthorization('state', undefined, '<raw>')).resolves.toContain(
-      'reason=state_invalid',
-    );
+    await expect(
+      completeGitHubAuthorization('state', undefined, 'access_denied', 'state'),
+    ).resolves.toContain('reason=access_denied');
+    await expect(
+      completeGitHubAuthorization('state', undefined, '<raw>', 'state'),
+    ).resolves.toContain('reason=state_invalid');
     expect(connectionUpsert).not.toHaveBeenCalled();
+  });
+
+  describe('browser binding (same browser must finish the connect)', () => {
+    beforeEach(() => {
+      exchangeOAuthCode.mockResolvedValue({
+        accessToken: 'gho_secret',
+        scope: 'repo',
+        githubUserId: '123',
+        githubLogin: 'octocat',
+      });
+    });
+
+    it('refuses a finisher whose browser never started the flow', async () => {
+      await expect(
+        completeGitHubAuthorization('state', 'code', undefined, undefined),
+      ).resolves.toContain('reason=state_invalid');
+      expect(stateUpdateMany).not.toHaveBeenCalled();
+      expect(exchangeOAuthCode).not.toHaveBeenCalled();
+      expect(connectionUpsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the browser cookie does not match the authorize state', async () => {
+      await expect(
+        completeGitHubAuthorization('state', 'code', undefined, 'another-browsers-state'),
+      ).resolves.toContain('reason=state_invalid');
+      expect(stateUpdateMany).not.toHaveBeenCalled();
+      expect(exchangeOAuthCode).not.toHaveBeenCalled();
+      expect(connectionUpsert).not.toHaveBeenCalled();
+    });
+
+    it('attaches the connection when the browser binding matches', async () => {
+      await expect(
+        completeGitHubAuthorization('state', 'code', undefined, 'state'),
+      ).resolves.toContain('github=connected');
+      expect(connectionUpsert).toHaveBeenCalled();
+    });
   });
 
   describe('when the user already has a starter repository', () => {
@@ -66,48 +102,49 @@ describe('github OAuth service', () => {
     });
 
     it('accepts the owner of the repository without another call to GitHub', async () => {
-      await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain('github=connected');
+      await expect(completeGitHubAuthorization('state', 'code', undefined, 'state')).resolves.toContain('github=connected');
       expect(getRepoOwnerId).not.toHaveBeenCalled();
     });
 
     it('accepts the owner after they changed their GitHub name', async () => {
       starterRepoFindFirst.mockResolvedValue({ fullName: 'old-name/starter', githubRepoId: '55' });
       getRepoOwnerId.mockResolvedValue('123');
-      await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain('github=connected');
+      await expect(completeGitHubAuthorization('state', 'code', undefined, 'state')).resolves.toContain('github=connected');
       expect(getRepoOwnerId).toHaveBeenCalledWith('55', 'gho_secret');
     });
 
     it.each(['999', null])('refuses another account and saves nothing (owner %s)', async (owner) => {
       starterRepoFindFirst.mockResolvedValue({ fullName: 'ada/starter', githubRepoId: '55' });
       getRepoOwnerId.mockResolvedValue(owner);
-      await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain('reason=account_mismatch');
+      await expect(completeGitHubAuthorization('state', 'code', undefined, 'state')).resolves.toContain('reason=account_mismatch');
       expect(connectionUpsert).not.toHaveBeenCalled();
     });
   });
 
   it('creates a state-bound authorization URL without exposing the stored hash', async () => {
-    const url = await createGitHubAuthorization('user-1');
-    const parsed = new URL(url);
+    const { authorizeUrl, state } = await createGitHubAuthorization('user-1');
+    const parsed = new URL(authorizeUrl);
 
     expect(parsed.origin).toBe('https://github.com');
     expect(parsed.pathname).toBe('/login/oauth/authorize');
+    expect(parsed.searchParams.get('state')).toBe(state);
     expect(parsed.searchParams.get('state')).toHaveLength(43);
     expect(stateCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           userId: 'user-1',
-          stateHash: expect.not.stringMatching(parsed.searchParams.get('state') as string),
+          stateHash: expect.not.stringMatching(state),
         }),
       }),
     );
   });
 
   it('soft-fails missing or replayed state without exchanging a code', async () => {
-    await expect(completeGitHubAuthorization(undefined, 'code')).resolves.toContain(
+    await expect(completeGitHubAuthorization(undefined, 'code', undefined, 'state')).resolves.toContain(
       'github=error',
     );
     stateUpdateMany.mockResolvedValue({ count: 0 });
-    await expect(completeGitHubAuthorization('replayed', 'code')).resolves.toContain(
+    await expect(completeGitHubAuthorization('replayed', 'code', undefined, 'replayed')).resolves.toContain(
       'reason=state_invalid',
     );
     expect(exchangeOAuthCode).not.toHaveBeenCalled();
@@ -122,7 +159,7 @@ describe('github OAuth service', () => {
     const { GitHubOAuthRejectedError } = await import('../../src/integrations/github.js');
     exchangeOAuthCode.mockRejectedValue(new GitHubOAuthRejectedError(githubError));
 
-    await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain(
+    await expect(completeGitHubAuthorization('state', 'code', undefined, 'state')).resolves.toContain(
       `reason=${reason}`,
     );
   });
@@ -135,7 +172,7 @@ describe('github OAuth service', () => {
       githubLogin: 'octocat',
     });
 
-    await expect(completeGitHubAuthorization('state', 'code')).resolves.toContain(
+    await expect(completeGitHubAuthorization('state', 'code', undefined, 'state')).resolves.toContain(
       'github=connected',
     );
     expect(connectionUpsert).toHaveBeenCalledWith({

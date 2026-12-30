@@ -5,21 +5,25 @@ import { AuthRequest } from '../types/index.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { SuccessResponse } from '../utils/ApiResponse.js';
 import * as githubService from '../services/github.service.js';
+import { setGitHubConnectCookie, takeGitHubConnectCookie } from '../utils/cookies.js';
 import type { StarterTemplate } from '@prisma/client';
 
 export const connect = asyncHandler(async (req: AuthRequest, res: Response) => {
   if (!req.user) throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Not authenticated');
-  const authorizeUrl = await githubService.createGitHubAuthorization(req.user.id);
+  const { authorizeUrl, state } = await githubService.createGitHubAuthorization(req.user.id);
+  setGitHubConnectCookie(res, state);
   res.status(HTTP_STATUS.OK).json(
     new SuccessResponse(HTTP_STATUS.OK, 'GitHub authorization URL generated', { authorizeUrl }),
   );
 });
 
 export const callback = asyncHandler(async (req: Request, res: Response) => {
+  const browserState = takeGitHubConnectCookie(req, res);
   const redirectUrl = await githubService.completeGitHubAuthorization(
     typeof req.query.state === 'string' ? req.query.state : undefined,
     typeof req.query.code === 'string' ? req.query.code : undefined,
     typeof req.query.error === 'string' ? req.query.error : undefined,
+    browserState,
   );
   res.redirect(redirectUrl);
 });
