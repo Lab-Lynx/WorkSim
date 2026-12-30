@@ -1,6 +1,15 @@
 /** Tickets a user may be assigned before a paid subscription is required. */
 export const FREE_TICKET_LIMIT = 3;
 
+/**
+ * Password length policy, shared by every flow that sets a password (register,
+ * reset, change). One source of truth so the minimum cannot drift between flows.
+ */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 72;
+export const PASSWORD_MIN_MESSAGE = `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
+export const PASSWORD_MAX_MESSAGE = `Password must be at most ${PASSWORD_MAX_LENGTH} characters`;
+
 /** Requests wait for the email provider, so a slow provider must not hold them. */
 export const EMAIL_TIMEOUT_MS = 10 * 1000;
 

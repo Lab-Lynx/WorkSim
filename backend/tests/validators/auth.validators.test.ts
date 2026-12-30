@@ -282,14 +282,14 @@ describe('auth.validators (Doc 7 §7.2.4; Doc 8 §8.14; Doc 9 §9.3.5)', () => {
       }
     });
 
-    it('rejects newPassword under 8 characters with exact message "Password must be at least 8 characters"', async () => {
+    it('rejects newPassword under 12 characters with exact message "Password must be at least 12 characters"', async () => {
       const shortPass = changePasswordSchema.safeParse({
         body: { currentPassword: 'oldPassword123', newPassword: 'short12' },
       });
       expect(shortPass.success).toBe(false);
       if (!shortPass.success) {
         const issue = shortPass.error.issues.find((i) => i.path.includes('newPassword'));
-        expect(issue?.message).toBe('Password must be at least 8 characters');
+        expect(issue?.message).toBe('Password must be at least 12 characters');
       }
     });
 
