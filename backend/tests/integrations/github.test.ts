@@ -4,7 +4,10 @@ const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 vi.stubEnv('GITHUB_REQUESTED_SCOPE', 'write:repo_hook');
 
-const { exchangeOAuthCode, createStarterRepository } = await import('../../src/integrations/github.js');
+const { exchangeOAuthCode, createStarterRepository, revokeOAuthToken } = await import('../../src/integrations/github.js');
+// Read the resolved config so the revoke assertions match whatever client id/secret the
+// environment injects (local vs CI), rather than hardcoding one environment's values.
+const { env } = await import('../../src/config/env.js');
 
 const response = (body: unknown, ok = true): Response =>
   ({
@@ -217,5 +220,45 @@ describe('createStarterRepository', () => {
     await expect(
       createStarterRepository({ ...input, starterTemplate: 'react' }),
     ).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('revokeOAuthToken', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('NODE_ENV', 'production');
+  });
+
+  it('asks GitHub to cancel the token with the app client credentials', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 204 } as Response);
+
+    await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
+
+    // Revocation uses the OAuth App's own credentials, not the user token, and names the token to cancel.
+    const expectedBasic = Buffer.from(
+      `${env.GITHUB_CLIENT_ID}:${env.GITHUB_CLIENT_SECRET}`,
+    ).toString('base64');
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://api.github.com/applications/${env.GITHUB_CLIENT_ID}/token`,
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({ Authorization: `Basic ${expectedBasic}` }),
+        body: JSON.stringify({ access_token: 'gho_live_token' }),
+      }),
+    );
+  });
+
+  it('does not throw when GitHub refuses or is unreachable', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('network down'));
+    await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 } as Response);
+    await expect(revokeOAuthToken('gho_live_token')).resolves.toBeUndefined();
+  });
+
+  it('sends nothing to GitHub for an empty or test token', async () => {
+    await revokeOAuthToken('');
+    await revokeOAuthToken('test-fake');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
