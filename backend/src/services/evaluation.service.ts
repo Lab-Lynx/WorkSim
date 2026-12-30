@@ -238,7 +238,9 @@ export async function evaluateSubmission(submissionId: string): Promise<Evaluati
   const commits = rawEvidence?.commits as Array<{ message: string; sha?: string } | string> | undefined;
 
   const communicationBreakdown = calculateCommunicationScore(
-    evaluatorOutput.communication ?? {},
+    // The model's communication sub-scores and its student-facing tips arrive as separate fields on
+    // the evaluator output; forward both so the tips survive into the persisted breakdown (FR-87).
+    { ...(evaluatorOutput.communication ?? {}), tips: evaluatorOutput.tips },
     {
       attempt: submission.attempt as 1 | 2,
       prDescription,

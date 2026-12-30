@@ -792,6 +792,52 @@ describe('evaluation.service (Doc 8 §8.10, Doc 9 §9.2.12)', () => {
         }),
       );
     });
+
+    it('evaluateSubmission carries the model communication tips into the saved communicationBreakdown (FR-87; regression: tips were parsed but dropped before persistence)', async () => {
+      const submissionWithEvidence = {
+        ...sampleSubmissionAttempt2,
+        evidence: {
+          prTitle: 'fix: lock timeout',
+          prDescription: 'A thorough description of how exponential backoff was added to locks.',
+          commits: [{ message: 'fix: handle contention with backoff' }],
+        },
+      };
+
+      submissionFindUnique.mockResolvedValueOnce({
+        ...submissionWithEvidence,
+        ticket: sampleTicket,
+      });
+      mentorMessageFindMany.mockResolvedValueOnce(sampleTranscript);
+
+      // The model authored two actionable tips alongside the sub-scores.
+      callEvaluatorModel.mockResolvedValueOnce({
+        feedback: 'Solid final submission.',
+        scores: {
+          requirementsMet: 90,
+          correctnessTests: 95,
+          codeQuality: 85,
+          problemSolving: 80,
+        },
+        communication: {
+          mentorQuestions: 85,
+          prAndCommits: 80,
+          responseToFeedback: 90,
+        },
+        tips: ['Ask one sharper question up front', 'Write a PR summary a reviewer can skim'],
+      });
+
+      evaluationCreate.mockResolvedValueOnce({ id: 'eval-tips' } as unknown as Evaluation);
+
+      await evaluateSubmission(submissionWithEvidence.id);
+
+      // The student only ever sees what is persisted; the model's tips must survive into the
+      // communicationBreakdown handed to prisma.evaluation.create.
+      const savedBreakdown = evaluationCreate.mock.calls[0][0].data.communicationBreakdown;
+      expect(savedBreakdown.tips).toEqual([
+        'Ask one sharper question up front',
+        'Write a PR summary a reviewer can skim',
+      ]);
+    });
   });
 
   describe('prompt-injection defense: a flagged final submission is never auto-passed (H1, security review §2)', () => {
