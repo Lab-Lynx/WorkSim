@@ -1,15 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { seedFiveCompletedTicketsUser } from '../helpers/seeds.js';
+import { seedCertifiableUser } from '../helpers/seeds.js';
 import { logIn, newWindow } from '../helpers/session.js';
 
 test.describe('TC-159: Certificate', () => {
   test('claim it, then open the public page without an account', async ({ browser }) => {
-    const student = await seedFiveCompletedTicketsUser();
+    const student = await seedCertifiableUser();
     const page = await newWindow(browser);
     await logIn(page, student);
 
     await page.goto('/certificate');
-    await expect(page.getByText('5 of 5')).toBeVisible();
+    await expect(page.getByText('10 of 10')).toBeVisible();
     await page.getByRole('button', { name: 'Claim your certificate' }).click();
     await page.getByLabel('Name on the certificate').fill('Abeba Tesfaye');
     await page.getByRole('button', { name: 'Claim certificate' }).click();
