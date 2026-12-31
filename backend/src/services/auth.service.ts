@@ -6,6 +6,8 @@ import { env } from '../config/env.js';
 import ApiError, { API_ERROR_CODES } from '../utils/ApiError.js';
 import {
   HTTP_STATUS,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MIN_MESSAGE,
   VERIFICATION_EMAIL_WAIT_MS,
   VERIFICATION_EMAILS_PER_DAY,
 } from '../constants/index.js';
@@ -388,8 +390,8 @@ export const requestPasswordReset = async (email: string): Promise<void> => {
 };
 
 export const resetPassword = async (rawToken: string, newPassword: string): Promise<void> => {
-  if (!newPassword || newPassword.length < 8) {
-    throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Password must be at least 8 characters');
+  if (!newPassword || newPassword.length < PASSWORD_MIN_LENGTH) {
+    throw new ApiError(HTTP_STATUS.BAD_REQUEST, PASSWORD_MIN_MESSAGE);
   }
 
   const tokenHash = hashToken(rawToken);
@@ -446,8 +448,8 @@ export const changePassword = async (
   currentPassword: string,
   newPassword: string,
 ): Promise<void> => {
-  if (!newPassword || newPassword.length < 8) {
-    throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Password must be at least 8 characters');
+  if (!newPassword || newPassword.length < PASSWORD_MIN_LENGTH) {
+    throw new ApiError(HTTP_STATUS.BAD_REQUEST, PASSWORD_MIN_MESSAGE);
   }
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
