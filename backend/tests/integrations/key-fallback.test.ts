@@ -362,4 +362,69 @@ describe('AI provider API key fallback', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('GLM evaluator provider (AI_EVALUATOR_PROVIDER=glm)', () => {
+    const withGlm = async (run: () => Promise<void>) => {
+      const prev = {
+        provider: env.AI_EVALUATOR_PROVIDER,
+        key: env.GLM_API_KEY,
+        key2: env.GLM_API_KEY_2,
+        model: env.GLM_MODEL,
+        url: env.GLM_BASE_URL,
+      };
+      env.AI_EVALUATOR_PROVIDER = 'glm';
+      env.GLM_API_KEY = 'glm-1';
+      env.GLM_MODEL = 'glm-4.5-flash';
+      env.GLM_BASE_URL = 'https://api.z.ai/api/paas/v4/chat/completions';
+      try {
+        await run();
+      } finally {
+        env.AI_EVALUATOR_PROVIDER = prev.provider;
+        env.GLM_API_KEY = prev.key as never;
+        env.GLM_API_KEY_2 = prev.key2 as never;
+        env.GLM_MODEL = prev.model;
+        env.GLM_BASE_URL = prev.url;
+      }
+    };
+
+    it('sends evaluation to the GLM endpoint with the GLM key and model', async () => {
+      await withGlm(async () => {
+        const fetchMock = vi.fn().mockResolvedValue(groqFeedback());
+        globalThis.fetch = fetchMock;
+
+        await expect(callEvaluatorModel(evaluationInput)).resolves.toEqual({
+          feedback: 'Looks fine',
+          scores: null,
+        });
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('https://api.z.ai/api/paas/v4/chat/completions');
+        expect((init.headers as Record<string, string>).Authorization).toBe('Bearer glm-1');
+        expect(JSON.parse(init.body as string).model).toBe('glm-4.5-flash');
+      });
+    });
+
+    it('fails over among GLM keys, never to the Groq key', async () => {
+      await withGlm(async () => {
+        env.GLM_API_KEY_2 = 'glm-2';
+        const fetchMock = vi
+          .fn()
+          .mockResolvedValueOnce(failure(429))
+          .mockResolvedValueOnce(groqFeedback());
+        globalThis.fetch = fetchMock;
+
+        await callEvaluatorModel(evaluationInput);
+        // groq-1 (set in beforeEach) is never used; only the GLM keys are.
+        expect(usedGroqKeys(fetchMock)).toEqual(['glm-1', 'glm-2']);
+      });
+    });
+
+    it('reports a clear auth error when no GLM key is configured', async () => {
+      await withGlm(async () => {
+        env.GLM_API_KEY = undefined as never;
+        globalThis.fetch = vi.fn();
+
+        await expect(callEvaluatorModel(evaluationInput)).rejects.toThrow(/no api key/i);
+      });
+    });
+  });
 });

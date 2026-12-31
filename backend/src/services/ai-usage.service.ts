@@ -1,7 +1,7 @@
 import { prisma } from '../config/db.js';
 import logger from '../utils/logger.js';
 
-export type AiProvider = 'gemini' | 'groq';
+export type AiProvider = 'gemini' | 'groq' | 'glm';
 
 export type AiPurpose =
   | 'ticket_generation'
