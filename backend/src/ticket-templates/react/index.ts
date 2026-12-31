@@ -28,6 +28,15 @@ import {
 import {
   reactFixStaleStateTemplateV2,
 } from './react-fix-stale-state.template.js';
+import {
+  reactDebouncedSearchTemplateV2,
+} from './react-debounced-search.template.js';
+import {
+  reactVirtualizedListTemplateV2,
+} from './react-virtualized-list.template.js';
+import {
+  reactUndoRedoTemplateV2,
+} from './react-undo-redo.template.js';
 import type { TicketTemplateV2 } from '../index.js';
 
 export {
@@ -43,6 +52,9 @@ export {
   reactSharedCartStateTemplateV2,
   reactOptimisticLikeTemplateV2,
   reactFixStaleStateTemplateV2,
+  reactDebouncedSearchTemplateV2,
+  reactVirtualizedListTemplateV2,
+  reactUndoRedoTemplateV2,
 };
 
 export const SHIPPED_REACT_TEMPLATES_V2: readonly TicketTemplateV2[] = [
@@ -55,4 +67,7 @@ export const SHIPPED_REACT_TEMPLATES_V2: readonly TicketTemplateV2[] = [
   reactSharedCartStateTemplateV2,
   reactOptimisticLikeTemplateV2,
   reactFixStaleStateTemplateV2,
+  reactDebouncedSearchTemplateV2,
+  reactVirtualizedListTemplateV2,
+  reactUndoRedoTemplateV2,
 ];

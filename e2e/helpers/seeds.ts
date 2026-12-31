@@ -148,46 +148,46 @@ export async function seedUserWithoutFreeTickets(): Promise<SeededUser> {
 }
 
 /**
- * Seed a user who has completed 5 tickets with final passing evaluation (average >= 60.00)
+ * Seed a user who has completed 10 unique tickets across the certificate tier floor
+ * (>=2 Tier-1, >=3 Tier-2, >=3 Tier-3) with final passing evaluations (average 80).
  * Eligible for claiming a certificate (TC-159, Doc 17 §17.8, §17.10).
  */
-export async function seedFiveCompletedTicketsUser(
+export async function seedCertifiableUser(
   email = `graduate-${randomUUID().slice(0, 8)}@example.com`,
 ): Promise<SeededUser> {
   const user = await seedVerifiedUser(email);
   const repo = await prisma.starterRepo.findFirstOrThrow({ where: { userId: user.id } });
 
-  const concepts = [
-    'react-state-management',
-    'component-lifecycle',
-    'forms-and-validation',
-    'api-integration',
-    'accessibility-a11y',
+  // Ten distinct templates spread 2 Tier-1, 3 Tier-2, 5 Tier-3, so the user meets the tier floor.
+  const tasks: { key: string; tier: 1 | 2 | 3; concept: string }[] = [
+    { key: 'react-add-button', tier: 1, concept: 'react-state-management' },
+    { key: 'react-add-navigation-page', tier: 1, concept: 'component-lifecycle' },
+    { key: 'react-search-list', tier: 2, concept: 'forms-and-validation' },
+    { key: 'react-signup-form', tier: 2, concept: 'forms-and-validation' },
+    { key: 'react-url-filters', tier: 2, concept: 'api-integration' },
+    { key: 'react-fix-stale-state', tier: 3, concept: 'react-state-management' },
+    { key: 'react-shared-cart-state', tier: 3, concept: 'react-state-management' },
+    { key: 'node-wallet-transaction', tier: 3, concept: 'api-integration' },
+    { key: 'node-idempotent-webhook', tier: 3, concept: 'api-integration' },
+    { key: 'django-atomic-transfer', tier: 3, concept: 'api-integration' },
   ];
 
-  const templates = [
-    'react-add-button',
-    'react-add-navigation-page',
-    'react-dashboard-card',
-    'react-search-list',
-    'react-fix-stale-state',
-  ];
-
-  for (let i = 1; i <= 5; i++) {
+  for (const [index, task] of tasks.entries()) {
+    const i = index + 1;
     const ticket = await prisma.ticket.create({
       data: {
         userId: user.id,
         starterRepoId: repo.id,
-        templateKey: templates[i - 1],
+        templateKey: task.key,
         status: 'done',
-        completedAt: new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000),
+        completedAt: new Date(Date.now() - (tasks.length + 1 - i) * 24 * 60 * 60 * 1000),
         content: {
           title: `Task ${i}: Implement feature ${i}`,
           scenario: `Scenario for task ${i}`,
           category: 'frontend',
-          difficulty: i <= 2 ? 'beginner' : i <= 4 ? 'intermediate' : 'advanced',
-          tier: i <= 2 ? 1 : i <= 4 ? 2 : 3,
-          concepts: [concepts[i - 1]],
+          difficulty: task.tier === 1 ? 'beginner' : task.tier === 2 ? 'intermediate' : 'advanced',
+          tier: task.tier,
+          concepts: [task.concept],
           touchedFiles: ['src/App.tsx'],
           acceptanceCriteria: ['Feature works as specified'],
           testChecklist: ['Unit test passes'],
@@ -225,7 +225,7 @@ export async function seedFiveCompletedTicketsUser(
 
 /** Five finished tickets and one open ticket, so every page has something to show. */
 export async function seedUserWithEverything(): Promise<SeededUser> {
-  const user = await seedFiveCompletedTicketsUser();
+  const user = await seedCertifiableUser();
   await prisma.ticket.create({
     data: {
       userId: user.id,

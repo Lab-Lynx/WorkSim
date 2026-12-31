@@ -105,9 +105,9 @@ describe('certificate serializers', () => {
     const progress = {
       eligible: false,
       tasksDone: 0,
-      tasksRequired: 5,
+      tasksRequired: 10,
       average: '0.00',
-      averageRequired: '60.00',
+      averageRequired: '70.00',
       missing: ['You need 5 more tasks.'],
     };
     expect(serializeCertificateProgress({ eligibility, certificate: null })).toEqual({

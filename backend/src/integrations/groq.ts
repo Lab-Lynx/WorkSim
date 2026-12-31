@@ -9,7 +9,12 @@ import {
   orderKeysByAvailability,
   parseRetryAfterMs,
 } from './api-keys.js';
-import { recordAiKeyFallback, recordAiRequest, recordAiTokens } from '../lib/observability/metrics.js';
+import {
+  recordAiKeyFallback,
+  recordAiRequest,
+  recordAiTokens,
+  type AiProvider,
+} from '../lib/observability/metrics.js';
 import {
   formatUntrustedMentorTranscript,
   MAX_DIFF_CHARS,
@@ -134,22 +139,60 @@ interface GroqRequestOptions {
 }
 
 /**
- * Execute Groq Chat Completions API call with sanitized error handling and logging.
+ * The evaluator talks to an OpenAI-compatible chat-completions API. Groq is the default; GLM (Zhipu)
+ * is a drop-in alternative with a far larger context window, which sidesteps Groq's free-tier token
+ * cap. Switch provider with AI_EVALUATOR_PROVIDER; the request body is identical for both.
+ */
+type EvaluatorProviderName = AiProvider;
+
+interface EvaluatorProvider {
+  name: EvaluatorProviderName;
+  url: string;
+  model: string;
+  temperature: number;
+  apiKeys: string[];
+}
+
+const resolveEvaluatorProvider = (): EvaluatorProvider => {
+  if (env.AI_EVALUATOR_PROVIDER === 'glm') {
+    return {
+      name: 'glm',
+      url: env.GLM_BASE_URL,
+      model: env.GLM_MODEL,
+      temperature: env.GROQ_TEMPERATURE,
+      apiKeys: orderKeysByAvailability(collectApiKeys(env.GLM_API_KEY, env.GLM_API_KEY_2)),
+    };
+  }
+  return {
+    name: 'groq',
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    model: env.GROQ_MODEL,
+    temperature: env.GROQ_TEMPERATURE,
+    apiKeys: orderKeysByAvailability(collectApiKeys(env.GROQ_API_KEY, env.GROQ_API_KEY_2)),
+  };
+};
+
+/**
+ * Execute an OpenAI-compatible Chat Completions call with sanitized error handling and logging.
  * Never logs prompt contents or raw error objects containing API keys or user code.
  */
 async function executeGroqRequest(
   messages: GroqChatMessage[],
   options?: GroqRequestOptions,
 ): Promise<string> {
-  const apiKeys = orderKeysByAvailability(collectApiKeys(env.GROQ_API_KEY, env.GROQ_API_KEY_2));
+  const provider = resolveEvaluatorProvider();
+  const apiKeys = provider.apiKeys;
+  if (apiKeys.length === 0) {
+    throw new GroqAuthError(`No API key is configured for the ${provider.name} evaluator`);
+  }
   let lastError: unknown;
 
   // Move to the next key only when this one looks exhausted or rejected; timeouts and
   // malformed responses are not key problems and fail immediately.
   for (const [index, apiKey] of apiKeys.entries()) {
     try {
-      const text = await executeGroqRequestWithKey(messages, apiKey, options);
-      recordAiRequest('groq', 'evaluator', 'success');
+      const text = await executeGroqRequestWithKey(messages, apiKey, provider, options);
+      recordAiRequest(provider.name, 'evaluator', 'success');
       return text;
     } catch (err: unknown) {
       lastError = err;
@@ -162,16 +205,21 @@ async function executeGroqRequest(
       }
       if (!keyProblem || index === apiKeys.length - 1) {
         recordAiRequest(
-          'groq',
+          provider.name,
           'evaluator',
           err instanceof GroqProviderError ? err.causeType : 'error',
         );
         throw err;
       }
-      recordAiKeyFallback('groq', (err as GroqProviderError).causeType);
+      recordAiKeyFallback(provider.name, (err as GroqProviderError).causeType);
       logger.warn(
-        { cause: (err as GroqProviderError).causeType, keyIndex: index, keyCount: apiKeys.length },
-        'Groq key failed, trying fallback key',
+        {
+          provider: provider.name,
+          cause: (err as GroqProviderError).causeType,
+          keyIndex: index,
+          keyCount: apiKeys.length,
+        },
+        'Evaluator key failed, trying fallback key',
       );
     }
   }
@@ -182,9 +230,10 @@ async function executeGroqRequest(
 async function executeGroqRequestWithKey(
   messages: GroqChatMessage[],
   apiKey: string,
+  provider: EvaluatorProvider,
   options?: GroqRequestOptions,
 ): Promise<string> {
-  const model = env.GROQ_MODEL;
+  const model = provider.model;
   const startedAt = Date.now();
   const purpose = options?.purpose ?? 'evaluation_score';
   const timeoutMs =
@@ -192,13 +241,13 @@ async function executeGroqRequestWithKey(
     env.AI_REQUEST_TIMEOUT_MS ??
     env.GROQ_REQUEST_TIMEOUT_MS;
 
-  const url = 'https://api.groq.com/openai/v1/chat/completions';
+  const url = provider.url;
 
   const payload: GroqChatCompletionPayload = {
     model,
     messages,
     response_format: { type: 'json_object' },
-    temperature: env.GROQ_TEMPERATURE,
+    temperature: provider.temperature,
   };
 
   const controller = new AbortController();
@@ -230,7 +279,7 @@ async function executeGroqRequestWithKey(
     ) {
       logger.error({ cause: 'timeout' }, 'Groq evaluator provider call timed out');
       void logAiCall({
-        provider: 'groq',
+        provider: provider.name,
         purpose,
         model,
         latencyMs,
@@ -244,7 +293,7 @@ async function executeGroqRequestWithKey(
     // Network error / DNS outage / unreachable
     logger.error({ cause: 'outage' }, 'Groq evaluator provider network request failed');
     void logAiCall({
-      provider: 'groq',
+      provider: provider.name,
       purpose,
       model,
       latencyMs,
@@ -263,7 +312,7 @@ async function executeGroqRequestWithKey(
     if (response.status === 429) {
       logger.error({ cause: 'rate_limit', statusCode: 429 }, 'Groq rate limit exceeded');
       void logAiCall({
-        provider: 'groq',
+        provider: provider.name,
         purpose,
         model,
         latencyMs,
@@ -277,7 +326,7 @@ async function executeGroqRequestWithKey(
     if (response.status === 408) {
       logger.error({ cause: 'timeout', statusCode: 408 }, 'Groq request timed out');
       void logAiCall({
-        provider: 'groq',
+        provider: provider.name,
         purpose,
         model,
         latencyMs,
@@ -298,7 +347,7 @@ async function executeGroqRequestWithKey(
         'Groq rejected the request as too large for the tier limit',
       );
       void logAiCall({
-        provider: 'groq',
+        provider: provider.name,
         purpose,
         model,
         latencyMs,
@@ -315,7 +364,7 @@ async function executeGroqRequestWithKey(
         'Groq key reported exhausted quota',
       );
       void logAiCall({
-        provider: 'groq',
+        provider: provider.name,
         purpose,
         model,
         latencyMs,
@@ -332,7 +381,7 @@ async function executeGroqRequestWithKey(
         'Groq rejected the API key',
       );
       void logAiCall({
-        provider: 'groq',
+        provider: provider.name,
         purpose,
         model,
         latencyMs,
@@ -348,7 +397,7 @@ async function executeGroqRequestWithKey(
       'Groq provider returned non-2xx status',
     );
     void logAiCall({
-      provider: 'groq',
+      provider: provider.name,
       purpose,
       model,
       latencyMs,
@@ -365,7 +414,7 @@ async function executeGroqRequestWithKey(
   } catch {
     logger.error({ cause: 'malformed_response' }, 'Failed to parse Groq response JSON');
     void logAiCall({
-      provider: 'groq',
+      provider: provider.name,
       purpose,
       model,
       latencyMs,
@@ -402,7 +451,7 @@ async function executeGroqRequestWithKey(
       'Groq message content missing or empty',
     );
     void logAiCall({
-      provider: 'groq',
+      provider: provider.name,
       purpose,
       model,
       latencyMs,
@@ -421,11 +470,11 @@ async function executeGroqRequestWithKey(
     typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
   const inputTokens = toCount(responseObj?.usage?.prompt_tokens);
   const outputTokens = toCount(responseObj?.usage?.completion_tokens);
-  recordAiTokens('groq', 'evaluator', model, { inputTokens, outputTokens });
-  logger.info({ provider: 'groq', operation: 'evaluator', model, inputTokens, outputTokens }, 'ai_usage');
+  recordAiTokens(provider.name, 'evaluator', model, { inputTokens, outputTokens });
+  logger.info({ provider: provider.name, operation: 'evaluator', model, inputTokens, outputTokens }, 'ai_usage');
 
   void logAiCall({
-    provider: 'groq',
+    provider: provider.name,
     purpose,
     model,
     inputTokens,

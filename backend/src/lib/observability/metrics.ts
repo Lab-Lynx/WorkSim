@@ -49,7 +49,7 @@ export const httpMetricsMiddleware: RequestHandler = (req: Request, res: Respons
   next();
 };
 
-export type AiProvider = 'gemini' | 'groq';
+export type AiProvider = 'gemini' | 'groq' | 'glm';
 export type AiOperation = 'mentor' | 'ticket_generation' | 'evaluator';
 
 export function recordAiRequest(provider: AiProvider, operation: AiOperation, outcome: string): void {
