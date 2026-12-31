@@ -10,6 +10,7 @@ import {
 import {
   GroqMalformedResponseError,
   GroqOutageError,
+  GroqRequestTooLargeError,
   GroqTimeoutError,
 } from '../../src/integrations/groq.js';
 import type { TicketContent } from '../../src/types/domain.js';
@@ -437,6 +438,7 @@ describe('evaluation.service (Doc 8 §8.10, Doc 9 §9.2.12)', () => {
       [new GroqTimeoutError('Groq request timed out'), GroqTimeoutError],
       [new GroqOutageError('Groq service unavailable'), GroqOutageError],
       [new GroqMalformedResponseError('Malformed response from Groq'), GroqMalformedResponseError],
+      [new GroqRequestTooLargeError(), GroqRequestTooLargeError],
     ])(
       'provider failure: %s throws provider error and saves no Evaluation (Doc 9 §9.2.12, §9.4)',
       async (providerError, errorClass) => {

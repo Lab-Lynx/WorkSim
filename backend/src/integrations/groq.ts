@@ -21,7 +21,13 @@ import type {
   EvaluatorOutput,
 } from '../types/domain.js';
 
-export type GroqErrorCause = 'timeout' | 'rate_limit' | 'malformed_response' | 'outage';
+export type GroqErrorCause =
+  | 'timeout'
+  | 'rate_limit'
+  | 'request_too_large'
+  | 'auth'
+  | 'malformed_response'
+  | 'outage';
 
 export class GroqProviderError extends ApiError {
   readonly causeType: GroqErrorCause;
@@ -68,6 +74,31 @@ export class GroqOutageError extends GroqProviderError {
     super('outage', message, 502);
     this.name = 'GroqOutageError';
     Object.setPrototypeOf(this, GroqOutageError.prototype);
+  }
+}
+
+/**
+ * Groq rejects a request that alone exceeds the tier's tokens-per-minute budget with HTTP 413 and
+ * an error code of `rate_limit_exceeded`. Unlike a 429, waiting does not help: the request itself is
+ * too big. It is not an outage and not a per-key problem, so it never fails over or sidelines a key.
+ */
+export class GroqRequestTooLargeError extends GroqProviderError {
+  constructor(message = 'This submission is too large for the automatic reviewer to process') {
+    super('request_too_large', message, 502);
+    this.name = 'GroqRequestTooLargeError';
+    Object.setPrototypeOf(this, GroqRequestTooLargeError.prototype);
+  }
+}
+
+/**
+ * Groq rejected the API key itself (401/403 with no quota wording). This is per-key, so another
+ * configured key may still work — unlike an outage, it is worth failing over to the next key.
+ */
+export class GroqAuthError extends GroqProviderError {
+  constructor(message = 'Groq rejected the API key') {
+    super('auth', message, 502);
+    this.name = 'GroqAuthError';
+    Object.setPrototypeOf(this, GroqAuthError.prototype);
   }
 }
 
@@ -122,9 +153,12 @@ async function executeGroqRequest(
       return text;
     } catch (err: unknown) {
       lastError = err;
-      const keyProblem = err instanceof GroqRateLimitError || err instanceof GroqOutageError;
-      if (keyProblem) {
-        markKeyExhausted(apiKey, err instanceof GroqRateLimitError ? err.retryAfterMs : undefined);
+      // A per-key problem (rate limit, or a rejected key) is worth trying another key for. An outage
+      // (5xx/network) and a too-large request are the same for every key, so failing over just
+      // doubles the latency and — worse — would mark healthy keys exhausted, starving other reviews.
+      const keyProblem = err instanceof GroqRateLimitError || err instanceof GroqAuthError;
+      if (err instanceof GroqRateLimitError) {
+        markKeyExhausted(apiKey, err.retryAfterMs);
       }
       if (!keyProblem || index === apiKeys.length - 1) {
         recordAiRequest(
@@ -254,9 +288,30 @@ async function executeGroqRequestWithKey(
       throw new GroqTimeoutError();
     }
 
-    if (isQuotaExhaustionMessage(await readProviderMessage(response, apiKey))) {
+    // Read the provider's error once: it tells a too-large request from an exhausted key from an
+    // outage, and (redacted and length-capped) is the one line that explains the failure in the logs.
+    const providerMessage = await readProviderMessage(response, apiKey);
+
+    if (response.status === 413) {
       logger.error(
-        { cause: 'rate_limit', statusCode: response.status },
+        { cause: 'request_too_large', statusCode: 413, providerMessage },
+        'Groq rejected the request as too large for the tier limit',
+      );
+      void logAiCall({
+        provider: 'groq',
+        purpose,
+        model,
+        latencyMs,
+        outcome: 'rate_limited',
+        userId: options?.userId,
+        ticketId: options?.ticketId,
+      });
+      throw new GroqRequestTooLargeError();
+    }
+
+    if (isQuotaExhaustionMessage(providerMessage)) {
+      logger.error(
+        { cause: 'rate_limit', statusCode: response.status, providerMessage },
         'Groq key reported exhausted quota',
       );
       void logAiCall({
@@ -271,8 +326,25 @@ async function executeGroqRequestWithKey(
       throw new GroqRateLimitError(undefined, parseRetryAfterMs(response.headers));
     }
 
+    if (response.status === 401 || response.status === 403) {
+      logger.error(
+        { cause: 'auth', statusCode: response.status, providerMessage },
+        'Groq rejected the API key',
+      );
+      void logAiCall({
+        provider: 'groq',
+        purpose,
+        model,
+        latencyMs,
+        outcome: 'error',
+        userId: options?.userId,
+        ticketId: options?.ticketId,
+      });
+      throw new GroqAuthError();
+    }
+
     logger.error(
-      { cause: 'outage', statusCode: response.status },
+      { cause: 'outage', statusCode: response.status, providerMessage },
       'Groq provider returned non-2xx status',
     );
     void logAiCall({

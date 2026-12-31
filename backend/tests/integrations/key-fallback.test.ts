@@ -18,6 +18,7 @@ import {
   callEvaluatorModel,
   GroqOutageError,
   GroqRateLimitError,
+  GroqRequestTooLargeError,
 } from '../../src/integrations/groq.js';
 import type {
   EvaluationInput,
@@ -223,6 +224,26 @@ describe('AI provider API key fallback', () => {
       await callEvaluatorModel(evaluationInput);
       expect(usedGroqKeys(fetchMock)).toEqual(['groq-1', 'groq-2']);
     });
+
+    it('Groq: does not fall back on an outage — a 5xx is the same for every key', async () => {
+      env.GROQ_API_KEY_2 = 'groq-2';
+      const fetchMock = vi.fn().mockResolvedValue(failure(503));
+      globalThis.fetch = fetchMock;
+
+      await expect(callEvaluatorModel(evaluationInput)).rejects.toThrow(GroqOutageError);
+      expect(usedGroqKeys(fetchMock)).toEqual(['groq-1']);
+    });
+
+    it('Groq: does not fall back when a request is too large (413)', async () => {
+      env.GROQ_API_KEY_2 = 'groq-2';
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(failureWithMessage(413, 'Request too large for model on TPM: Limit 6000'));
+      globalThis.fetch = fetchMock;
+
+      await expect(callEvaluatorModel(evaluationInput)).rejects.toThrow(GroqRequestTooLargeError);
+      expect(usedGroqKeys(fetchMock)).toEqual(['groq-1']);
+    });
   });
 
   describe('Gemini mentor', () => {
@@ -317,7 +338,7 @@ describe('AI provider API key fallback', () => {
       expect(usedGroqKeys(fetchMock)).toEqual(['groq-1', 'groq-2']);
     });
 
-    it('falls back on a rejected key (non-2xx outage)', async () => {
+    it('falls back on a rejected key (401 auth)', async () => {
       env.GROQ_API_KEY_2 = 'groq-2';
       const fetchMock = vi.fn().mockResolvedValueOnce(failure(401)).mockResolvedValueOnce(groqFeedback());
       globalThis.fetch = fetchMock;
