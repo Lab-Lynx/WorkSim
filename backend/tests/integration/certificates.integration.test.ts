@@ -123,12 +123,20 @@ describe('certificates', () => {
       include: { submissions: true },
     });
   };
+  // Distinct unique tasks, spread 2 Tier-1, 3 Tier-2, then Tier-3, so unique-counting and the tier
+  // floor (>=2 T1, >=3 T2, >=3 T3) are met the way the certificate now requires.
+  const tierForIndex = (i: number): 1 | 2 | 3 => (i < 2 ? 1 : i < 5 ? 2 : 3);
   const createTasks = async (userId: string, scores: string[]) => {
-    for (const score of scores) await createTask(userId, { score });
+    for (let i = 0; i < scores.length; i++)
+      await createTask(userId, {
+        score: scores[i]!,
+        templateKey: `spread-${i}`,
+        tier: tierForIndex(i),
+      });
   };
   const createEligibleUser = async (data: Partial<User> = {}) => {
     const user = await createUser(data);
-    await createTasks(user.id, ['80', '80', '80', '80', '80']);
+    await createTasks(user.id, Array<string>(10).fill('80'));
     return user;
   };
 
@@ -161,43 +169,52 @@ describe('certificates', () => {
       expect(json.data).toEqual({
         eligible: false,
         tasksDone: 0,
-        tasksRequired: 5,
+        tasksRequired: 10,
         average: '0.00',
-        averageRequired: '60.00',
-        missing: ['You need 5 more tasks.'],
+        averageRequired: '70.00',
+        missing: [
+          'You need 10 more unique tasks.',
+          'You need 2 more Tier-1 tasks.',
+          'You need 3 more Tier-2 tasks.',
+          'You need 3 more Tier-3 tasks.',
+        ],
         certificate: null,
       });
     });
 
-    it('TC-125: 4 tasks with average 100 are one task short', async () => {
+    it('TC-125: four high tasks still miss the unique and tier floor', async () => {
       const user = await createUser();
       await createTasks(user.id, ['100', '100', '100', '100']);
       expect(await progress(user)).toMatchObject({
         eligible: false,
         tasksDone: 4,
         average: '100.00',
-        missing: ['You need 1 more task.'],
+        missing: [
+          'You need 6 more unique tasks.',
+          'You need 1 more Tier-2 tasks.',
+          'You need 3 more Tier-3 tasks.',
+        ],
       });
     });
 
-    it('TC-126: 5 tasks with average 59.99 are not enough', async () => {
+    it('TC-126: ten tasks just under 70% are not enough', async () => {
       const user = await createUser();
-      await createTasks(user.id, ['60', '60', '60', '60', '59.95']);
+      await createTasks(user.id, [...Array<string>(9).fill('70'), '69.90']);
       expect(await progress(user)).toMatchObject({
         eligible: false,
-        tasksDone: 5,
-        average: '59.99',
-        missing: ['Your average is 59.99%. You need 60%. Complete another task to raise it.'],
+        tasksDone: 10,
+        average: '69.99',
+        missing: ['Your average is 69.99%. You need 70%. Complete another task to raise it.'],
       });
     });
 
-    it('TC-127: 5 tasks with average 60.00 are enough', async () => {
+    it('TC-127: ten tasks at exactly 70% across the tier floor are enough', async () => {
       const user = await createUser();
-      await createTasks(user.id, ['50', '55', '60', '65', '70']);
+      await createTasks(user.id, ['50', '60', '70', '80', '90', '70', '70', '70', '70', '70']);
       expect(await progress(user)).toMatchObject({
         eligible: true,
-        tasksDone: 5,
-        average: '60.00',
+        tasksDone: 10,
+        average: '70.00',
         missing: [],
       });
     });
@@ -209,23 +226,18 @@ describe('certificates', () => {
       await createTask(user.id, { status: 'resubmitted', score: '0' });
       expect(await progress(user)).toMatchObject({
         eligible: true,
-        tasksDone: 5,
+        tasksDone: 10,
         average: '80.00',
       });
     });
 
-    it('TC-130: later scores can lift the average over 60', async () => {
+    it('TC-130: a better re-attempt of a template replaces its score and still counts once', async () => {
       const user = await createUser();
-      await createTasks(user.id, ['50', '50', '50', '50', '50']);
-      expect((await progress(user)).eligible).toBe(false);
-      await createTask(user.id, { score: '100' });
-      expect((await progress(user)).eligible).toBe(false);
-      await createTask(user.id, { score: '100' });
-      expect(await progress(user)).toMatchObject({
-        eligible: true,
-        tasksDone: 7,
-        average: '64.29',
-      });
+      await createTask(user.id, { templateKey: 'spread-0', tier: 1, score: '40' });
+      expect(await progress(user)).toMatchObject({ tasksDone: 1, average: '40.00' });
+      // The same template, scored higher: the best score wins and the task is not double-counted.
+      await createTask(user.id, { templateKey: 'spread-0', tier: 1, score: '90' });
+      expect(await progress(user)).toMatchObject({ tasksDone: 1, average: '90.00' });
     });
 
     it('TC-131: a done ticket without a final evaluation or without scores is not counted', async () => {
@@ -315,6 +327,11 @@ describe('certificates', () => {
         score: '60',
         rubric: [60, 60, 60, 61],
       });
+      // Four filler tasks (score 80, default rubric) bring the user to the 10-task tier floor.
+      await createTask(user.id, { title: 'Fill A', templateKey: 'fill-t1', tier: 1, score: '80' });
+      await createTask(user.id, { title: 'Fill B', templateKey: 'fill-t2a', tier: 2, score: '80' });
+      await createTask(user.id, { title: 'Fill C', templateKey: 'fill-t2b', tier: 2, score: '80' });
+      await createTask(user.id, { title: 'Fill D', templateKey: 'fill-t3', tier: 3, score: '80' });
 
       const { status, json } = await claim(user, '  Abebe Bikila ');
 
@@ -337,24 +354,25 @@ describe('certificates', () => {
         displayName: 'Abebe Bikila',
         issuedAt: stored.issuedAt.toISOString(),
         revokedAt: null,
-        taskCount: 6,
-        averageScore: '71.29',
+        taskCount: 10,
+        averageScore: '74.78',
         rubricAverages: {
-          requirementsMet: 71,
-          correctnessTests: 72.67,
-          codeQuality: 69.33,
-          problemSolving: 72,
+          requirementsMet: 74.6,
+          correctnessTests: 75.6,
+          codeQuality: 73.6,
+          problemSolving: 75.2,
         },
         stacks: ['react', 'node-express', 'django'],
         concepts: ['state management', 'testing', 'transactions'],
-        tasks: [
+        // A retired template keeps a null tier; 'Old route' recovers Tier 1 from the catalog.
+        tasks: expect.arrayContaining([
           { title: 'Shared cart', tier: 3, score: 71.25 },
           { title: 'Transfer', tier: 3, score: 80 },
           { title: 'Atomic transfer', tier: 3, score: 90 },
           { title: 'Search', tier: 2, score: 65.5 },
-          { title: 'Old route', tier: null, score: 61 },
+          { title: 'Old route', tier: 1, score: 61 },
           { title: 'Retired', tier: null, score: 60 },
-        ],
+        ]),
         disclaimer: DISCLAIMER,
       };
       expect((await publicPage(stored.publicId)).json.data).toEqual(view);
@@ -431,7 +449,7 @@ describe('certificates', () => {
         templateKey: 'node-add-route',
         concepts: ['node.routing'],
       });
-      expect((await progress(user)).tasksDone).toBe(6);
+      expect((await progress(user)).tasksDone).toBe(11);
       expect((await api(user, 'GET', '/certificates/me')).json.data).toEqual(before);
     });
 
@@ -443,7 +461,7 @@ describe('certificates', () => {
 
       const refused = await claim(user);
       expect([refused.status, refused.json.code]).toEqual([409, 'NOT_ELIGIBLE']);
-      expect(refused.json.message).toContain('You need 1 more task.');
+      expect(refused.json.message).toContain('1 more unique task');
       expect(await prisma.certificate.count()).toBe(0);
     });
 

@@ -93,9 +93,11 @@ const defaultSelectionStrategy: TicketTemplateSelectionStrategy = async (
     userTickets.slice(0, 3).map((t) => t.templateKey),
   );
 
-  // Target tier based on completed count (Doc 15 §15.4 / A-95)
-  // completed 0 or 1 -> Tier 1; 2 or 3 -> Tier 2; 4+ -> Tier 3
-  const targetTier: 1 | 2 | 3 = completed <= 1 ? 1 : completed <= 3 ? 2 : 3;
+  // Target tier based on completed count (Doc 15 §15.4 / A-95).
+  // completed 0-1 -> Tier 1; 2-4 -> Tier 2; 5+ -> Tier 3.
+  // This ramp yields 2 Tier-1, 3 Tier-2, then Tier-3 over the first ten tasks, which satisfies the
+  // certificate tier floor (>=2 T1, >=3 T2, >=3 T3) by task ten without forcing repeats.
+  const targetTier: 1 | 2 | 3 = completed <= 1 ? 1 : completed <= 4 ? 2 : 3;
 
   const getAvailablePoolForTier = (tier: 1 | 2 | 3): TicketTemplateV2[] =>
     candidates.filter(

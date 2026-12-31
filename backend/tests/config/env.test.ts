@@ -116,6 +116,9 @@ describe('loadEnv', () => {
     expect(result.JOB_SECRET).toBe('a_very_secret_job_secret_12345');
     expect(result.CERT_MIN_TASKS).toBe(5);
     expect(result.CERT_MIN_AVERAGE).toBe(60);
+    expect(result.CERT_MIN_TIER1).toBe(2);
+    expect(result.CERT_MIN_TIER2).toBe(3);
+    expect(result.CERT_MIN_TIER3).toBe(3);
     expect(result.ADMIN_METRICS_CACHE_SECONDS).toBe(15);
     expect(result.SUPPORT_EMAIL).toBe('support@worksim.et');
     expect(result.TERMS_VERSION).toBe('2026-11-01');

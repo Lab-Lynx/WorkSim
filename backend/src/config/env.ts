@@ -129,8 +129,13 @@ const envSchema = z.object({
   EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
   RENEWAL_REMINDER_DAYS: z.coerce.number().int().positive().default(7),
   JOB_SECRET: z.string().min(1).optional(),
-  CERT_MIN_TASKS: z.coerce.number().int().positive().default(5),
-  CERT_MIN_AVERAGE: z.coerce.number().int().positive().default(60),
+  CERT_MIN_TASKS: z.coerce.number().int().positive().default(10),
+  CERT_MIN_AVERAGE: z.coerce.number().int().positive().default(70),
+  // Minimum unique tasks per tier for a certificate (FR-90). Floors sum to 8; CERT_MIN_TASKS tops
+  // it up to 10 with any tiers. Set a tier floor to 0 to drop its requirement.
+  CERT_MIN_TIER1: z.coerce.number().int().nonnegative().default(2),
+  CERT_MIN_TIER2: z.coerce.number().int().nonnegative().default(3),
+  CERT_MIN_TIER3: z.coerce.number().int().nonnegative().default(3),
   ADMIN_METRICS_CACHE_SECONDS: z.coerce.number().int().positive().default(15),
   SUPPORT_EMAIL: z.string().email().optional(),
   TERMS_VERSION: z.string().min(1).default('2026-11-01'),

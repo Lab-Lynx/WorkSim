@@ -76,6 +76,45 @@ const findScoredTasks = async (
   });
 };
 
+const TIERS = [1, 2, 3] as const;
+
+/** Minimum unique tasks per tier for a certificate (FR-90). Counts span every track the user did. */
+const CERT_TIER_FLOOR: Record<1 | 2 | 3, number> = {
+  1: env.CERT_MIN_TIER1,
+  2: env.CERT_MIN_TIER2,
+  3: env.CERT_MIN_TIER3,
+};
+
+/**
+ * A task keeps the tier it was created with (content.tier). Pre-catalog tickets have none, so fall
+ * back to the template catalog; a task whose template was retired stays untiered.
+ */
+const resolveTier = (templateKey: string, content: TicketContent): 1 | 2 | 3 | null =>
+  content.tier ?? (hasTicketTemplateV2(templateKey) ? getTicketTemplateV2(templateKey).tier : null);
+
+/**
+ * One scored attempt per template, keeping the highest score. A repeated task is practice, so it
+ * never earns a second slot toward the certificate (fairness for paying users). Ties keep the
+ * earliest attempt, since findScoredTasks returns oldest first.
+ */
+const bestPerTemplate = (tasks: ScoredTask[]): ScoredTask[] => {
+  const best = new Map<string, ScoredTask>();
+  for (const task of tasks) {
+    const prev = best.get(task.templateKey);
+    if (!prev || task.score.gt(prev.score)) best.set(task.templateKey, task);
+  }
+  return [...best.values()];
+};
+
+const countByTier = (tasks: ScoredTask[]): Record<1 | 2 | 3, number> => {
+  const counts: Record<1 | 2 | 3, number> = { 1: 0, 2: 0, 3: 0 };
+  for (const task of tasks) {
+    const tier = resolveTier(task.templateKey, task.content);
+    if (tier) counts[tier] += 1;
+  }
+  return counts;
+};
+
 /** The certificate rules (FR-90). EP-51 and the claim both use this function. */
 export const getEligibility = async (
   db: Prisma.TransactionClient,
@@ -87,13 +126,21 @@ export const getEligibility = async (
   });
   if (!user) throw new ApiError(HTTP_STATUS.NOT_FOUND, 'User not found');
 
-  const tasks = await findScoredTasks(db, userId);
+  // Only unique templates count. Tasks and tiers are pooled across every track the user did.
+  const tasks = bestPerTemplate(await findScoredTasks(db, userId));
   const average = averageOf(tasks.map((task) => task.score));
-  const tasksLeft = env.CERT_MIN_TASKS - tasks.length;
+  const tierCounts = countByTier(tasks);
 
   const missing: string[] = [];
+  const tasksLeft = env.CERT_MIN_TASKS - tasks.length;
   if (tasksLeft > 0) {
-    missing.push(`You need ${tasksLeft} more ${tasksLeft === 1 ? 'task' : 'tasks'}.`);
+    missing.push(`You need ${tasksLeft} more unique ${tasksLeft === 1 ? 'task' : 'tasks'}.`);
+  }
+  for (const tier of TIERS) {
+    const tierLeft = CERT_TIER_FLOOR[tier] - tierCounts[tier];
+    if (tierLeft > 0) {
+      missing.push(`You need ${tierLeft} more Tier-${tier} ${tierLeft === 1 ? 'task' : 'tasks'}.`);
+    }
   }
   if (tasks.length > 0 && average.lt(env.CERT_MIN_AVERAGE)) {
     missing.push(
@@ -147,7 +194,7 @@ const takeSnapshot = ({ tasks, average }: Eligibility) => {
       ({ templateKey, content, score }): CertificateTask => ({
         templateKey,
         title: content.title,
-        tier: content.tier ?? null,
+        tier: resolveTier(templateKey, content),
         score: score.toNumber(),
       }),
     ),
