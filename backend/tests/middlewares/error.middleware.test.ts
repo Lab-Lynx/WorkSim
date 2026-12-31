@@ -34,7 +34,7 @@ describe('error.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
       const fieldErrors = [
         'body.name: Name must be at least 2 characters',
         'body.email: Invalid email address',
-        'body.password: Password must be at least 8 characters',
+        'body.password: Password must be at least 12 characters',
       ];
       const apiError = new ApiError(HTTP_STATUS.BAD_REQUEST, 'Validation failed', fieldErrors);
       const req = mockReq('POST', '/api/v1/auth/register');

@@ -895,7 +895,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
 
       const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('bcrypt-hashed-newpass' as never);
 
-      await resetPassword(rawToken, 'newpass123');
+      await resetPassword(rawToken, 'newpass123456');
 
       expect(passwordResetTokenFindUnique).toHaveBeenCalledWith({
         where: { tokenHash: hashed },
@@ -938,7 +938,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
       const hashSpy = vi.spyOn(bcrypt, 'hash').mockResolvedValue('bcrypt-hashed-newpass' as never);
 
-      await resetPassword(rawToken, 'newpass123');
+      await resetPassword(rawToken, 'newpass123456');
 
       // One updateMany claims the presented token (id-scoped); another sweeps every
       // remaining unused reset token for the user so older links cannot be reused.
@@ -955,7 +955,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
     it('resetPassword — unknown token throws 400', async () => {
       passwordResetTokenFindUnique.mockResolvedValue(null);
 
-      await expect(resetPassword('unknown-token', 'newpass123')).rejects.toMatchObject({
+      await expect(resetPassword('unknown-token', 'newpass123456')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.BAD_REQUEST,
         message: 'Invalid reset link',
       });
@@ -970,7 +970,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         usedAt: null,
       });
 
-      await expect(resetPassword(rawToken, 'newpass123')).rejects.toMatchObject({
+      await expect(resetPassword(rawToken, 'newpass123456')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.GONE,
         message: 'This reset link has expired',
       });
@@ -986,7 +986,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         usedAt: new Date(Date.now() - 5000),
       });
 
-      await expect(resetPassword(rawToken, 'newpass123')).rejects.toMatchObject({
+      await expect(resetPassword(rawToken, 'newpass123456')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.GONE,
         message: 'This reset link has already been used',
       });
@@ -1004,7 +1004,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
 
       await expect(resetPassword(rawToken, 'short')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.BAD_REQUEST,
-        message: expect.stringMatching(/at least 8 characters/i),
+        message: expect.stringMatching(/at least 12 characters/i),
       });
       expect(userUpdate).not.toHaveBeenCalled();
       expect(passwordResetTokenUpdateMany).not.toHaveBeenCalled();
@@ -1019,7 +1019,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         usedAt: null,
       });
 
-      await resetPassword(rawToken, 'newpass123');
+      await resetPassword(rawToken, 'newpass123456');
 
       passwordResetTokenFindUnique.mockResolvedValueOnce({
         id: 'pr-token-1',
@@ -1029,7 +1029,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
         usedAt: new Date(),
       });
 
-      await expect(resetPassword(rawToken, 'newpass123')).rejects.toMatchObject({
+      await expect(resetPassword(rawToken, 'newpass123456')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.GONE,
         message: 'This reset link has already been used',
       });
@@ -1045,7 +1045,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
       });
       passwordResetTokenUpdateMany.mockResolvedValue({ count: 0 });
 
-      await expect(resetPassword(rawToken, 'newpass123')).rejects.toMatchObject({
+      await expect(resetPassword(rawToken, 'newpass123456')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.GONE,
         message: 'This reset link has already been used',
       });
@@ -1165,7 +1165,7 @@ describe('auth.service (doc 9 §9.2.1)', () => {
 
       await expect(changePassword('user-123', 'oldpassword1', 'short')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.BAD_REQUEST,
-        message: expect.stringMatching(/at least 8 characters/i),
+        message: expect.stringMatching(/at least 12 characters/i),
       });
 
       expect(userUpdate).not.toHaveBeenCalled();

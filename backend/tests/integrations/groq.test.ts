@@ -16,8 +16,10 @@ import {
   callEvaluatorModel,
   GroqMalformedResponseError,
   GroqOutageError,
+  GroqAuthError,
   GroqProviderError,
   GroqRateLimitError,
+  GroqRequestTooLargeError,
   GroqTimeoutError,
 } from '../../src/integrations/groq.js';
 
@@ -646,6 +648,41 @@ describe('Groq Integration Adapter (Doc 8 §8.10, Doc 9 §9.2.10)', () => {
       await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toThrow(GroqRateLimitError);
       await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toMatchObject({
         causeType: 'rate_limit',
+        statusCode: 502,
+      });
+    });
+
+    it('throws GroqRequestTooLargeError on HTTP 413 (request over the tier TPM limit)', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 413,
+        statusText: 'Payload Too Large',
+        json: async () => ({
+          error: {
+            message: 'Request too large for model `openai/gpt-oss-120b` ... TPM: Limit 6000',
+            code: 'rate_limit_exceeded',
+          },
+        }),
+      } as unknown as Response);
+
+      await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toThrow(GroqRequestTooLargeError);
+      await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toMatchObject({
+        causeType: 'request_too_large',
+        statusCode: 502,
+      });
+    });
+
+    it('throws GroqAuthError on HTTP 401 (rejected key)', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: async () => ({ error: { message: 'Invalid API Key', code: 'invalid_api_key' } }),
+      } as unknown as Response);
+
+      await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toThrow(GroqAuthError);
+      await expect(callEvaluatorModel(mockAttempt1Input)).rejects.toMatchObject({
+        causeType: 'auth',
         statusCode: 502,
       });
     });
