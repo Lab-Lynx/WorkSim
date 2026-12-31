@@ -28,6 +28,15 @@ import {
 import {
   nodeIdempotentWebhookTemplateV2,
 } from './node-idempotent-webhook.template.js';
+import {
+  nodeOptimisticConcurrencyTemplateV2,
+} from './node-optimistic-concurrency.template.js';
+import {
+  nodeRefreshTokenRotationTemplateV2,
+} from './node-refresh-token-rotation.template.js';
+import {
+  nodeTransactionalOutboxTemplateV2,
+} from './node-transactional-outbox.template.js';
 import type { TicketTemplateV2 } from '../index.js';
 
 export {
@@ -43,6 +52,9 @@ export {
   nodeRoleAuthorizationTemplateV2,
   nodeWalletTransactionTemplateV2,
   nodeIdempotentWebhookTemplateV2,
+  nodeOptimisticConcurrencyTemplateV2,
+  nodeRefreshTokenRotationTemplateV2,
+  nodeTransactionalOutboxTemplateV2,
 };
 
 export const SHIPPED_NODE_TEMPLATES_V2: readonly TicketTemplateV2[] = [
@@ -55,4 +67,7 @@ export const SHIPPED_NODE_TEMPLATES_V2: readonly TicketTemplateV2[] = [
   nodeRoleAuthorizationTemplateV2,
   nodeWalletTransactionTemplateV2,
   nodeIdempotentWebhookTemplateV2,
+  nodeOptimisticConcurrencyTemplateV2,
+  nodeRefreshTokenRotationTemplateV2,
+  nodeTransactionalOutboxTemplateV2,
 ];
