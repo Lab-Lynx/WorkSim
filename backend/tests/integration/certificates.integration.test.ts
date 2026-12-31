@@ -191,7 +191,7 @@ describe('certificates', () => {
         average: '100.00',
         missing: [
           'You need 6 more unique tasks.',
-          'You need 1 more Tier-2 tasks.',
+          'You need 1 more Tier-2 task.',
           'You need 3 more Tier-3 tasks.',
         ],
       });
