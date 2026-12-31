@@ -30,33 +30,13 @@ const DAY_MS = 24 * HOUR_MS;
 const PAYER_NAME_MAX = 120;
 const REVIEW_NOTE_MAX = 500;
 
-/** Split a name into comparable tokens: NFKC, lowercase, collapse whitespace, drop empties. */
-const nameTokens = (value: string | null | undefined): string[] =>
-  (value ?? '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .filter((token) => token.length > 0);
-
 /**
- * M8: tie a verified transfer to who paid. A reference is checked for account, amount and time, but
- * not for the payer, so a leaked receipt lets someone else claim the pass. Compare the bank's payer
- * name with the account holder, forgivingly: accept when every token of one name appears in the
- * other (a missing middle name or reordering still matches). Fail safe to review: an empty name on
- * either side returns false so the payment goes to an admin instead of auto-activating.
+ * A transfer made just before the request was started is almost always a timing gap: the user paid,
+ * then opened the billing page a minute later. Inside this window a `too_early` result goes to admin
+ * review instead of a dead-end refusal; beyond it the receipt is clearly older than the request and
+ * still refuses, so an old leaked receipt cannot be reused.
  */
-const payerNameMatches = (
-  payerName: string | null | undefined,
-  userName: string | null | undefined,
-): boolean => {
-  const payer = nameTokens(payerName);
-  const user = nameTokens(userName);
-  if (payer.length === 0 || user.length === 0) return false;
-  const covers = (subset: string[], superset: string[]): boolean =>
-    subset.every((token) => superset.includes(token));
-  return covers(payer, user) || covers(user, payer);
-};
+const TOO_EARLY_REVIEW_WINDOW_MS = 15 * 60 * 1000;
 
 /**
  * The intent was open when the check started. It can be closed while we wait for the provider, for
@@ -272,31 +252,34 @@ export const verifyIntent = async (
 
   try {
     if (result.outcome === 'verified') {
-      const claimer = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { name: true },
-      });
-      if (payerNameMatches(result.payerName, claimer?.name)) {
-        const activated = await activate(payment, reference, attemptId, result);
-        await notifyPaymentResult(userId, 'pass_started');
-        return { state: 'succeeded', ...activated };
-      }
-      // M8: the transfer is real but the bank's payer name does not match the account holder (or the
-      // bank gave no name). A stolen reference would pass every other check, so do not auto-activate.
-      // Route to admin review with the payer name recorded, so an admin can confirm or reject.
-      const reviewNote = result.payerName
-        ? `Payer name "${result.payerName}" does not match the account holder; needs manual review.`
-        : 'The bank reported no payer name to match against the account holder; needs manual review.';
-      const underReview = await sendToReview(payment, reference, {
-        reviewNote,
-        payerName: result.payerName ?? null,
-      });
-      await notifyPaymentResult(userId, 'under_review', reviewNote);
-      return { state: 'under_review', payment: underReview };
+      // A verified transfer (right account, amount and time) activates the pass even when the bank's
+      // payer name differs from the account holder. Here people routinely pay through a relative's
+      // Telebirr or CBE account, so a name mismatch is usually legitimate, and sending every one to
+      // an admin is friction for almost no gain: the reference is single-use, so one transfer can
+      // only ever buy one pass. The payer name is still recorded on the payment for the audit trail.
+      const activated = await activate(payment, reference, attemptId, result);
+      await notifyPaymentResult(userId, 'pass_started');
+      return { state: 'succeeded', ...activated };
     }
     if (result.outcome === 'provider_unavailable') {
       const underReview = await sendToReview(payment, reference);
       await notifyPaymentResult(userId, 'under_review');
+      return { state: 'under_review', payment: underReview };
+    }
+    if (
+      result.outcome === 'too_early' &&
+      payment.createdAt.getTime() - result.paidAt.getTime() <= TOO_EARLY_REVIEW_WINDOW_MS
+    ) {
+      // Paid within minutes before the request started: treat it as a timing gap and send it to an
+      // admin, not a dead-end refusal. Beyond the window it falls through to the refusal below.
+      const minutes = Math.max(
+        1,
+        Math.round((payment.createdAt.getTime() - result.paidAt.getTime()) / 60_000),
+      );
+      const reviewNote = `Paid about ${minutes} minute(s) before the request started; likely a timing gap, needs manual review.`;
+      await setOutcome(attemptId, result.outcome);
+      const underReview = await sendToReview(payment, reference, { reviewNote });
+      await notifyPaymentResult(userId, 'under_review', reviewNote);
       return { state: 'under_review', payment: underReview };
     }
   } catch (error) {

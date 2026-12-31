@@ -116,7 +116,9 @@ const toResult = (item: unknown, input: VerifyInput, receiver: string): VerifyRe
   const parsed = receiptSchema.safeParse(item);
   if (!parsed.success) {
     const fields = parsed.error.issues.map((issue) => issue.path.join('.'));
-    logger.warn({ fields }, 'Verify.ET confirmed a payment, but fields are missing or unknown');
+    // A verified payment we cannot read is a contract mismatch, not a provider hiccup: it silently
+    // sends real money to review, so a human must fix the schema. Log it loudly.
+    logger.error({ fields }, 'Verify.ET confirmed a payment, but fields are missing or unknown');
     return UNAVAILABLE;
   }
   const receipt = parsed.data;
@@ -188,9 +190,10 @@ const verify = async (input: VerifyInput): Promise<VerifyResult> => {
         bank: input.method,
         reference: input.reference,
         settlementAccount: receiver,
-        // Only an old FT reference needs the account. A Receipt ID works alone.
+        // Only an old FT reference needs the account, and Verify.ET wants the bare 13-digit number,
+        // so strip any spacing from how it is configured. A Receipt ID works alone.
         ...(input.method === 'cbe' && isLegacyCbeReference(input.reference)
-          ? { accountNumber: receiver }
+          ? { accountNumber: digits(receiver) }
           : {}),
       }),
     });
