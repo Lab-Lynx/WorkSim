@@ -37,6 +37,11 @@ export default function PaymentIntentCard({
         Send the exact amount with {PAYMENT_METHOD_NAMES[intent.method]} to this account. Write your
         code as the reason if you can.
       </p>
+      <p className="text-sm text-muted-foreground">
+        {intent.method === 'cbe'
+          ? 'Pay CBE to CBE only — a transfer from another bank cannot be checked automatically. If you paid by USSD, use the FT… code from your CBE SMS as the reference.'
+          : 'Pay Telebirr to Telebirr only — a transfer from another bank or wallet cannot be checked automatically.'}
+      </p>
       <dl className="divide-y divide-border rounded-xl border border-border bg-background">
         {rows.map(
           ({ label, value, copy }) =>
