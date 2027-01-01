@@ -6,6 +6,7 @@ import adminAuditRoutes from './admin/audit.routes.js';
 import adminCertificateRoutes from './admin/certificate.routes.js';
 import adminFeedbackRoutes from './admin/feedback.routes.js';
 import adminOverviewRoutes from './admin/overview.routes.js';
+import adminPayeeAccountRoutes from './admin/payee-account.routes.js';
 import adminPaymentRoutes from './admin/payment.routes.js';
 import adminUserRoutes from './admin/user.routes.js';
 
@@ -19,6 +20,9 @@ router.use('/overview', adminOverviewRoutes);
 
 // EP-41 to EP-44
 router.use('/payments', adminPaymentRoutes);
+
+// The accounts users pay into
+router.use('/payee-accounts', adminPayeeAccountRoutes);
 
 // EP-45 to EP-48
 router.use('/users', adminUserRoutes);

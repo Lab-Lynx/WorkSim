@@ -35,11 +35,29 @@ type Json = {
   message: string;
   code?: string;
   data: {
-    intent: { id: string; code: string; method: string; amount: string; status: string; expiresAt: string } | null;
+    intent:
+      | {
+          id: string;
+          code: string;
+          method: string;
+          amount: string;
+          status: string;
+          expiresAt: string;
+          payee: { name: string; account: string } | null;
+        }
+      | null;
     payment: { id: string; status: string } & Record<string, unknown>;
     payments: { id: string; provider: string; status: string; amount: string }[];
     subscription: { currentPeriodEnd: string; status: string };
     items: { id: string; reference: string; user: { email: string } }[];
+    methods: {
+      method: string;
+      enabled: boolean;
+      payee: { name: string; account: string } | null;
+      accounts: { id: string | null; label: string | null; holderName: string; value: string }[];
+    }[];
+    accounts: Record<string, unknown>[];
+    account: Record<string, unknown>;
     nextCursor: string | null;
   } & Record<string, unknown>;
 };
@@ -69,7 +87,7 @@ describe('payments (pass)', () => {
   beforeEach(async () => {
     Object.assign(env, original, SETTINGS);
     await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "PaymentAttempt", "Payment", "Subscription", "AuditLog", "Ticket", "User" CASCADE',
+      'TRUNCATE TABLE "PaymentAttempt", "Payment", "PayeeAccount", "Subscription", "AuditLog", "Ticket", "User" CASCADE',
     );
     await resetIpRateLimits();
     verifier.clear();
@@ -97,7 +115,7 @@ describe('payments (pass)', () => {
     });
   type User = Awaited<ReturnType<typeof createUser>>;
 
-  const api = async (user: User, method: 'GET' | 'POST', path: string, body?: unknown) => {
+  const api = async (user: User, method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown) => {
     const response = await fetch(baseUrl + path, {
       method,
       headers: {
@@ -139,6 +157,29 @@ describe('payments (pass)', () => {
         ...data,
       },
     });
+  /** Every bank and wallet the billing page offers, in the order the API lists them. */
+  const METHODS = [
+    'cbe',
+    'telebirr',
+    'mpesa',
+    'dashen',
+    'boa',
+    'cbebirr',
+    'awash',
+    'siinqee',
+    'kaafiebirr',
+  ];
+  const closedMethod = (method: string) => ({ method, enabled: false, payee: null, accounts: [] });
+  const createAccount = (data: Partial<Prisma.PayeeAccountUncheckedCreateInput> = {}) =>
+    prisma.payeeAccount.create({
+      data: {
+        provider: 'manual_boa',
+        kind: 'account',
+        value: '1000303997441',
+        holderName: 'WorkSim Receiver',
+        ...data,
+      },
+    });
   const near = (actual: Date | string, expectedMs: number) =>
     expect(Math.abs(new Date(actual).getTime() - expectedMs)).toBeLessThan(60_000);
 
@@ -157,12 +198,56 @@ describe('payments (pass)', () => {
         freeTicketsTotal: 3,
         freeTicketsUsed: 0,
         methods: [
-          { method: 'cbe', enabled: true, payee: { name: 'WorkSim CBE', account: '1000123456789' } },
-          { method: 'telebirr', enabled: false, payee: null },
+          {
+            method: 'cbe',
+            enabled: true,
+            payee: { name: 'WorkSim CBE', account: '1000123456789' },
+            // No row yet, so the environment account stands in and has no id to pick.
+            accounts: [
+              { id: null, label: null, holderName: 'WorkSim CBE', value: '1000123456789' },
+            ],
+          },
+          ...METHODS.filter((method) => method !== 'cbe').map(closedMethod),
         ],
         supportEmail: 'support@example.com',
         activePassEndsAt: null,
       });
+    });
+
+    it('lists every bank we take, in one fixed order', async () => {
+      const user = await createUser();
+      const { json } = await api(user, 'GET', '/payments/info');
+      expect(json.data.methods!.map((entry) => entry.method)).toEqual(METHODS);
+    });
+
+    it('offers the accounts an admin set up, newest bank included', async () => {
+      const user = await createUser();
+      const main = await createAccount({ provider: 'manual_boa', label: 'Main' });
+      await createAccount({ provider: 'manual_boa', value: '2000', label: 'Off', enabled: false });
+
+      const { json } = await api(user, 'GET', '/payments/info');
+
+      const boa = json.data.methods!.find((entry) => entry.method === 'boa')!;
+      expect(boa).toEqual({
+        method: 'boa',
+        enabled: true,
+        payee: { name: 'WorkSim Receiver', account: '1000303997441' },
+        accounts: [
+          { id: main.id, label: 'Main', holderName: 'WorkSim Receiver', value: '1000303997441' },
+        ],
+      });
+    });
+
+    it('prefers the accounts in the database over the ones in the environment', async () => {
+      const user = await createUser();
+      const stored = await createAccount({ provider: 'manual_cbe', value: '9000000000001', label: 'New' });
+
+      const { json } = await api(user, 'GET', '/payments/info');
+
+      const cbe = json.data.methods!.find((entry) => entry.method === 'cbe')!;
+      expect(cbe.accounts).toEqual([
+        { id: stored.id, label: 'New', holderName: 'WorkSim Receiver', value: '9000000000001' },
+      ]);
     });
 
     it('shows the end of the active pass, and offers nothing while no price is set', async () => {
@@ -174,10 +259,7 @@ describe('payments (pass)', () => {
 
       expect(json.data.activePassEndsAt).toBe(pass.currentPeriodEnd.toISOString());
       expect(json.data.price).toBeNull();
-      expect(json.data.methods).toEqual([
-        { method: 'cbe', enabled: false, payee: null },
-        { method: 'telebirr', enabled: false, payee: null },
-      ]);
+      expect(json.data.methods).toEqual(METHODS.map(closedMethod));
       expect((await api(user, 'POST', '/payments/intents', { method: 'cbe' })).json.code).toBe('PROVIDER_DISABLED');
     });
   });
@@ -735,6 +817,183 @@ describe('payments (pass)', () => {
         attempts: [expect.objectContaining({ reference: 'FT12345678', outcome: 'provider_unavailable' })],
       });
       expect(JSON.stringify(json)).not.toContain('passwordHash');
+    });
+
+    it('shows the account the money had to reach, and what the verifier reported', async () => {
+      const admin = await createUser('admin');
+      const user = await createUser();
+      const account = await createAccount({
+        provider: 'manual_cbe',
+        value: '1000123456789',
+        holderName: 'WorkSim CBE',
+        label: 'Main',
+      });
+      const intent = await openIntent(user);
+      verifier.scriptAmountTooLow('100.00');
+      await verify(user, intent.id);
+
+      const { json } = await api(admin, 'GET', `/admin/payments/${intent.id}`);
+
+      expect(json.data.payment).toMatchObject({
+        payeeAccount: {
+          provider: 'manual_cbe',
+          kind: 'account',
+          value: '1000123456789',
+          holderName: 'WorkSim CBE',
+          label: 'Main',
+        },
+      });
+      const [attempt] = (json.data.payment as unknown as { attempts: Record<string, unknown>[] })
+        .attempts;
+      expect(attempt).toMatchObject({
+        outcome: 'amount_too_low',
+        amountFound: '100.00',
+        receiverMatch: 'matched',
+      });
+      expect(attempt).toHaveProperty('paidAt');
+      expect(attempt).toHaveProperty('providerRef');
+      expect(attempt).toHaveProperty('confirmedBefore');
+      // The raw provider answer stays in the database, never in the response.
+      expect(attempt).not.toHaveProperty('rawResult');
+      expect((await stored(intent.id)).payeeAccountId).toBe(account.id);
+    });
+  });
+
+  describe('receiving accounts', () => {
+    it('stores the account the intent was opened with', async () => {
+      const user = await createUser();
+      const account = await createAccount({ provider: 'manual_cbe', value: '1000123456789', holderName: 'WorkSim CBE' });
+
+      const intent = await openIntent(user);
+
+      expect(await stored(intent.id)).toMatchObject({ payeeAccountId: account.id });
+      expect(intent.payee).toEqual({ name: 'WorkSim CBE', account: '1000123456789' });
+    });
+
+    it('lets the user pay into the account they picked', async () => {
+      const user = await createUser();
+      await createAccount({ provider: 'manual_cbe', value: '1000111', holderName: 'First' });
+      const second = await createAccount({ provider: 'manual_cbe', value: '1000222', holderName: 'Second' });
+
+      const { status, json } = await api(user, 'POST', '/payments/intents', {
+        method: 'cbe',
+        payeeAccountId: second.id,
+      });
+
+      expect(status).toBe(201);
+      expect(json.data.intent!.payee).toEqual({ name: 'Second', account: '1000222' });
+      expect(await stored(json.data.intent!.id)).toMatchObject({ payeeAccountId: second.id });
+    });
+
+    it('refuses an account of another bank, or one that is switched off', async () => {
+      const user = await createUser();
+      await createAccount({ provider: 'manual_cbe', value: '1000111', holderName: 'First' });
+      const otherBank = await createAccount({ provider: 'manual_boa', value: '2000', holderName: 'BOA' });
+      const off = await createAccount({ provider: 'manual_cbe', value: '1000333', holderName: 'Off', enabled: false });
+
+      for (const id of [otherBank.id, off.id, randomUUID()]) {
+        const answer = await api(user, 'POST', '/payments/intents', { method: 'cbe', payeeAccountId: id });
+        expect([answer.status, answer.json.code]).toEqual([404, 'PROVIDER_DISABLED']);
+      }
+      expect(await prisma.payment.count({ where: { userId: user.id } })).toBe(0);
+    });
+
+    it('checks the payment against the account it was opened with, not the newest one', async () => {
+      const user = await createUser();
+      const opened = await createAccount({ provider: 'manual_cbe', value: '1000111', holderName: 'Opened With' });
+      const intent = await openIntent(user);
+      await prisma.payeeAccount.update({ where: { id: opened.id }, data: { enabled: false } });
+      await createAccount({ provider: 'manual_cbe', value: '1000999', holderName: 'Newer' });
+
+      await verify(user, intent.id);
+
+      expect(verifier.records[verifier.records.length - 1]?.expected.receiver).toEqual({
+        kind: 'account',
+        value: '1000111',
+        name: 'Opened With',
+      });
+    });
+
+    it('offers a bank that only exists in the database, with no environment variables for it', async () => {
+      const user = await createUser();
+      await createAccount({ provider: 'manual_mpesa', kind: 'phone', value: '0922000000', holderName: 'WorkSim M-Pesa' });
+
+      const { status, json } = await api(user, 'POST', '/payments/intents', { method: 'mpesa' });
+
+      expect(status).toBe(201);
+      expect(json.data.intent).toMatchObject({
+        method: 'mpesa',
+        payee: { name: 'WorkSim M-Pesa', account: '0922000000' },
+      });
+    });
+
+    describe('admin CRUD', () => {
+      it('creates, lists, changes and switches off an account', async () => {
+        const admin = await createUser('admin');
+
+        const created = await api(admin, 'POST', '/admin/payee-accounts', {
+          provider: 'manual_dashen',
+          value: '5000123',
+          holderName: 'WorkSim Dashen',
+          label: 'Main',
+        });
+        expect(created.status).toBe(201);
+        // The bank decides whether the account is a number or a phone, so it cannot be sent wrong.
+        expect(created.json.data.account).toMatchObject({
+          provider: 'manual_dashen',
+          method: 'dashen',
+          kind: 'account',
+          enabled: true,
+        });
+
+        const listed = await api(admin, 'GET', '/admin/payee-accounts?provider=manual_dashen');
+        expect(listed.json.data.accounts).toHaveLength(1);
+
+        const id = (created.json.data.account as { id: string }).id;
+        const renamed = await api(admin, 'PATCH', `/admin/payee-accounts/${id}`, {
+          holderName: 'WorkSim Dashen Bank',
+        });
+        expect(renamed.json.data.account).toMatchObject({ holderName: 'WorkSim Dashen Bank' });
+
+        const disabled = await api(admin, 'PATCH', `/admin/payee-accounts/${id}`, { enabled: false });
+        expect(disabled.json.data.account).toMatchObject({ enabled: false });
+        // A disabled account is still listed to an admin, so it can be switched back on.
+        expect((await api(admin, 'GET', '/admin/payee-accounts')).json.data.accounts).toHaveLength(1);
+      });
+
+      it('refuses a second account with the same number at the same bank', async () => {
+        const admin = await createUser('admin');
+        const body = { provider: 'manual_awash', value: '7000123', holderName: 'WorkSim Awash' };
+        expect((await api(admin, 'POST', '/admin/payee-accounts', body)).status).toBe(201);
+        const again = await api(admin, 'POST', '/admin/payee-accounts', body);
+        expect([again.status, again.json.code]).toEqual([409, 'ALREADY_EXISTS']);
+      });
+
+      it('refuses Chapa and an unknown bank, and an empty change', async () => {
+        const admin = await createUser('admin');
+        for (const provider of ['chapa', 'manual_nothing']) {
+          const answer = await api(admin, 'POST', '/admin/payee-accounts', {
+            provider,
+            value: '1',
+            holderName: 'x',
+          });
+          expect(answer.status).toBe(400);
+        }
+        const account = await createAccount();
+        expect((await api(admin, 'PATCH', `/admin/payee-accounts/${account.id}`, {})).status).toBe(400);
+      });
+
+      it('is closed to a user who is not an admin', async () => {
+        const user = await createUser();
+        expect((await api(user, 'GET', '/admin/payee-accounts')).status).toBe(403);
+        expect(
+          (await api(user, 'POST', '/admin/payee-accounts', {
+            provider: 'manual_cbe',
+            value: '1',
+            holderName: 'x',
+          })).status,
+        ).toBe(403);
+      });
     });
   });
 

@@ -20,7 +20,7 @@ const cbe: VerifyInput = {
   reference: REFERENCE,
   expected: {
     minAmount: '450.00',
-    receiver: { account: ACCOUNT },
+    receiver: { kind: 'account', value: ACCOUNT },
     notBefore: new Date('2026-02-20T11:00:00.000Z'),
   },
 };
@@ -28,7 +28,7 @@ const telebirr: VerifyInput = {
   ...cbe,
   method: 'telebirr',
   reference: 'DET8FJGUJ4',
-  expected: { ...cbe.expected, receiver: { phone: '+251939080897' } },
+  expected: { ...cbe.expected, receiver: { kind: 'phone', value: '+251939080897' } },
 };
 
 const match = { matched: true, matchedSettlementAccount: ACCOUNT, reason: 'receiver_suffix_matches' };
@@ -45,13 +45,23 @@ const receipt = {
   timestamp: '2026-02-20T12:00:00.000Z',
   settlementAccountMatch: match,
 };
+/** What the receipt above proves, whatever the outcome. Saved on the attempt row for an admin. */
+const evidence = {
+  amountFound: '450.00',
+  paidAt: new Date(receipt.timestamp),
+  receiverMatch: 'matched',
+  providerRef: 'FT26EXAMPLE1',
+  payerName: 'Abebe Bikila',
+};
 const verified = {
   outcome: 'verified',
   amount: '450.00',
   paidAt: new Date(receipt.timestamp),
   payerName: 'Abebe Bikila',
   references: ['FT26EXAMPLE1', REFERENCE],
+  evidence,
 };
+const notFound = { outcome: 'not_found', evidence: { receiverMatch: 'not_checked' } };
 
 const reply = (status: number, body: unknown) => () =>
   Promise.resolve(new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
@@ -155,21 +165,32 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
   });
 
   it.each([
-    ['not found', { status: 'not_found', verified: false }, { outcome: 'not_found' }],
+    ['not found', { status: 'not_found', verified: false }, notFound],
     [
       'amount too low',
       { ...receipt, amount: '449.99' },
-      { outcome: 'amount_too_low', foundAmount: '449.99' },
+      {
+        outcome: 'amount_too_low',
+        foundAmount: '449.99',
+        evidence: { ...evidence, amountFound: '449.99' },
+      },
     ],
     [
       'paid before the intent',
       { ...receipt, timestamp: '2026-02-20T10:59:59.000Z' },
-      { outcome: 'too_early', paidAt: new Date('2026-02-20T10:59:59.000Z') },
+      {
+        outcome: 'too_early',
+        paidAt: new Date('2026-02-20T10:59:59.000Z'),
+        evidence: { ...evidence, paidAt: new Date('2026-02-20T10:59:59.000Z') },
+      },
     ],
     [
       'another receiver',
       { ...receipt, settlementAccountMatch: { matched: false, reason: 'candidate_account_mismatch' } },
-      { outcome: 'wrong_receiver' },
+      {
+        outcome: 'wrong_receiver',
+        evidence: { ...evidence, receiverMatch: 'mismatch' },
+      },
     ],
   ])('refuses: %s', async (_name, item, expected) => {
     answer(done(item));
@@ -178,7 +199,7 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
 
   it('reads the summary when there is no result item', async () => {
     answer(reply(200, { data: [], verification: { status: 'not_found', verified: false } }));
-    await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual({ outcome: 'not_found' });
+    await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual(notFound);
   });
 
   it.each([
@@ -189,6 +210,13 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
     ['no time', { ...receipt, timestamp: undefined }],
     ['a time without a zone', { ...receipt, timestamp: '2026-02-20T12:00:00' }],
     ['no receiver check', { ...receipt, settlementAccountMatch: undefined }],
+    ['no result at all', undefined],
+  ])('sends to review: %s', async (_name, item) => {
+    answer(done(item));
+    await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual(unavailable);
+  });
+
+  it.each([
     [
       'a receiver that fits many accounts',
       {
@@ -204,11 +232,16 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
       'a match that hides the account',
       { ...receipt, settlementAccountMatch: { ...match, matchedSettlementAccount: '1****7441' } },
     ],
-    ['no result at all', undefined],
-  ])('sends to review: %s', async (_name, item) => {
-    answer(done(item));
-    await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual(unavailable);
-  });
+  ])(
+    'sends to review, and keeps what the receipt said, when the receiver is unclear: %s',
+    async (_name, item) => {
+      answer(done(item));
+      await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual({
+        outcome: 'provider_unavailable',
+        evidence: { ...evidence, receiverMatch: 'ambiguous' },
+      });
+    },
+  );
 
   it.each([
     [401, 'error'],
@@ -230,7 +263,7 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
 
   it('does not ask when our own account is not configured', async () => {
     await expect(
-      verifyEtVerifier.verify({ ...cbe, expected: { ...cbe.expected, receiver: {} } }),
+      verifyEtVerifier.verify({ ...cbe, expected: { ...cbe.expected, receiver: null } }),
     ).resolves.toEqual(unavailable);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -249,7 +282,7 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
 
     it('knows "not found" without asking again', async () => {
       answer(queued, progress('completed', 'not_found'));
-      await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual({ outcome: 'not_found' });
+      await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual(notFound);
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -270,6 +303,121 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
       const start = Date.now();
       await expect(verifyEtVerifier.verify(cbe)).resolves.toEqual(unavailable);
       expect(Date.now() - start).toBeLessThan(1_300);
+    });
+  });
+
+
+  describe('all nine banks (Doc 14 §14.10)', () => {
+    const accountFor = (method: string) =>
+      (['telebirr', 'mpesa', 'cbebirr', 'kaafiebirr'] as string[]).includes(method)
+        ? ({ kind: 'phone', value: '+251939080897' } as const)
+        : ({ kind: 'account', value: ACCOUNT } as const);
+
+    it.each([
+      'cbe',
+      'telebirr',
+      'mpesa',
+      'dashen',
+      'boa',
+      'cbebirr',
+      'awash',
+      'siinqee',
+      'kaafiebirr',
+    ] as const)('sends %s as its own bank and reads the receipt back', async (method) => {
+      const receiver = accountFor(method);
+      answer(
+        done({
+          ...receipt,
+          bank: method,
+          settlementAccountMatch: { ...match, matchedSettlementAccount: receiver.value },
+        }),
+      );
+
+      const result = await verifyEtVerifier.verify({
+        ...cbe,
+        method,
+        expected: { ...cbe.expected, receiver },
+      });
+
+      expect(result.outcome).toBe('verified');
+      expect(request().body).toMatchObject({ bank: method, settlementAccount: receiver.value });
+    });
+
+    it('sends the five digit account suffix for Bank of Abyssinia', async () => {
+      answer(done(receipt));
+      await verifyEtVerifier.verify({ ...cbe, method: 'boa' });
+      expect(request().body.accountSuffix).toBe(ACCOUNT.slice(-5));
+    });
+
+    it('sends the wallet phone for CBE Birr', async () => {
+      const receiver = { kind: 'phone', value: '+251939080897' } as const;
+      answer(
+        done({
+          ...receipt,
+          settlementAccountMatch: { ...match, matchedSettlementAccount: receiver.value },
+        }),
+      );
+      await verifyEtVerifier.verify({
+        ...cbe,
+        method: 'cbebirr',
+        expected: { ...cbe.expected, receiver },
+      });
+      expect(request().body).toMatchObject({ phone: receiver.value, settlementAccount: receiver.value });
+    });
+
+    it('sends no extra fields for a bank that needs none', async () => {
+      answer(done(receipt));
+      await verifyEtVerifier.verify({ ...cbe, method: 'awash' });
+      expect(request().body).toEqual({
+        bank: 'awash',
+        reference: REFERENCE,
+        settlementAccount: ACCOUNT,
+      });
+    });
+  });
+
+  describe('the universal router', () => {
+    beforeEach(() => {
+      env.VERIFY_ET_UNIVERSAL_ROUTER = true;
+    });
+
+    it('lets Verify.ET work out the bank from the reference', async () => {
+      answer(done({ ...receipt, bank: 'dashen' }));
+
+      await expect(
+        verifyEtVerifier.verify({ ...cbe, method: 'dashen' }),
+      ).resolves.toMatchObject({ outcome: 'verified' });
+
+      expect(request().body.bank).toBe('auto');
+    });
+
+    it('still sends the fields a detected bank would need', async () => {
+      answer(done(receipt));
+      await verifyEtVerifier.verify({ ...cbe, method: 'boa' });
+      expect(request().body).toMatchObject({ bank: 'auto', accountSuffix: ACCOUNT.slice(-5) });
+    });
+
+    it('judges the receiver the same way, whoever routed it', async () => {
+      answer(
+        done({
+          ...receipt,
+          bank: 'siinqee',
+          settlementAccountMatch: { matched: false, reason: 'candidate_account_mismatch' },
+        }),
+      );
+      await expect(verifyEtVerifier.verify({ ...cbe, method: 'siinqee' })).resolves.toMatchObject({
+        outcome: 'wrong_receiver',
+      });
+    });
+  });
+
+  it.each([
+    ['previouslyVerified', { ...receipt, previouslyVerified: true }],
+    ['duplicate', { ...receipt, duplicate: true }],
+  ])('records the duplicate signal from %s', async (_name, item) => {
+    answer(done(item));
+    await expect(verifyEtVerifier.verify(cbe)).resolves.toMatchObject({
+      evidence: { confirmedBefore: true },
     });
   });
 

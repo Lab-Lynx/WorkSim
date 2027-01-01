@@ -51,8 +51,16 @@ vi.mock('../../src/services/payment-methods.js', () => ({
     [PaymentProvider.manual_cbe]: 'cbe',
     [PaymentProvider.manual_telebirr]: 'telebirr',
   },
-  getExpectedReceiver: () => ({ account: '1000123456', name: 'WorkSim' }),
+  isManualProvider: (provider: string) => provider !== PaymentProvider.chapa,
 }));
+
+const envAccount = vi.fn();
+vi.mock('../../src/services/payee-account.service.js', async () => {
+  const real = await vi.importActual<typeof import('../../src/services/payee-account.service.js')>(
+    '../../src/services/payee-account.service.js',
+  );
+  return { ...real, envAccount };
+});
 
 const startOrExtendPass = vi.fn();
 vi.mock('../../src/services/subscription.service.js', () => ({
@@ -86,9 +94,22 @@ const verifiedWith = (payerName: string | undefined) => ({
   references: ['FT123456789'],
 });
 
+const dbAccount = {
+  id: 'acct-1',
+  provider: PaymentProvider.manual_cbe,
+  kind: 'account' as const,
+  value: '1000123456',
+  holderName: 'WorkSim CBE',
+  label: 'Main',
+  enabled: true,
+  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+};
+
 const seedOpenIntent = (): void => {
   vi.clearAllMocks();
-  paymentFindFirst.mockResolvedValue({ ...basePayment });
+  envAccount.mockReturnValue(null);
+  paymentFindFirst.mockResolvedValue({ ...basePayment, payeeAccount: dbAccount });
   paymentAttemptFindMany.mockResolvedValue([]);
   paymentAttemptCreate.mockResolvedValue({ id: 'attempt-1' });
   paymentAttemptUpdate.mockResolvedValue({});
@@ -186,5 +207,155 @@ describe('verifyIntent paid before the request (too_early)', () => {
         data: expect.objectContaining({ status: PaymentStatus.under_review }),
       }),
     );
+  });
+});
+
+describe('verifyIntent: which account the transfer had to reach', () => {
+  beforeEach(seedOpenIntent);
+
+  it('checks against the account the payment was opened with', async () => {
+    verifyManualPayment.mockResolvedValue(verifiedWith('Abebe Kebede'));
+    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.succeeded });
+
+    await verifyIntent('user-1', 'pay-1', 'FT123456789');
+
+    expect(verifyManualPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expected: expect.objectContaining({
+          receiver: { kind: 'account', value: '1000123456', name: 'WorkSim CBE' },
+        }),
+      }),
+    );
+  });
+
+  it('falls back to the environment account for a payment opened before accounts had rows', async () => {
+    paymentFindFirst.mockResolvedValue({ ...basePayment, payeeAccount: null });
+    envAccount.mockReturnValue({
+      id: null,
+      provider: PaymentProvider.manual_cbe,
+      kind: 'account',
+      value: '9999999999',
+      holderName: 'Legacy Env',
+      label: null,
+    });
+    verifyManualPayment.mockResolvedValue(verifiedWith('Abebe Kebede'));
+    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.succeeded });
+
+    await verifyIntent('user-1', 'pay-1', 'FT123456789');
+
+    expect(verifyManualPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expected: expect.objectContaining({
+          receiver: { kind: 'account', value: '9999999999', name: 'Legacy Env' },
+        }),
+      }),
+    );
+  });
+
+  it('asks with no receiver when neither a row nor the environment has one', async () => {
+    paymentFindFirst.mockResolvedValue({ ...basePayment, payeeAccount: null });
+    verifyManualPayment.mockResolvedValue({ outcome: 'provider_unavailable' });
+    paymentFindUniqueOrThrow.mockResolvedValue({
+      ...basePayment,
+      status: PaymentStatus.under_review,
+    });
+
+    await verifyIntent('user-1', 'pay-1', 'FT123456789');
+
+    expect(verifyManualPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ expected: expect.objectContaining({ receiver: null }) }),
+    );
+  });
+});
+
+describe('verifyIntent: what the attempt row keeps (DR-15)', () => {
+  beforeEach(seedOpenIntent);
+
+  const attemptData = () => {
+    const calls = paymentAttemptUpdate.mock.calls;
+    const call = calls[calls.length - 1]?.[0] as { data: Record<string, unknown> } | undefined;
+    return call?.data ?? {};
+  };
+
+  it('saves the amount, time, receipt number and receiver of a verified transfer', async () => {
+    verifyManualPayment.mockResolvedValue({
+      ...verifiedWith('Abebe Kebede'),
+      evidence: { confirmedBefore: false, providerRef: 'FT123456789' },
+    });
+    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.succeeded });
+
+    await verifyIntent('user-1', 'pay-1', 'FT123456789');
+
+    expect(attemptData()).toMatchObject({
+      outcome: 'verified',
+      receiverMatch: 'matched',
+      paidAt: new Date('2026-02-01T00:00:00.000Z'),
+      providerRef: 'FT123456789',
+      confirmedBefore: false,
+    });
+    expect(String(attemptData().amountFound)).toBe('450');
+    expect(attemptData().rawResult).toMatchObject({ outcome: 'verified', amount: '450.00' });
+  });
+
+  it('saves what the verifier found on a refused transfer', async () => {
+    verifyManualPayment.mockResolvedValue({
+      outcome: 'amount_too_low',
+      foundAmount: '100.00',
+      evidence: { providerRef: 'FT000111222', paidAt: new Date('2026-02-01T00:00:00.000Z') },
+    });
+
+    await expect(verifyIntent('user-1', 'pay-1', 'FT123456789')).rejects.toThrow();
+
+    expect(attemptData()).toMatchObject({
+      outcome: 'amount_too_low',
+      receiverMatch: 'matched',
+      providerRef: 'FT000111222',
+      paidAt: new Date('2026-02-01T00:00:00.000Z'),
+    });
+    expect(String(attemptData().amountFound)).toBe('100');
+  });
+
+  it('saves an unclear receiver as ambiguous when the answer went to review', async () => {
+    verifyManualPayment.mockResolvedValue({
+      outcome: 'provider_unavailable',
+      evidence: { receiverMatch: 'ambiguous', amountFound: '450.00' },
+    });
+    paymentFindUniqueOrThrow.mockResolvedValue({
+      ...basePayment,
+      status: PaymentStatus.under_review,
+    });
+
+    await verifyIntent('user-1', 'pay-1', 'FT123456789');
+
+    expect(attemptData()).toMatchObject({
+      outcome: 'provider_unavailable',
+      receiverMatch: 'ambiguous',
+    });
+  });
+
+  it('records a transfer that reached another account as a mismatch', async () => {
+    verifyManualPayment.mockResolvedValue({ outcome: 'wrong_receiver' });
+
+    await expect(verifyIntent('user-1', 'pay-1', 'FT123456789')).rejects.toThrow(
+      'This payment was sent to a different account',
+    );
+
+    expect(attemptData()).toMatchObject({
+      outcome: 'wrong_receiver',
+      receiverMatch: 'mismatch',
+      amountFound: null,
+      providerRef: null,
+    });
+  });
+
+  it('leaves the detail empty when the reference was already used before we asked', async () => {
+    findPaymentHoldingReference.mockResolvedValue({ id: 'other' });
+
+    await expect(verifyIntent('user-1', 'pay-1', 'FT123456789')).rejects.toThrow(
+      'This transaction reference was already used',
+    );
+
+    expect(attemptData()).toEqual({ outcome: 'already_claimed' });
+    expect(verifyManualPayment).not.toHaveBeenCalled();
   });
 });

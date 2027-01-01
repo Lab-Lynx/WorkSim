@@ -246,10 +246,15 @@ Rejected and expired payments release their reference, because the partial index
 | `VERIFY_ET_BASE_URL` | URL | no | Verify.ET host |
 | `VERIFY_ET_TIMEOUT_MS` | `8000` | no | Provider timeout |
 | `PAYMENT_CHAPA_ENABLED` | `false` | no | FR-73 |
-| `EMAIL_PROVIDER` | `mailjet` | no | A-93 |
+| `EMAIL_PROVIDER` | `mailjet` | no | A-93. `mailjet`, `resend`, `smtp` or `console`. |
 | `MAILJET_API_KEY` | key | **yes** | Mailjet |
 | `MAILJET_API_SECRET` | secret | **yes** | Mailjet |
-| `EMAIL_FROM_ADDRESS` | `no-reply@your-domain` | no | Sender. Must be a verified Mailjet sender on a domain the team controls. |
+| `SMTP_HOST` | `smtp.gmail.com` | no | Required when `EMAIL_PROVIDER=smtp` |
+| `SMTP_PORT` | `465` | no | `465` for implicit TLS, `587` for STARTTLS |
+| `SMTP_SECURE` | `true` | no | `false` for port 587 |
+| `SMTP_USER` | address | no (it is the sender address) | Required when `EMAIL_PROVIDER=smtp` |
+| `SMTP_PASS` | secret | **yes** | Required when `EMAIL_PROVIDER=smtp`. A Gmail App Password, not the account password. |
+| `EMAIL_FROM_ADDRESS` | `no-reply@your-domain` | no | Sender. A verified Mailjet sender on a domain the team controls, or, with `smtp`, the `SMTP_USER` address. |
 | `EMAIL_FROM_NAME` | `WorkSim` | no | Sender name |
 | `EMAIL_DAILY_SOFT_LIMIT` | `180` | no | FR-59 |
 | `RENEWAL_REMINDER_DAYS` | `7` | no | FR-72 |

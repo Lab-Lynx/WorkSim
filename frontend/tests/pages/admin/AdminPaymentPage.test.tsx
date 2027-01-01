@@ -36,6 +36,56 @@ describe('AdminPaymentPage', () => {
     );
   });
 
+  it('keeps the evidence out of the way until an admin asks for it', async () => {
+    renderAdmin(
+      <AdminPaymentPage />,
+      { 'GET /admin/payments/p1': () => ({ payment: adminPaymentDetail }) },
+      at
+    );
+
+    const toggle = await screen.findByRole('button', { name: 'Show details' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('PR-9981')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    // The amount found, the receiver, the provider reference and the duplicate flag.
+    expect(screen.getByText('400 ETB')).toBeInTheDocument();
+    expect(screen.getByText('Did not match')).toBeInTheDocument();
+    expect(screen.getByText('PR-9981')).toBeInTheDocument();
+    expect(
+      screen.getByRole('columnheader', { name: 'Amount found (of 450 ETB)' })
+    ).toBeInTheDocument();
+    // The account we expected, and how long the user has waited.
+    expect(screen.getByText(/CBE main/)).toBeInTheDocument();
+    expect(screen.getByText('Waiting for')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+    expect(screen.queryByText('PR-9981')).not.toBeInTheDocument();
+  });
+
+  it('writes a dash for every check the provider could not answer', async () => {
+    const bare: AdminPaymentDetail = {
+      ...adminPaymentDetail,
+      payeeAccount: null,
+      attempts: [
+        {
+          ...adminPaymentDetail.attempts[0],
+          amountFound: null,
+          receiverMatch: null,
+          paidAt: null,
+          providerRef: null,
+          confirmedBefore: null,
+        },
+      ],
+    };
+    renderAdmin(<AdminPaymentPage />, { 'GET /admin/payments/p1': () => ({ payment: bare }) }, at);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Show details' }));
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Yes')).not.toBeInTheDocument();
+  });
+
   it('still says why, after another admin was faster', async () => {
     let payment: AdminPaymentDetail = adminPaymentDetail;
     renderAdmin(

@@ -1,8 +1,9 @@
 import {
   PaymentAttemptOutcome,
-  PaymentProvider,
   PaymentStatus,
   Prisma,
+  ReceiverMatch,
+  type PayeeAccount,
   type Payment,
   type Subscription,
 } from '@prisma/client';
@@ -21,7 +22,8 @@ import {
   normalizeReference,
   PAYMENT_INDEX,
 } from './payment-lookup.service.js';
-import { getExpectedReceiver, METHOD_BY_PROVIDER } from './payment-methods.js';
+import { envAccount, toAccountView, toExpectedReceiver } from './payee-account.service.js';
+import { isManualProvider, METHOD_BY_PROVIDER, type ManualProvider } from './payment-methods.js';
 import { notifyPaymentResult } from './payment-notify.js';
 import { lockUser, startOrExtendPass } from './subscription.service.js';
 
@@ -29,6 +31,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const PAYER_NAME_MAX = 120;
 const REVIEW_NOTE_MAX = 500;
+const PROVIDER_REF_MAX = 128;
 
 /**
  * A transfer made just before the request was started is almost always a timing gap: the user paid,
@@ -43,6 +46,22 @@ const TOO_EARLY_REVIEW_WINDOW_MS = 15 * 60 * 1000;
  * example when the user picks another method. The money is already sent, so the result still counts.
  */
 const CLOSABLE_STATUSES: PaymentStatus[] = [PaymentStatus.pending, PaymentStatus.expired];
+
+/** A manual payment with the account it was told to be sent to, if one was chosen. */
+type PaymentWithPayee = Payment & { payeeAccount: PayeeAccount | null };
+
+/**
+ * Where this payment had to land. The account chosen when the intent was opened is the truth, even
+ * if an admin has since changed or disabled it: the user saw that account and paid into it. Only a
+ * payment opened before accounts moved into the database has none, and falls back to the
+ * environment, which is exactly what its intent screen showed.
+ */
+const expectedReceiverFor = (payment: PaymentWithPayee) =>
+  toExpectedReceiver(
+    payment.payeeAccount
+      ? toAccountView(payment.payeeAccount)
+      : envAccount(METHOD_BY_PROVIDER[payment.provider as ManualProvider]),
+  );
 
 export type VerifyIntentResult =
   | { state: 'succeeded'; payment: Payment; subscription: Subscription }
@@ -110,17 +129,73 @@ const reserveAttempt = async (
     return attempt.id;
   });
 
-const setOutcome = async (attemptId: string, outcome: PaymentAttemptOutcome): Promise<void> => {
-  await prisma.paymentAttempt.update({ where: { id: attemptId }, data: { outcome } });
+/**
+ * What an attempt row keeps about the verifier's answer, for the admin review screen and the audit
+ * trail. The outcome itself already proves part of it: a payment only gets past the receiver check
+ * when the account matched, so those outcomes record `matched` without the verifier repeating it.
+ * Everything the outcome cannot express comes from the evidence the verifier attached.
+ */
+const RECEIVER_MATCH_BY_OUTCOME: Partial<Record<VerifyResult['outcome'], ReceiverMatch>> = {
+  verified: ReceiverMatch.matched,
+  amount_too_low: ReceiverMatch.matched,
+  too_early: ReceiverMatch.matched,
+  wrong_receiver: ReceiverMatch.mismatch,
+  not_found: ReceiverMatch.not_checked,
+};
+
+/** The whole answer, for the audit trail. Dates become ISO strings, as JSON has no date. */
+const toRawResult = (result: VerifyResult): Prisma.InputJsonValue =>
+  JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue;
+
+const attemptDetail = (result: VerifyResult): Prisma.PaymentAttemptUncheckedUpdateInput => {
+  const evidence = result.evidence ?? {};
+  const amountFound =
+    result.outcome === 'verified'
+      ? result.amount
+      : result.outcome === 'amount_too_low'
+        ? result.foundAmount
+        : evidence.amountFound;
+  const paidAt =
+    result.outcome === 'verified' || result.outcome === 'too_early'
+      ? result.paidAt
+      : evidence.paidAt;
+  const providerRef =
+    (result.outcome === 'verified' ? result.references?.[0] : undefined) ?? evidence.providerRef;
+  return {
+    amountFound: amountFound === undefined ? null : new Prisma.Decimal(amountFound),
+    receiverMatch: RECEIVER_MATCH_BY_OUTCOME[result.outcome] ?? evidence.receiverMatch ?? null,
+    paidAt: paidAt ?? null,
+    providerRef: providerRef?.slice(0, PROVIDER_REF_MAX) ?? null,
+    confirmedBefore: evidence.confirmedBefore ?? null,
+    rawResult: toRawResult(result),
+  };
+};
+
+/**
+ * Saves how one attempt ended. With a result it also saves what the verifier reported; without one
+ * nothing was asked, so only the outcome changes.
+ */
+const recordAttempt = async (
+  attemptId: string,
+  outcome: PaymentAttemptOutcome,
+  result?: VerifyResult,
+): Promise<void> => {
+  await prisma.paymentAttempt.update({
+    where: { id: attemptId },
+    data: { outcome, ...(result ? attemptDetail(result) : {}) },
+  });
 };
 
 /** The verifier already checks these. Money depends on them, so we do not rely on it alone. */
 const recheck = (result: VerifyResult, payment: Payment): VerifyResult => {
   if (result.outcome !== 'verified') return result;
+  const { evidence } = result;
   if (payment.amount.gt(result.amount)) {
-    return { outcome: 'amount_too_low', foundAmount: result.amount };
+    return { outcome: 'amount_too_low', foundAmount: result.amount, evidence };
   }
-  if (result.paidAt < payment.createdAt) return { outcome: 'too_early', paidAt: result.paidAt };
+  if (result.paidAt < payment.createdAt) {
+    return { outcome: 'too_early', paidAt: result.paidAt, evidence };
+  }
   return result;
 };
 
@@ -168,7 +243,7 @@ const activate = async (
     const subscription = await startOrExtendPass(tx, payment.userId, payment.id);
     await tx.paymentAttempt.update({
       where: { id: attemptId },
-      data: { outcome: PaymentAttemptOutcome.verified },
+      data: { outcome: PaymentAttemptOutcome.verified, ...attemptDetail(result) },
     });
     return {
       payment: await tx.payment.findUniqueOrThrow({ where: { id: payment.id } }),
@@ -205,8 +280,11 @@ export const verifyIntent = async (
   intentId: string,
   rawReference: string,
 ): Promise<VerifyIntentResult> => {
-  const payment = await prisma.payment.findFirst({ where: { id: intentId, userId } });
-  if (!payment || payment.provider === PaymentProvider.chapa) {
+  const payment = await prisma.payment.findFirst({
+    where: { id: intentId, userId },
+    include: { payeeAccount: true },
+  });
+  if (!payment || !isManualProvider(payment.provider)) {
     throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Payment intent not found');
   }
 
@@ -232,7 +310,7 @@ export const verifyIntent = async (
   const attemptId = await reserveAttempt(userId, payment.id, reference);
 
   if (await findPaymentHoldingReference(payment.provider, reference)) {
-    await setOutcome(attemptId, PaymentAttemptOutcome.already_claimed);
+    await recordAttempt(attemptId, PaymentAttemptOutcome.already_claimed);
     throw referenceUsed();
   }
 
@@ -243,7 +321,7 @@ export const verifyIntent = async (
       reference,
       expected: {
         minAmount: formatMoney(payment.amount),
-        receiver: getExpectedReceiver(method),
+        receiver: expectedReceiverFor(payment),
         notBefore: payment.createdAt,
       },
     }),
@@ -262,6 +340,9 @@ export const verifyIntent = async (
       return { state: 'succeeded', ...activated };
     }
     if (result.outcome === 'provider_unavailable') {
+      // The row is already `provider_unavailable` from the moment it was reserved, but the verifier
+      // may still have told us an amount, a time or an unclear receiver. The reviewer needs those.
+      await recordAttempt(attemptId, result.outcome, result);
       const underReview = await sendToReview(payment, reference);
       await notifyPaymentResult(userId, 'under_review');
       return { state: 'under_review', payment: underReview };
@@ -277,7 +358,7 @@ export const verifyIntent = async (
         Math.round((payment.createdAt.getTime() - result.paidAt.getTime()) / 60_000),
       );
       const reviewNote = `Paid about ${minutes} minute(s) before the request started; likely a timing gap, needs manual review.`;
-      await setOutcome(attemptId, result.outcome);
+      await recordAttempt(attemptId, result.outcome, result);
       const underReview = await sendToReview(payment, reference, { reviewNote });
       await notifyPaymentResult(userId, 'under_review', reviewNote);
       return { state: 'under_review', payment: underReview };
@@ -288,12 +369,12 @@ export const verifyIntent = async (
       isUniqueViolation(error, PAYMENT_INDEX.referenceClaimedOnce) ||
       (error instanceof ApiError && error.code === API_ERROR_CODES.REFERENCE_ALREADY_USED)
     ) {
-      await setOutcome(attemptId, PaymentAttemptOutcome.already_claimed);
+      await recordAttempt(attemptId, PaymentAttemptOutcome.already_claimed, result);
       throw referenceUsed();
     }
     throw error;
   }
 
-  await setOutcome(attemptId, result.outcome);
+  await recordAttempt(attemptId, result.outcome, result);
   throw new ApiError(HTTP_STATUS.UNPROCESSABLE_ENTITY, refusalMessage(result, payment));
 };

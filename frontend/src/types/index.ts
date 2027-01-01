@@ -66,6 +66,8 @@ export interface Payment {
   provider?: PaymentProvider;
   paidAt: ISODateString | null;
   createdAt: ISODateString;
+  /** Why a reviewer rejected it, when the server sends a note. */
+  reviewNote?: string | null;
 }
 
 export type StarterTemplate = 'react' | 'node_express' | 'django';

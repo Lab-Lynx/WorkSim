@@ -28,6 +28,16 @@ export const getManualVerifier = (): ManualPaymentVerifier => {
 export const maskReference = (reference: string): string => `***${reference.slice(-4)}`;
 
 const money = z.string().regex(/^\d{1,10}(\.\d{1,2})?$/);
+const evidence = z
+  .object({
+    amountFound: money.optional(),
+    receiverMatch: z.enum(['matched', 'mismatch', 'ambiguous', 'not_checked']).optional(),
+    paidAt: z.date().optional(),
+    providerRef: z.string().optional(),
+    confirmedBefore: z.boolean().optional(),
+    payerName: z.string().optional(),
+  })
+  .optional();
 const resultSchema = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('verified'),
@@ -35,12 +45,13 @@ const resultSchema = z.discriminatedUnion('outcome', [
     paidAt: z.date(),
     payerName: z.string().optional(),
     references: z.array(z.string()).optional(),
+    evidence,
   }),
-  z.object({ outcome: z.literal('not_found') }),
-  z.object({ outcome: z.literal('amount_too_low'), foundAmount: money }),
-  z.object({ outcome: z.literal('wrong_receiver') }),
-  z.object({ outcome: z.literal('too_early'), paidAt: z.date() }),
-  z.object({ outcome: z.literal('provider_unavailable') }),
+  z.object({ outcome: z.literal('not_found'), evidence }),
+  z.object({ outcome: z.literal('amount_too_low'), foundAmount: money, evidence }),
+  z.object({ outcome: z.literal('wrong_receiver'), evidence }),
+  z.object({ outcome: z.literal('too_early'), paidAt: z.date(), evidence }),
+  z.object({ outcome: z.literal('provider_unavailable'), evidence }),
 ]);
 
 /**

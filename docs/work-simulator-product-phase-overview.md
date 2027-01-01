@@ -137,7 +137,7 @@ D-P15 and D-P16 are not used in this set.
 | A-90 | The average counts every ticket in status `done` that has a final evaluation. Abandoned tickets are ignored. |
 | A-91 | The public certificate page needs no login, is rate limited, and never shows email or repository links. |
 | A-92 | Landing text lives in one typed content file. No CMS. |
-| A-93 | Email goes through Mailjet (`node-mailjet`, Send API v3.1) behind the existing `EmailProvider` interface. `EMAIL_PROVIDER` chooses `mailjet`, `resend` or `console`. |
+| A-93 | Email goes through Mailjet (`node-mailjet`, Send API v3.1) behind the existing `EmailProvider` interface. `EMAIL_PROVIDER` chooses `mailjet`, `resend`, `smtp` or `console`. `smtp` (`nodemailer`) sends through any SMTP server, including a plain Gmail account with an App Password, so launch needs no paid domain. |
 | A-94 | Guest data is deleted by a script that runs in dry-run mode first, after a database backup. |
 | A-95 | A template's tier is its highest concept level. Tickets 1 and 2 use Tier 1, tickets 3 to 5 use Tier 2, ticket 6 and later use Tier 3. The ramp reaches the certificate tier floor (2 Tier-1, 3 Tier-2, 3 Tier-3) by task ten. |
 | A-96 | Communication sub-scores sit inside the existing 15% category. |

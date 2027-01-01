@@ -38,15 +38,37 @@ describe('serializePayment (Doc 14 §14.8, FR-71)', () => {
     });
   });
 
-  it.each(['pending', 'succeeded', 'failed', 'under_review', 'rejected', 'expired'])(
+  it.each(['pending', 'succeeded', 'failed', 'under_review', 'expired'])(
     'keeps references, payer and review data private for status %s',
     (status) => {
       const result = serializePayment({ ...dbRecord, status });
 
       expect(result.status).toBe(status);
       expect(JSON.stringify(result)).not.toMatch(/secret|user-456|sub-789/i);
+      expect(result.reviewNote).toBeUndefined();
     },
   );
+
+  it('sends the review note to the payer on a rejected payment, so a rejection is never a dead end', () => {
+    const result = serializePayment({
+      ...dbRecord,
+      status: 'rejected',
+      reviewNote: 'The receiver account did not match. Please resend to the listed account.',
+    });
+
+    expect(result.reviewNote).toBe(
+      'The receiver account did not match. Please resend to the listed account.',
+    );
+    // Every other private field still stays out, even on a rejection.
+    expect(JSON.stringify(result)).not.toMatch(
+      /SECRETREF123|WS-SECRET|Secret Payer|admin-secret|user-456|sub-789/,
+    );
+  });
+
+  it('sends reviewNote as null (not omitted) when a rejected payment has no note', () => {
+    const result = serializePayment({ ...dbRecord, status: 'rejected', reviewNote: null });
+    expect(result.reviewNote).toBeNull();
+  });
 });
 
 describe('formatMoney (TC-68)', () => {

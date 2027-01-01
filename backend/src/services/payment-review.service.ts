@@ -1,4 +1,10 @@
-import { PaymentStatus, type Payment, type PaymentAttempt, type Prisma } from '@prisma/client';
+import {
+  PaymentStatus,
+  type PayeeAccount,
+  type Payment,
+  type PaymentAttempt,
+  type Prisma,
+} from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import ApiError, { API_ERROR_CODES } from '../utils/ApiError.js';
@@ -9,7 +15,10 @@ import { startOrExtendPass } from './subscription.service.js';
 const userSummary = { select: { id: true, name: true, email: true } } as const;
 
 export type PaymentWithUser = Prisma.PaymentGetPayload<{ include: { user: typeof userSummary } }>;
-export type PaymentDetail = PaymentWithUser & { attempts: PaymentAttempt[] };
+export type PaymentDetail = PaymentWithUser & {
+  attempts: PaymentAttempt[];
+  payeeAccount: PayeeAccount | null;
+};
 
 export interface ListPaymentsInput {
   status: PaymentStatus;
@@ -39,7 +48,11 @@ export const listPaymentsForReview = async ({
 export const getPaymentDetail = async (paymentId: string): Promise<PaymentDetail> => {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { user: userSummary, attempts: { orderBy: { createdAt: 'desc' } } },
+    include: {
+      user: userSummary,
+      attempts: { orderBy: { createdAt: 'desc' } },
+      payeeAccount: true,
+    },
   });
   if (!payment) throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Payment not found');
   return payment;

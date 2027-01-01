@@ -17,6 +17,8 @@ const intent: PaymentIntent = {
 };
 
 const underReview = { id: 'p1', status: 'under_review' } as Payment;
+const paid = (id: string, status: Payment['status'], createdAt: string) =>
+  ({ id, status, createdAt }) as Payment;
 
 const view = (input: Partial<BillingViewInput> = {}) =>
   getBillingView({
@@ -48,6 +50,7 @@ describe('getBillingView', () => {
       kind: 'open_intent',
       passEndsAt: PASS_END,
       canPay: true,
+      rejectedPayment: null,
     });
   });
 
@@ -56,6 +59,28 @@ describe('getBillingView', () => {
       kind: 'active_pass',
       canPay: false,
     });
+  });
+
+  it('names the rejected payment, whatever order the list comes in', () => {
+    const rejected = paid('p2', 'rejected', '2026-11-30T10:00:00.000Z');
+    const payments = [rejected, paid('p1', 'expired', '2026-11-01T10:00:00.000Z')];
+
+    expect(view({ payments })).toMatchObject({ kind: 'rejected', rejectedPayment: rejected });
+    expect(view({ payments: [...payments].reverse() })).toMatchObject({
+      kind: 'rejected',
+      rejectedPayment: rejected,
+    });
+  });
+
+  it('forgets an older rejection once a later payment went through', () => {
+    expect(
+      view({
+        payments: [
+          paid('p1', 'rejected', '2026-11-01T10:00:00.000Z'),
+          paid('p2', 'succeeded', '2026-11-30T10:00:00.000Z'),
+        ],
+      })
+    ).toMatchObject({ kind: 'no_pass', rejectedPayment: null });
   });
 
   it('trusts the server about an active pass, even when this clock is wrong', () => {
