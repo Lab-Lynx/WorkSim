@@ -46,7 +46,7 @@ export default function WorkflowGrid() {
         })}
       </ol>
       <div className="mt-10 text-center">
-        <Button size="lg" className="bg-brand-strong text-white hover:bg-brand-strong/90" asChild>
+        <Button size="lg" variant="brand" asChild>
           <Link to={ROUTES.HOW_IT_WORKS}>
             Find out how it works
             <ArrowRight data-icon="inline-end" />

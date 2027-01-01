@@ -46,7 +46,7 @@ export default function RegisterPage(): React.JSX.Element {
 
   return (
     <div className="flex flex-col">
-      <AuthHeading title="Create your account" />
+      <AuthHeading title="Create your account">Enter your details to get started.</AuthHeading>
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
@@ -113,7 +113,7 @@ export default function RegisterPage(): React.JSX.Element {
             <input
               id="acceptTerms"
               type="checkbox"
-              className="mt-0.5 size-4 shrink-0 accent-brand-strong"
+              className="mt-0.5 size-4 shrink-0 accent-[#e07a4b]"
               disabled={register.isPending}
               aria-describedby={errors.acceptTerms ? 'accept-terms-error' : undefined}
               aria-invalid={errors.acceptTerms ? 'true' : 'false'}

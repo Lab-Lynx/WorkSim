@@ -45,4 +45,11 @@ describe('AuthLayout', () => {
     expect(links).toHaveLength(2);
     for (const link of links) expect(link).toHaveAttribute('href', '/');
   });
+
+  it('renders the right-panel background image and footer tagline', () => {
+    const { container } = renderLayout(<h1>Log in</h1>);
+
+    expect(container.querySelector("img[src='/auth-bg.png']")).toBeInTheDocument();
+    expect(screen.getByText('Real tickets. Real practice.')).toBeInTheDocument();
+  });
 });

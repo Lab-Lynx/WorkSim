@@ -23,17 +23,19 @@ export function SubscriptionBanner(): React.JSX.Element | null {
   return (
     <aside
       aria-label="Your pass"
-      className="flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border bg-brand-soft px-4 py-2.5 text-center text-sm"
+      className="pointer-events-auto flex items-start gap-3 rounded-xl border border-[#e07a4b]/35 bg-card p-3.5 text-sm text-card-foreground shadow-lg"
     >
-      <Icon className="size-4 shrink-0 text-brand" aria-hidden="true" />
-      <p role="status">
-        {hasAccess
-          ? `Your pass ends on ${formatDate(subscription.currentPeriodEnd)}.`
-          : 'Your pass has ended. Your tickets, history and certificate are still here.'}
-      </p>
-      <Link to={ROUTES.BILLING} className="font-medium underline underline-offset-4">
-        Renew
-      </Link>
+      <Icon className="mt-0.5 size-4 shrink-0 text-[#e07a4b]" aria-hidden="true" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p role="status" className="leading-snug text-pretty">
+          {hasAccess
+            ? `Your pass ends on ${formatDate(subscription.currentPeriodEnd)}.`
+            : 'Your pass has ended. Your tickets, history and certificate are still here.'}
+        </p>
+        <Link to={ROUTES.BILLING} className="inline-block text-xs font-medium underline underline-offset-4">
+          Renew
+        </Link>
+      </div>
     </aside>
   );
 }

@@ -129,7 +129,7 @@ export default function TestimonialsSection() {
                     'flex w-full flex-col rounded-[8px] border transition-[height,border-color,background-color,opacity] duration-300',
                     isActive
                       ? 'h-[310px] border-white/18 bg-[#0b0b0c]/75 p-7 sm:h-[330px] sm:p-10'
-                      : 'h-[260px] border-white/10 bg-[#0b0b0c]/60 p-6 opacity-80 sm:h-[275px] sm:p-8'
+                      : 'h-[260px] border-white/10 bg-[#0b0b0c]/80 p-6 opacity-85 sm:h-[275px] sm:p-8'
                   )}
                 >
                   <Quote
@@ -160,7 +160,7 @@ export default function TestimonialsSection() {
                     </span>
                     <span>
                       <span className="block font-semibold text-white">{name}</span>
-                      <span className="block text-xs text-white/55">{role}</span>
+                      <span className="block text-xs text-white/75">{role}</span>
                     </span>
                   </figcaption>
                 </figure>

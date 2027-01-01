@@ -92,7 +92,7 @@ export default function LoginPage(): React.JSX.Element {
         </div>
       )}
 
-      <AuthHeading title="Welcome back" />
+      <AuthHeading title="Welcome back">Please enter your details.</AuthHeading>
 
       {socialError && (
         <div className="mb-4">
@@ -141,9 +141,9 @@ export default function LoginPage(): React.JSX.Element {
         <div className="flex justify-end">
           <Link
             to={ROUTES.FORGOT_PASSWORD}
-            className="text-sm text-foreground underline underline-offset-4 hover:text-foreground/80"
+            className="text-xs font-medium text-foreground underline underline-offset-4 hover:text-foreground/80"
           >
-            Forgot password?
+            Forgot Password?
           </Link>
         </div>
 

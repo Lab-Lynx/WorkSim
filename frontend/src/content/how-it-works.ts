@@ -25,45 +25,45 @@ export const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
     label: 'Workspace setup',
     title: 'Create your workspace',
     text: [
-      'Create an account and verify your email. Connect your GitHub account and choose a track.',
-      'WorkSim creates a starter repository in your own GitHub account. It belongs to you.',
+      'Create an account and follow the setup steps. Connect your GitHub account and choose a development track supported by WorkSim.',
     ],
     note: {
       title: 'You will need',
-      items: ['A GitHub account', 'A code editor, Git and Node.js or Python on your computer'],
+      items: ['A GitHub account and a compatible local development environment.'],
     },
     preview: {
-      title: 'Choose a track',
+      title: 'setup',
       lines: ['React', 'Node.js / Express', 'Django'],
     },
   },
   {
-    label: 'Your ticket',
+    label: 'Understand your ticket',
     title: 'Understand your ticket',
-    text: ['Each ticket has a story, acceptance criteria and a test checklist. We create a branch for it.'],
+    text: [
+      'Each ticket defines a development task, its requirements, and the expected outcome.',
+    ],
     note: {
-      title: 'Before you write code',
+      title: 'Before writing code',
       items: [
-        'Read the whole ticket',
-        'Find the files it talks about',
-        'Read the acceptance criteria one by one',
-        'Ask the AI mentor if something is not clear',
+        'Read the task description.',
+        'Identify the acceptance criteria.',
+        'Review the relevant project instructions.',
+        'Ask the AI mentor for guidance if you need help understanding the task.',
       ],
     },
     preview: {
-      title: 'Ticket',
+      title: 'ticket',
       lines: ['Story', 'Acceptance criteria', 'Files to look at', 'Test checklist'],
     },
   },
   {
     label: 'Local development',
-    title: 'Build in your own editor',
+    title: 'Build locally',
     text: [
-      'Clone your repository, open the ticket branch, write the code and run the tests.',
-      'WorkSim does not replace your tools. You work in the same way as in a real team.',
+      'Work in your own IDE, such as VS Code. Follow the repository setup instructions, create a branch, implement your solution, and run the relevant tests.',
     ],
     preview: {
-      title: 'Terminal',
+      title: 'VS Code',
       lines: ['git clone <your repository>', 'git checkout <ticket branch>', 'npm install', 'npm test'],
     },
   },
@@ -71,40 +71,42 @@ export const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
     label: 'GitHub workflow',
     title: 'Open a pull request',
     text: [
-      'Push your branch and open a pull request on GitHub. Write what you changed, why, and how you tested it.',
-      'Then press "Submit for review" on your ticket. WorkSim finds the pull request itself.',
+      'When your implementation is ready, push your branch to GitHub and open a pull request according to the task instructions.',
+      'Your pull request provides the submission for evaluation.',
+      'Return to WorkSim and submit the PR link through the task interface.',
     ],
     preview: {
-      title: 'Terminal',
+      title: 'GitHub',
       lines: [
         'git add .',
-        'git commit -m "Add share icon to Button variants"',
+        'git commit -m "Add pagination to activity feed"',
         'git push',
         '# now open the pull request on GitHub',
       ],
     },
   },
   {
-    label: 'Review 1',
-    title: 'Get feedback',
+    label: 'Intelligent review',
+    title: 'Receive feedback',
     text: [
-      'The tests run in your repository. Then an AI reviewer reads your change.',
-      'The first review gives you feedback only. There is no score yet, so you can learn without fear.',
+      'Your first submission is intended to provide feedback rather than a final score.',
+      'Use the review to understand potential issues, identify improvements, and refine your implementation.',
+      'Feedback should help you understand what needs attention—not leave you guessing about what to do next.',
     ],
     preview: {
-      title: 'Review 1',
+      title: 'review',
       lines: ['Tests: passed or failed', 'Feedback on your code', 'Tips for your communication', 'No score yet'],
     },
   },
   {
-    label: 'Review 2',
-    title: 'Improve and send it again',
+    label: 'Iterate',
+    title: 'Improve and resubmit',
     text: [
-      'Change your code, push, and send it again. The second review gives your final score.',
-      'You have two reviews for each ticket, so use the first one well.',
+      'Make the necessary changes in your local development environment. Push your updates and resubmit your work according to the workflow.',
+      'Your second submission receives the final evaluation under the current product rules.',
     ],
     preview: {
-      title: 'How the score works',
+      title: 'diff',
       lines: [
         '40%  Requirements met',
         '25%  Correctness & tests',
@@ -114,14 +116,14 @@ export const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
     },
   },
   {
-    label: 'Your progress',
-    title: 'See your progress',
+    label: 'Experience profile',
+    title: 'Review your progress',
     text: [
-      'Your experience profile keeps every finished ticket with its feedback and score. It is private.',
-      'When you reach the goal, you can claim a certificate with a public link.',
+      'Examine your evaluation, understand your strengths and weaknesses, and use the feedback to guide your next practice session.',
+      'Completed work is kept in your private Experience Profile as a record of your practice.',
     ],
     preview: {
-      title: 'Certificate goal',
+      title: 'progress',
       lines: ['5 finished tickets', 'Average score of 60% or more', 'Verified email'],
     },
   },
@@ -129,3 +131,62 @@ export const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
 
 export const REVIEW_NOTE =
   'AI can be wrong. Read the feedback like a comment from a colleague: think about it, then decide.';
+
+export const HOW_IT_WORKS_HERO = {
+  eyebrow: 'How it works',
+  title: 'Learn the workflow',
+  titleEnd: 'behind the code.',
+  description:
+    'WorkSim guides you through realistic software engineering tasks from understanding requirements to submitting a pull request and improving your solution through feedback.',
+  ctaLabel: 'Get Started',
+} as const;
+
+export interface FocusArea {
+  id: 'tickets' | 'github' | 'tools' | 'mentor' | 'rubric' | 'profile';
+  title: string;
+  description: string;
+}
+
+export const PRACTICE_INTENT = {
+  eyebrow: 'Get certified',
+  title: 'Everything you need to practice with intent',
+  description:
+    'Explore how our six focus areas drive meaningful change through practical knowledge, local coding, pull requests, automated rubric reviews, and verified profile growth.',
+  platformsLabel: 'Platforms',
+  automationsLabel: 'Automations',
+  platforms: [
+    {
+      id: 'tickets',
+      title: 'Real Tickets',
+      description: 'Clear criteria & scoped tasks.',
+    },
+    {
+      id: 'github',
+      title: 'GitHub Native',
+      description: 'Local IDE & clean PR workflow.',
+    },
+    {
+      id: 'tools',
+      title: 'No Lock-In',
+      description: 'Work in VS Code, Cursor, or your tools.',
+    },
+  ] satisfies FocusArea[],
+  automations: [
+    {
+      id: 'mentor',
+      title: 'AI Mentor',
+      description: 'Guides thoughtfully, never spoils.',
+    },
+    {
+      id: 'rubric',
+      title: 'Rubric Feedback',
+      description: 'Scored on engineering standards.',
+    },
+    {
+      id: 'profile',
+      title: 'Experience Profile',
+      description: 'Verifiable record of momentum.',
+    },
+  ] satisfies FocusArea[],
+} as const;
+
