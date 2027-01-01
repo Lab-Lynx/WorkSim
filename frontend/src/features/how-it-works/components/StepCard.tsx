@@ -18,7 +18,7 @@ function WindowFrame({
           <span className="size-2.5 rounded-full bg-white/20" />
           <span className="size-2.5 rounded-full bg-white/20" />
         </span>
-        <span className="font-mono text-[11px] text-white/45">{title}</span>
+        <span className="font-mono text-[11px] text-white/70">{title}</span>
       </div>
       {children}
     </div>
@@ -75,9 +75,9 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
               <span className="size-2 rounded-full bg-[#e07a4b]" />
               <span className="text-[11px] font-medium text-white/85">AI mentor</span>
             </div>
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#09090a] px-3 py-2.5 text-[11px] text-white/35">
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#09090a] px-3 py-2.5 text-[11px] text-white/70">
               <span>Ask a question...</span>
-              <ArrowRight className="size-3.5 text-white/40" aria-hidden="true" />
+              <ArrowRight className="size-3.5 text-white/70" aria-hidden="true" />
             </div>
           </div>
         </WindowFrame>
@@ -96,13 +96,13 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
               { n: 6, w: 'w-2/5', c: 'bg-white/15' },
             ].map(({ n, w, c }) => (
               <div key={n} className="flex items-center gap-4">
-                <span className="w-3 text-white/25">{n}</span>
+                <span className="w-3 text-white/60">{n}</span>
                 <span className={cn('h-1.5 rounded-full', w, c)} />
               </div>
             ))}
           </div>
           <div className="mt-6 border-t border-white/[0.08] pt-4">
-            <p className="text-[10px] font-medium tracking-[0.08em] text-white/35 uppercase">
+            <p className="text-[10px] font-medium tracking-[0.08em] text-white/70 uppercase">
               Terminal
             </p>
             <div className="mt-2.5 flex items-center justify-between font-mono text-[11px]">
@@ -119,7 +119,7 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-white">Pull request</p>
-              <p className="mt-1 font-mono text-[11px] text-white/45">
+              <p className="mt-1 font-mono text-[11px] text-white/70">
                 feature/pagination → main
               </p>
             </div>
@@ -130,7 +130,7 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
           <span className="mt-5 block h-1.5 w-full rounded-full bg-white/15" />
           <span className="mt-2.5 block h-1.5 w-3/4 rounded-full bg-white/10" />
           <p className="mt-6 text-[11px] font-medium text-white/80">Submit your PR link</p>
-          <div className="mt-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 font-mono text-[11px] text-white/40">
+          <div className="mt-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 font-mono text-[11px] text-white/70">
             https://github.com/.../pull/12
           </div>
           <div className="mt-4 flex h-9 w-full items-center justify-center rounded-lg bg-white text-xs font-semibold text-[#0a0a0a]">
@@ -163,7 +163,7 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
               </div>
             ))}
           </div>
-          <p className="mt-4 text-[11px] text-white/35 italic">
+          <p className="mt-4 text-[11px] text-white/70 italic">
             Next steps suggested for each issue
           </p>
         </WindowFrame>
@@ -201,7 +201,7 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-3xl font-bold tracking-tight text-white">96%</p>
-              <p className="mt-0.5 text-[11px] text-white/45">Final evaluation</p>
+              <p className="mt-0.5 text-[11px] text-white/70">Final evaluation</p>
             </div>
             <div className="text-right">
               <p className="text-[10px] text-white/60">Strengths</p>
@@ -225,7 +225,7 @@ function StepPreview({ number, step }: { number: number; step: HowItWorksStep })
               <span className="size-2.5 rounded-full bg-white/25" />
               <span className="h-1.5 w-14 rounded-full bg-white/20" />
             </span>
-            <span className="font-mono text-[10px] text-white/45">Portfolio</span>
+            <span className="font-mono text-[10px] text-white/70">Portfolio</span>
           </div>
         </WindowFrame>
       );
@@ -267,13 +267,13 @@ export default function StepCard({
           )}
         >
           <p className="flex items-center gap-2 text-xs font-medium tracking-[0.06em] uppercase">
-            <span className="font-mono text-[#c25e2a] dark:text-brand" aria-hidden="true">
+            <span className="font-mono text-brand-strong dark:text-brand" aria-hidden="true">
               [ {String(number).padStart(2, '0')} ]
             </span>
             <span className="sr-only">Step {number}: </span>
             <span className="text-foreground">{step.label}</span>
           </p>
-          <p className="mt-4 text-[11px] font-medium tracking-[0.08em] text-[#9a9a9e] uppercase">
+          <p className="mt-4 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
             Step {number} —
           </p>
           <h3 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-foreground sm:text-[2.125rem]">
@@ -310,7 +310,7 @@ export default function StepCard({
                   </li>
                 ))}
               </ul>
-              <p className="mt-4 text-[13px] text-[#71717a] italic">
+              <p className="mt-4 text-[13px] text-[#5c5c62] italic dark:text-muted-foreground">
                 The goal is to understand the problem before jumping into implementation.
               </p>
             </>

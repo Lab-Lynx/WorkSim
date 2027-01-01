@@ -19,7 +19,7 @@ export function AuthHeading({ title, children }: { title: string; children?: Rea
 }
 
 const PRIMARY =
-  'h-11 w-full rounded-xl bg-[#e07a4b] text-sm font-medium text-white hover:bg-[#e07a4b]/90 focus-visible:ring-2 focus-visible:ring-ring';
+  'h-11 w-full rounded-xl bg-brand-strong text-sm font-medium text-white hover:bg-brand-strong/90 focus-visible:ring-2 focus-visible:ring-ring';
 
 export function AuthSubmitButton({ className, ...props }: SubmitButtonProps) {
   return <SubmitButton {...props} className={cn(PRIMARY, className)} />;

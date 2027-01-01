@@ -68,7 +68,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             {children ?? <Outlet />}
           </div>
 
-          <p className="mt-4 text-center text-[11px] text-muted-foreground/70">
+          <p className="mt-4 text-center text-[11px] text-muted-foreground">
             Real tickets. Real practice.
           </p>
         </div>
@@ -96,7 +96,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
                       <span className="block truncate text-[13px] font-semibold text-white">
                         {title}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] text-white/65">
+                      <span className="mt-0.5 block truncate text-[11px] text-white/80">
                         {description}
                       </span>
                     </span>

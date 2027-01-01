@@ -182,7 +182,7 @@ function ChooseTrackStep({
                   isSelected
                     ? 'bg-[#0a0a0a] text-white shadow-md dark:bg-white dark:text-[#0a0a0a]'
                     : isFrontend
-                      ? 'bg-[#e07a4b]/80 text-white hover:bg-[#e07a4b]'
+                      ? 'bg-brand-strong text-white hover:bg-brand-strong/90'
                       : 'bg-[#555558] text-white hover:bg-[#3f3f42]'
                 )}
               >

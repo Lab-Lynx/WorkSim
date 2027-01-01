@@ -87,8 +87,8 @@ function QuickStartShowcase(): React.JSX.Element {
         </div>
 
         <div className="grid divide-y divide-white/10 font-mono text-[11px] leading-[1.65] md:grid-cols-2 md:divide-x md:divide-y-0">
-          <div className="p-4">
-            <div className="mb-3 flex items-center justify-between text-white/40">
+          <div className="min-w-0 p-4">
+            <div className="mb-3 flex items-center justify-between text-white/70">
               <span>// workflow.ts</span>
               <Copy className="size-3.5" aria-hidden="true" />
             </div>
@@ -99,7 +99,7 @@ function QuickStartShowcase(): React.JSX.Element {
                 <span className="text-rose-400">from</span>{' '}
                 <span className="text-emerald-400">&apos;worksim&apos;</span>
                 {'\n\n'}
-                <span className="text-white/40"># 1. Start ticket branch</span>
+                <span className="text-white/70"># 1. Start ticket branch</span>
                 {'\n'}
                 <span className="text-sky-300">task</span> = ticket.claim(
                 <span className="text-emerald-400">&quot;WS-104&quot;</span>)
@@ -107,7 +107,7 @@ function QuickStartShowcase(): React.JSX.Element {
                 <span className="text-sky-300">branch</span> ={' '}
                 <span className="text-emerald-400">&quot;feat/ws-104-pagination&quot;</span>
                 {'\n\n'}
-                <span className="text-white/40"># 2. Build locally &amp; run checks</span>
+                <span className="text-white/70"># 2. Build locally &amp; run checks</span>
                 {'\n'}
                 <span className="text-sky-300">checks</span> = task.run_tests([
                 {'\n  '}
@@ -118,7 +118,7 @@ function QuickStartShowcase(): React.JSX.Element {
                 <span className="text-emerald-400">&quot;empty fallback&quot;</span>,
                 {'\n'}])
                 {'\n\n'}
-                <span className="text-white/40"># 3. Submit PR for rubric review</span>
+                <span className="text-white/70"># 3. Submit PR for rubric review</span>
                 {'\n'}
                 <span className="text-sky-300">result</span> = pr.submit(
                 {'\n  '}url=
@@ -129,8 +129,8 @@ function QuickStartShowcase(): React.JSX.Element {
             </pre>
           </div>
 
-          <div className="p-4">
-            <div className="mb-3 flex items-center justify-between text-white/40">
+          <div className="min-w-0 p-4">
+            <div className="mb-3 flex items-center justify-between text-white/70">
               <span>// Evaluation payload</span>
               <Copy className="size-3.5" aria-hidden="true" />
             </div>

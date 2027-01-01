@@ -23,7 +23,7 @@ export function SubscriptionBanner(): React.JSX.Element | null {
   return (
     <aside
       aria-label="Your pass"
-      className="pointer-events-auto flex items-start gap-3 rounded-xl border border-[#e07a4b]/35 bg-card/95 p-3.5 text-sm text-card-foreground shadow-lg backdrop-blur-md"
+      className="pointer-events-auto flex items-start gap-3 rounded-xl border border-[#e07a4b]/35 bg-card p-3.5 text-sm text-card-foreground shadow-lg"
     >
       <Icon className="mt-0.5 size-4 shrink-0 text-[#e07a4b]" aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-1.5">
