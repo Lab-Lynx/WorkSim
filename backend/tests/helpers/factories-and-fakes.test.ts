@@ -234,7 +234,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
         reference: 'TX12345678',
         expected: {
           minAmount: '450.00',
-          receiver: { account: '1000123456' },
+          receiver: { kind: 'account', value: '1000123456' },
           notBefore: new Date(),
         },
       });
@@ -249,7 +249,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
       let res = await verifier.verify({
         method: 'cbe',
         reference: 'REF1',
-        expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+        expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
       });
       expect(res.outcome).toBe('not_found');
 
@@ -257,7 +257,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
       res = await verifier.verify({
         method: 'cbe',
         reference: 'REF2',
-        expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+        expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
       });
       expect(res.outcome).toBe('amount_too_low');
       if (res.outcome === 'amount_too_low') {
@@ -268,7 +268,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
       res = await verifier.verify({
         method: 'cbe',
         reference: 'REF3',
-        expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+        expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
       });
       expect(res.outcome).toBe('wrong_receiver');
 
@@ -277,7 +277,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
       res = await verifier.verify({
         method: 'cbe',
         reference: 'REF4',
-        expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+        expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
       });
       expect(res.outcome).toBe('too_early');
       if (res.outcome === 'too_early') {
@@ -288,7 +288,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
       res = await verifier.verify({
         method: 'cbe',
         reference: 'REF5',
-        expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+        expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
       });
       expect(res.outcome).toBe('provider_unavailable');
     });
@@ -304,7 +304,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
         verifier.verify({
           method: 'cbe',
           reference: 'REF',
-          expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+          expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
         });
 
       expect((await call()).outcome).toBe('not_found');
@@ -318,7 +318,7 @@ describe('tests/helpers — factories and fakes (Doc 17 §17.1, PB-073, #393)', 
       const res = await verifier.verify({
         method: 'telebirr',
         reference: 'TEL123',
-        expected: { minAmount: '450.00', receiver: {}, notBefore: new Date() },
+        expected: { minAmount: '450.00', receiver: null, notBefore: new Date() },
       });
       const elapsed = Date.now() - start;
       expect(res.outcome).toBe('verified');

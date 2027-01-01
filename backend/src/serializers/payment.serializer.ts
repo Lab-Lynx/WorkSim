@@ -8,6 +8,7 @@ export interface PaymentDbRecord {
   provider: PaymentProvider | string;
   paidAt: Date | string | null;
   createdAt: Date | string;
+  reviewNote?: string | null;
   [key: string]: unknown;
 }
 
@@ -19,6 +20,12 @@ export interface SerializedPayment {
   provider: PaymentProvider | string;
   paidAt: Date | string | null;
   createdAt: Date | string;
+  /**
+   * The reviewer's reason, exposed ONLY on a rejected payment so a turned-down payer is never left
+   * guessing and can dispute. Never present on any other status, so an internal note on an approved
+   * payment cannot leak.
+   */
+  reviewNote?: string | null;
 }
 
 export type SerializePaymentInput = PaymentDbRecord;
@@ -29,10 +36,11 @@ export const formatMoney = (amount: Prisma.Decimal | number | string): string =>
 
 /**
  * Public payment shape (Doc 14 §14.8). Fields are listed one by one on purpose: references, intent
- * codes, payer name, provider transaction IDs and review fields must never reach the client.
+ * codes, payer name and provider transaction IDs must never reach the client. The one review field
+ * that does is `reviewNote`, and only on a rejected payment, so the payer learns why and can dispute.
  */
 export function serializePayment(payment: PaymentDbRecord): SerializedPayment {
-  return {
+  const base: SerializedPayment = {
     id: payment.id,
     amount: formatMoney(payment.amount),
     currency: payment.currency,
@@ -41,4 +49,9 @@ export function serializePayment(payment: PaymentDbRecord): SerializedPayment {
     paidAt: payment.paidAt,
     createdAt: payment.createdAt,
   };
+  // A rejection must never be a dead end: the reason travels to the payer. No other status carries it.
+  if (payment.status === 'rejected') {
+    base.reviewNote = payment.reviewNote ?? null;
+  }
+  return base;
 }

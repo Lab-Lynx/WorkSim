@@ -1,6 +1,8 @@
 import { PaymentStatus } from '@prisma/client';
 import { z } from 'zod';
+import { MANUAL_METHODS } from '../integrations/payments/manual-verifier.js';
 import { stripControlCharacters } from '../lib/ai/untrusted-text.js';
+import { MANUAL_PROVIDERS } from '../services/payment-methods.js';
 
 /*
  * z.object() drops unknown keys, and the validate middleware puts the parsed body back on the
@@ -9,10 +11,13 @@ import { stripControlCharacters } from '../lib/ai/untrusted-text.js';
 
 const paymentIdParam = z.object({ paymentId: z.string().uuid('paymentId must be a valid UUID') });
 
-/** EP-36 */
+/** EP-36. `payeeAccountId` picks one of the bank's accounts; without it the user gets the first. */
 export const createIntentSchema = z.object({
   body: z.object({
-    method: z.enum(['cbe', 'telebirr'], { message: 'method must be cbe or telebirr' }),
+    method: z.enum(MANUAL_METHODS, {
+      message: `method must be one of ${MANUAL_METHODS.join(', ')}`,
+    }),
+    payeeAccountId: z.string().uuid('payeeAccountId must be a valid UUID').optional(),
   }),
 });
 
@@ -55,4 +60,50 @@ export const rejectPaymentSchema = z.object({
     },
     { message: 'reason is required' },
   ),
+});
+
+// --- Receiving accounts (admin) ---
+
+const payeeAccountIdParam = z.object({
+  accountId: z.string().uuid('accountId must be a valid UUID'),
+});
+
+const cleanText = (max: number) =>
+  z.string().overwrite(stripControlCharacters).trim().min(1).max(max);
+
+/** Only a manual bank or wallet can receive a transfer. Chapa is never a payee account. */
+const manualProvider = z.enum(MANUAL_PROVIDERS as [string, ...string[]], {
+  message: 'provider must be a manual bank or wallet',
+});
+
+export const listPayeeAccountsSchema = z.object({
+  query: z.object({ provider: manualProvider.optional() }),
+});
+export type ListPayeeAccountsQuery = z.infer<typeof listPayeeAccountsSchema>['query'];
+
+/**
+ * `kind` is not accepted: the provider already decides whether the account is a number or a phone,
+ * so it cannot be sent wrong.
+ */
+export const createPayeeAccountSchema = z.object({
+  body: z.object({
+    provider: manualProvider,
+    value: cleanText(64),
+    holderName: cleanText(120),
+    label: cleanText(60).optional(),
+    enabled: z.boolean().optional(),
+  }),
+});
+
+/** Changing `enabled` is how an account is switched on and off. */
+export const updatePayeeAccountSchema = z.object({
+  params: payeeAccountIdParam,
+  body: z
+    .object({
+      value: cleanText(64).optional(),
+      holderName: cleanText(120).optional(),
+      label: cleanText(60).nullable().optional(),
+      enabled: z.boolean().optional(),
+    })
+    .refine((body) => Object.keys(body).length > 0, { message: 'nothing to change' }),
 });

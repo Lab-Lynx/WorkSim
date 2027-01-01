@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Prisma, type Payment } from '@prisma/client';
+import { Prisma, type PayeeAccount } from '@prisma/client';
 import { env } from '../../src/config/env.js';
 import { serializePaymentIntent } from '../../src/serializers/payment-intent.serializer.js';
+import type { IntentWithPayee } from '../../src/services/payment-intent.service.js';
 
 const row = {
   id: 'p1',
@@ -15,7 +16,19 @@ const row = {
   externalRef: 'SECRETREF',
   payerName: 'Secret Payer',
   reviewNote: 'secret note',
-} as unknown as Payment;
+  payeeAccountId: null,
+  payeeAccount: null,
+} as unknown as IntentWithPayee;
+
+const account = {
+  id: 'acct-1',
+  provider: 'manual_telebirr',
+  kind: 'phone',
+  value: '0922222222',
+  holderName: 'WorkSim Wallet',
+  label: 'Second wallet',
+  enabled: true,
+} as unknown as PayeeAccount;
 
 describe('serializePaymentIntent', () => {
   const original = { ...env };
@@ -39,7 +52,27 @@ describe('serializePaymentIntent', () => {
     });
   });
 
+  it('shows the account the intent was opened with, not the environment one', () => {
+    const intent = { ...row, payeeAccountId: account.id, payeeAccount: account };
+    expect(serializePaymentIntent(intent).payee).toEqual({
+      name: 'WorkSim Wallet',
+      account: '0922222222',
+    });
+  });
+
+  it('shows no payee when neither a row nor the environment has one', () => {
+    Object.assign(env, { PAYMENT_TELEBIRR_NUMBER: undefined, PAYMENT_TELEBIRR_NAME: undefined });
+    expect(serializePaymentIntent(row).payee).toBeNull();
+  });
+
+  it('names the method of a bank added after CBE and Telebirr', () => {
+    const intent = { ...row, provider: 'manual_siinqee' } as unknown as IntentWithPayee;
+    expect(serializePaymentIntent(intent).method).toBe('siinqee');
+  });
+
   it('refuses a Chapa payment', () => {
-    expect(() => serializePaymentIntent({ ...row, provider: 'chapa' })).toThrow();
+    expect(() =>
+      serializePaymentIntent({ ...row, provider: 'chapa' } as unknown as IntentWithPayee),
+    ).toThrow();
   });
 });

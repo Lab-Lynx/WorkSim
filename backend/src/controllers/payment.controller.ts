@@ -40,6 +40,7 @@ export const createPaymentIntent = asyncHandler(async (req: AuthRequest, res: Re
   const { intent, created } = await intentService.createIntent(
     requireUser(req).id,
     req.body.method,
+    req.body.payeeAccountId,
   );
   const status = created ? HTTP_STATUS.CREATED : HTTP_STATUS.OK;
   res.status(status).json(

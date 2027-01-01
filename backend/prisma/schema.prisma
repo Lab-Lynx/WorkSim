@@ -32,10 +32,19 @@ enum PaymentStatus {
   expired
 }
 
+/// One value per way money can reach us. Every `manual_*` value is a bank or wallet a user
+/// transfers to by hand and we then check with the verifier (Doc 14 §14.10).
 enum PaymentProvider {
   chapa
   manual_cbe
   manual_telebirr
+  manual_mpesa
+  manual_dashen
+  manual_boa
+  manual_cbebirr
+  manual_awash
+  manual_siinqee
+  manual_kaafiebirr
 }
 
 /// How a payee account is addressed: a bank account number or a wallet phone number.

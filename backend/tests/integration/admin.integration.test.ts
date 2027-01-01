@@ -29,7 +29,7 @@ describe('admin users, audit log and feedback', () => {
 
   const truncate = () =>
     prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "PaymentAttempt", "Payment", "Subscription", "Certificate", "Evaluation", "Submission", "MentorMessage", "Ticket", "GitHubConnection", "RefreshToken", "AuditLog", "FeedbackMessage", "User" CASCADE',
+      'TRUNCATE TABLE "PaymentAttempt", "Payment", "PayeeAccount", "Subscription", "Certificate", "Evaluation", "Submission", "MentorMessage", "Ticket", "GitHubConnection", "RefreshToken", "AuditLog", "FeedbackMessage", "User" CASCADE',
     );
 
   beforeAll(async () => {

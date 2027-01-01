@@ -125,6 +125,10 @@ const envSchema = z.object({
   VERIFY_ET_API_KEY: z.string().min(1).optional(),
   VERIFY_ET_BASE_URL: z.string().url().optional(),
   VERIFY_ET_TIMEOUT_MS: z.coerce.number().int().positive().default(8_000),
+  /** Let Verify.ET work out the bank from the reference instead of sending the one we chose. */
+  VERIFY_ET_UNIVERSAL_ROUTER: z
+    .preprocess((val) => val === true || val === 'true', z.boolean())
+    .default(false),
   PAYMENT_CHAPA_ENABLED: z
     .preprocess((val) => val === true || val === 'true', z.boolean())
     .default(false),
