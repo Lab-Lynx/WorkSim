@@ -38,6 +38,21 @@ enum PaymentProvider {
   manual_telebirr
 }
 
+/// How a payee account is addressed: a bank account number or a wallet phone number.
+enum PayeeAccountKind {
+  account
+  phone
+}
+
+/// Whether a verified transfer reached one of our accounts. `ambiguous` means the receipt
+/// showed nothing we could compare, so a human decides. `not_checked` means we never got that far.
+enum ReceiverMatch {
+  matched
+  mismatch
+  ambiguous
+  not_checked
+}
+
 /// Result of one "verify" try (DR-15). The per-hour and per-day limits count these rows.
 enum PaymentAttemptOutcome {
   verified
@@ -78,22 +93,22 @@ enum WebhookProvider {
 /// `role` stays a String as built — converting to an enum would change an
 /// existing column and violate the additive-only migration rule (A-02, 4.5).
 model User {
-  id              String    @id @default(uuid())
-  email           String    @unique
+  id                String    @id @default(uuid())
+  email             String    @unique
   /// Null for an account that was made with Google or GitHub and has no password yet.
-  passwordHash    String?
-  role            String    @default("user")
-  name            String?
-  emailVerifiedAt DateTime?
-  termsAcceptedAt DateTime?
-  termsVersion    String?   @db.VarChar(20)
-  disabledAt      DateTime?
-  disabledReason  String?   @db.VarChar(500)
+  passwordHash      String?
+  role              String    @default("user")
+  name              String?
+  emailVerifiedAt   DateTime?
+  termsAcceptedAt   DateTime?
+  termsVersion      String?   @db.VarChar(20)
+  disabledAt        DateTime?
+  disabledReason    String?   @db.VarChar(500)
   /// Access tokens issued before this instant are rejected. Bumped on logout-all,
   /// password change and password reset so "log out everywhere" is immediate (M7).
   sessionsValidFrom DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   refreshTokens           RefreshToken[]
   socialAccounts          SocialAccount[]
@@ -250,11 +265,17 @@ model Payment {
   paidAt         DateTime?
   createdAt      DateTime        @default(now())
 
+  // The account we asked this payment to be sent to (chosen at intent time, default or user-picked).
+  // Null for legacy payments and for Chapa, which has no manual payee account.
+  payeeAccountId String?
+  payeeAccount   PayeeAccount? @relation(fields: [payeeAccountId], references: [id], onDelete: Restrict)
+
   attempts PaymentAttempt[]
 
   @@index([subscriptionId])
   @@index([userId, createdAt])
   @@index([status, createdAt])
+  @@index([payeeAccountId])
 }
 
 model PaymentAttempt {
@@ -266,8 +287,37 @@ model PaymentAttempt {
   outcome   PaymentAttemptOutcome
   createdAt DateTime              @default(now())
 
+  // What the verifier actually reported for this attempt, for the admin review screen and audit.
+  // All null when the verifier never answered (provider_unavailable).
+  amountFound     Decimal?       @db.Decimal(12, 2)
+  receiverMatch   ReceiverMatch?
+  paidAt          DateTime?
+  providerRef     String?        @db.VarChar(128)
+  confirmedBefore Boolean?
+  rawResult       Json?
+
   @@index([userId, createdAt])
   @@index([paymentId])
+}
+
+/// An account or wallet an admin has set up to receive manual payments. Replaces the env-var
+/// accounts so we can support many accounts per bank. We verify a payment's receiver against
+/// the single account chosen for that payment (Payment.payeeAccount).
+model PayeeAccount {
+  id         String           @id @default(uuid())
+  provider   PaymentProvider
+  kind       PayeeAccountKind
+  value      String
+  holderName String
+  label      String?
+  enabled    Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  payments Payment[]
+
+  @@unique([provider, value])
+  @@index([provider, enabled])
 }
 
 model WebhookEvent {
