@@ -1,9 +1,27 @@
-import type { PaymentProvider, PaymentStatus } from '@/types';
+import type { PaymentProvider, PaymentStatus, ReceiverMatch } from '@/types';
 
 export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
   chapa: 'Chapa',
   manual_cbe: 'CBE',
   manual_telebirr: 'Telebirr',
+  manual_mpesa: 'M-PESA',
+  manual_dashen: 'Dashen Bank',
+  manual_boa: 'Bank of Abyssinia',
+  manual_cbebirr: 'CBE Birr',
+  manual_awash: 'Awash Bank',
+  manual_siinqee: 'Siinqee Bank',
+  manual_kaafiebirr: 'Kaafi E-Birr',
+};
+
+/** The provider of an account the server names. An unknown one reads as itself, never as a crash. */
+export const providerLabel = (provider: string): string =>
+  PROVIDER_LABELS[provider as PaymentProvider] ?? provider;
+
+export const RECEIVER_MATCH_LABELS: Record<ReceiverMatch, string> = {
+  matched: 'Matched',
+  mismatch: 'Did not match',
+  ambiguous: 'Could not tell',
+  not_checked: 'Not checked',
 };
 
 /** The order of the filter. Payments that wait for a person come first. */

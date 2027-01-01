@@ -1,18 +1,35 @@
 /** Product-phase API shapes. They follow the backend serializers. Money is always a string. */
 import type { ISODateString, Payment, Subscription, TicketStatus, UUID } from './index';
 
-export type PaymentMethod = 'cbe' | 'telebirr';
-export type PaymentProvider = 'chapa' | 'manual_cbe' | 'manual_telebirr';
+/**
+ * Every bank or wallet the product can take money through. Which of them a user may actually use
+ * comes from the server, never from this list.
+ */
+export type PaymentMethod =
+  'cbe' | 'telebirr' | 'mpesa' | 'dashen' | 'boa' | 'cbebirr' | 'awash' | 'siinqee' | 'kaafiebirr';
+
+/** A bank we check by hand is `manual_<method>`, so the two lists can never drift apart. */
+export type PaymentProvider = 'chapa' | `manual_${PaymentMethod}`;
 
 export interface Payee {
   name: string;
   account: string;
 }
 
+/** One account of a method, when a method has more than one. */
+export interface PayeeAccount {
+  id: UUID;
+  label: string;
+  holderName: string;
+  value: string;
+}
+
 export interface PaymentMethodInfo {
   method: PaymentMethod;
   enabled: boolean;
   payee: Payee | null;
+  /** The enabled accounts of this method. A server that does not send it has one account. */
+  accounts?: PayeeAccount[];
 }
 
 /** EP-35 */
@@ -157,6 +174,33 @@ export interface AdminPayment {
   createdAt: ISODateString;
 }
 
+/** Whether the receipt named the account we expected the money in. */
+export type ReceiverMatch = 'matched' | 'mismatch' | 'ambiguous' | 'not_checked';
+
+/** One reference the user sent, and what the check made of it. */
+export interface AdminPaymentAttempt {
+  id: UUID;
+  reference: string;
+  outcome: string;
+  createdAt: ISODateString;
+  /** What the receipt said was paid, against the amount we asked for. */
+  amountFound: string | null;
+  receiverMatch: ReceiverMatch | null;
+  paidAt: ISODateString | null;
+  providerRef: string | null;
+  /** True when this same receipt already paid for something. */
+  confirmedBefore: boolean | null;
+}
+
+/** The account the money was meant to land in. */
+export interface ExpectedPayeeAccount {
+  provider: string;
+  kind: string;
+  value: string;
+  holderName: string;
+  label: string;
+}
+
 /** EP-42 */
 export interface AdminPaymentDetail extends AdminPayment {
   intentCode: string | null;
@@ -166,9 +210,12 @@ export interface AdminPaymentDetail extends AdminPayment {
   payerName: string | null;
   overpaidBy: string | null;
   reviewedById: UUID | null;
+  /** Only some servers name the reviewer. Fall back to `reviewedById`. */
+  reviewedBy?: { id: UUID; name: string | null; email: string } | null;
   reviewedAt: ISODateString | null;
   reviewNote: string | null;
-  attempts: { id: UUID; reference: string; outcome: string; createdAt: ISODateString }[];
+  payeeAccount: ExpectedPayeeAccount | null;
+  attempts: AdminPaymentAttempt[];
 }
 
 /** EP-45 */

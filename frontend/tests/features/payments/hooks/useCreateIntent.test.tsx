@@ -15,10 +15,22 @@ describe('useCreateIntent', () => {
     api.mockResolvedValue(ok({ intent }, status));
     const { result } = render();
 
-    await act(() => result.current.mutateAsync('telebirr'));
+    await act(() => result.current.mutateAsync({ method: 'telebirr', payeeAccountId: null }));
 
     expect(api).toHaveBeenCalledWith('POST', '/payments/intents', { body: { method: 'telebirr' } });
     expect(client.getQueryData(queryKeys.currentIntent)).toEqual(intent);
+  });
+
+  it('asks for the account the user chose, and leaves it out when they chose none', async () => {
+    const { api, render } = setupHook(() => useCreateIntent());
+    api.mockResolvedValue(ok({ intent }, 201));
+    const { result } = render();
+
+    await act(() => result.current.mutateAsync({ method: 'dashen', payeeAccountId: 'acc-2' }));
+
+    expect(api).toHaveBeenCalledWith('POST', '/payments/intents', {
+      body: { method: 'dashen', payeeAccountId: 'acc-2' },
+    });
   });
 
   it('caches nothing and does not retry after an error', async () => {
@@ -26,7 +38,7 @@ describe('useCreateIntent', () => {
     api.mockRejectedValue(new ApiError(404, 'Not available', 'api', undefined, 'PROVIDER_DISABLED'));
     const { result } = render();
 
-    act(() => result.current.mutate('cbe'));
+    act(() => result.current.mutate({ method: 'cbe' }));
 
     await waitFor(() => expect(result.current.error?.code).toBe('PROVIDER_DISABLED'));
     expect(client.getQueryData(queryKeys.currentIntent)).toBeUndefined();

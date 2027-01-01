@@ -173,6 +173,20 @@ describe('BillingPage', () => {
     expect(screen.queryByRole('button', { name: /pay with/i })).not.toBeInTheDocument();
   });
 
+  it('leaves a rejected user a reason, a dispute link and the pay buttons', async () => {
+    server.payments = [
+      { ...payment, status: 'rejected', reviewNote: 'The receipt was for another order.' },
+    ];
+    renderPage();
+
+    expect(await screen.findByText('The receipt was for another order.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dispute this' })).toHaveAttribute(
+      'href',
+      '/contact?topic=billing'
+    );
+    expect(await pay()).toBeEnabled();
+  });
+
   it('puts a wrong reference under the field and keeps what the user typed', async () => {
     server.intent = openIntent();
     server.verify = () => {
