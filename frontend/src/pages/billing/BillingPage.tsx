@@ -29,7 +29,7 @@ import type { ApiError } from '@/lib/api/errors';
 import { friendlyMessage } from '@/lib/api/friendly-error';
 import { getBillingView } from '@/lib/billing-view';
 import { formatAmount } from '@/lib/format';
-import type { PaymentIntent } from '@/types';
+import type { PaymentIntent, UUID } from '@/types';
 
 function Loading({ label }: { label: string }) {
   return (
@@ -75,7 +75,7 @@ export function BillingPage(): React.JSX.Element {
   });
   const isPaying = view.kind === 'open_intent' || view.kind === 'verifying';
   const showsPicker =
-    ['no_pass', 'unverified', 'expired_intent'].includes(view.kind) ||
+    ['no_pass', 'unverified', 'expired_intent', 'rejected'].includes(view.kind) ||
     (view.kind === 'active_pass' && isRenewing);
 
   const handleExpire = useCallback(() => {
@@ -97,16 +97,19 @@ export function BillingPage(): React.JSX.Element {
     );
   };
 
-  const startPayment = (method: PaymentIntent['method']) => {
+  const startPayment = (method: PaymentIntent['method'], payeeAccountId: UUID | null) => {
     verifyPayment.reset();
-    createIntent.mutate(method, {
-      onSuccess: () => {
-        setExpiredIntent(null);
-        // The open request is on the page now. When it is gone, the pay buttons must not come back
-        // by themselves, or a user could pay twice.
-        setIsRenewing(false);
-      },
-    });
+    createIntent.mutate(
+      { method, payeeAccountId },
+      {
+        onSuccess: () => {
+          setExpiredIntent(null);
+          // The open request is on the page now. When it is gone, the pay buttons must not come
+          // back by themselves, or a user could pay twice.
+          setIsRenewing(false);
+        },
+      }
+    );
   };
 
   const renderPayment = () => {
@@ -136,6 +139,12 @@ export function BillingPage(): React.JSX.Element {
         )}
         {view.kind === 'under_review' && <PaymentStatusNotice kind="under_review" />}
         {view.kind === 'expired_intent' && <PaymentStatusNotice kind="expired" />}
+        {view.kind === 'rejected' && (
+          <PaymentStatusNotice
+            kind="rejected"
+            reviewNote={view.rejectedPayment?.reviewNote ?? null}
+          />
+        )}
 
         {(showsPicker || isPaying) && (
           <BillingSteps
@@ -143,7 +152,7 @@ export function BillingPage(): React.JSX.Element {
           />
         )}
         {showsPicker && (
-          <>
+          <div id="pay-again" className="flex flex-col gap-3 scroll-mt-24">
             <FormRootError
               message={
                 createIntent.error
@@ -156,11 +165,11 @@ export function BillingPage(): React.JSX.Element {
             />
             <PaymentMethodPicker
               methods={info.data.methods}
-              pendingMethod={createIntent.isPending ? createIntent.variables : null}
+              pendingMethod={createIntent.isPending ? createIntent.variables.method : null}
               disabledReason={view.canPay ? null : BILLING_TEXT.unverified}
               onChoose={startPayment}
             />
-          </>
+          </div>
         )}
         {isPaying && intent && (
           <>

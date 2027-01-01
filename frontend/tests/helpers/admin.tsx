@@ -36,8 +36,25 @@ export const adminPaymentDetail: AdminPaymentDetail = {
   reviewedById: null,
   reviewedAt: null,
   reviewNote: null,
+  payeeAccount: {
+    provider: 'manual_cbe',
+    kind: 'bank_account',
+    value: '1000123456789',
+    holderName: 'WorkSim PLC',
+    label: 'CBE main',
+  },
   attempts: [
-    { id: 'a1', reference: 'FT26ABC123', outcome: 'provider_unavailable', createdAt: time },
+    {
+      id: 'a1',
+      reference: 'FT26ABC123',
+      outcome: 'provider_unavailable',
+      createdAt: time,
+      amountFound: '400.00',
+      receiverMatch: 'mismatch',
+      paidAt: time,
+      providerRef: 'PR-9981',
+      confirmedBefore: true,
+    },
   ],
 };
 export const adminUser: AdminUser = {

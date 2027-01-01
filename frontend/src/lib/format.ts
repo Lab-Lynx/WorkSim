@@ -74,6 +74,28 @@ export function formatCountdown(
     : `${minutes}:${seconds}`;
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * How long has passed since `iso`, as "4 days", "3 hours" or "18 minutes". Null when the date is
+ * missing or not valid, so a caller can fall back to "—".
+ */
+export function formatSince(
+  iso: string | null | undefined,
+  now: number = Date.now()
+): string | null {
+  const start = parseDate(iso);
+  if (!start) return null;
+
+  const passed = Math.max(0, now - start.getTime());
+  const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`;
+  if (passed >= DAY) return plural(Math.floor(passed / DAY), 'day');
+  if (passed >= HOUR) return plural(Math.floor(passed / HOUR), 'hour');
+  return plural(Math.floor(passed / MINUTE), 'minute');
+}
+
 /** 0.256 becomes "26%". */
 export const formatPercent = (share: number): string => `${Math.round(share * 100)}%`;
 

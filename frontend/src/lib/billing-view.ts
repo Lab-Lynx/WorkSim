@@ -8,6 +8,7 @@ export type BillingViewKind =
   | 'verifying'
   | 'succeeded'
   | 'under_review'
+  | 'rejected'
   | 'active_pass';
 
 export interface BillingView {
@@ -16,6 +17,8 @@ export interface BillingView {
   passEndsAt: string | null;
   /** False until the email is verified. */
   canPay: boolean;
+  /** The payment a reviewer turned down, so the page can say why. Only set on `rejected`. */
+  rejectedPayment: Payment | null;
 }
 
 export interface BillingViewInput {
@@ -45,10 +48,11 @@ export function getBillingView({
   now = Date.now(),
 }: BillingViewInput): BillingView {
   const passEndsAt = info?.activePassEndsAt ?? null;
-  const view = (kind: BillingViewKind): BillingView => ({
+  const view = (kind: BillingViewKind, rejectedPayment: Payment | null = null): BillingView => ({
     kind,
     passEndsAt: passEndsAt ?? subscription?.subscription?.currentPeriodEnd ?? null,
     canPay: emailVerified,
+    rejectedPayment,
   });
 
   if (isVerifying) return view('verifying');
@@ -61,5 +65,19 @@ export function getBillingView({
     return view('under_review');
   }
   if (passEndsAt) return view('active_pass');
+  // A rejection is never a dead end: say so, and keep the pay buttons under it.
+  const latest = newest(payments);
+  if (emailVerified && latest?.status === 'rejected') return view('rejected', latest);
   return view(emailVerified ? 'no_pass' : 'unverified');
+}
+
+/** The payment made last. The list can come in any order, so the dates decide. */
+function newest(payments: Payment[]): Payment | null {
+  return payments.reduce<Payment | null>(
+    (latest, payment) =>
+      latest === null || Date.parse(payment.createdAt) > Date.parse(latest.createdAt)
+        ? payment
+        : latest,
+    null
+  );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPercent, formatAmount, formatCountdown, formatDate, formatDateTime, formatScore } from '@/lib/format';
+import { formatPercent, formatAmount, formatCountdown, formatDate, formatDateTime, formatScore, formatSince } from '@/lib/format';
 
 describe('format helpers', () => {
   describe('formatDate', () => {
@@ -58,6 +58,26 @@ describe('format helpers', () => {
 
     it.each([null, undefined, 'soon'])('returns null for %j', (value) => {
       expect(formatCountdown(value, now)).toBeNull();
+    });
+  });
+
+  describe('formatSince', () => {
+    const now = Date.parse('2026-12-01T10:00:00.000Z');
+
+    it.each([
+      ['2026-12-01T09:42:00.000Z', '18 minutes'],
+      ['2026-12-01T09:59:30.000Z', '0 minutes'],
+      ['2026-12-01T09:00:00.000Z', '1 hour'],
+      ['2026-12-01T03:00:00.000Z', '7 hours'],
+      ['2026-11-30T10:00:00.000Z', '1 day'],
+      ['2026-11-27T22:00:00.000Z', '3 days'],
+      ['2026-12-01T10:05:00.000Z', '0 minutes'],
+    ])('says %s was %s ago', (iso, text) => {
+      expect(formatSince(iso, now)).toBe(text);
+    });
+
+    it.each([null, undefined, 'a while back'])('returns null for %j', (value) => {
+      expect(formatSince(value, now)).toBeNull();
     });
   });
 
