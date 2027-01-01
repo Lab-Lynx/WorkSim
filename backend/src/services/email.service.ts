@@ -24,6 +24,7 @@ import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
 import { sendResendEmail } from '../integrations/resend.js';
 import { sendMailjetEmail } from '../integrations/mailjet.js';
+import { sendSmtpEmail } from '../integrations/smtp.js';
 import { recordEmailLog, type EmailType } from './email-log.service.js';
 import { renderVerificationEmail } from '../emails/verification/verification-email.js';
 import { renderPasswordResetEmail } from '../emails/password-reset/password-reset-email.js';
@@ -61,7 +62,7 @@ export interface EmailProvider {
 
 /**
  * Pluggable email provider instance.
- * Dispatches via Mailjet, Resend, or Console based on EMAIL_PROVIDER.
+ * Dispatches via Mailjet, Resend, SMTP, or Console based on EMAIL_PROVIDER.
  * Defaults to logging dispatch in development/test/console.
  */
 export const emailProvider: EmailProvider = {
@@ -96,6 +97,41 @@ export const emailProvider: EmailProvider = {
         userId: payload.userId,
         type: emailType,
         provider: 'mailjet',
+        status: 'failed',
+        errorCode: 'MISSING_CREDENTIALS',
+      });
+      return { delivered: false };
+    } else if (env.EMAIL_PROVIDER === 'smtp') {
+      if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
+        const result = await sendSmtpEmail(payload, {
+          host: env.SMTP_HOST,
+          port: env.SMTP_PORT,
+          secure: env.SMTP_SECURE,
+          user: env.SMTP_USER,
+          pass: env.SMTP_PASS,
+          fromEmail: env.EMAIL_FROM_ADDRESS,
+          fromName: env.EMAIL_FROM_NAME,
+        });
+        await recordEmailLog({
+          userId: payload.userId,
+          type: emailType,
+          provider: 'smtp',
+          status: result.success ? 'sent' : 'failed',
+          providerMessageId: result.messageId,
+          errorCode: result.errorCode,
+        });
+        return { delivered: result.success };
+      }
+      if (env.NODE_ENV === 'production') {
+        logger.warn(
+          { subject: payload.subject },
+          'SMTP_HOST / SMTP_USER / SMTP_PASS not set, SMTP email not delivered',
+        );
+      }
+      await recordEmailLog({
+        userId: payload.userId,
+        type: emailType,
+        provider: 'smtp',
         status: 'failed',
         errorCode: 'MISSING_CREDENTIALS',
       });

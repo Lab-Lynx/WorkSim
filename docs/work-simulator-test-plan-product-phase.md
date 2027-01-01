@@ -45,7 +45,7 @@ Test cases are TC-01 and up. Level: **U** unit, **I** integration (real test dat
 |---|---|---|---|
 | TC-12 | U | The Mailjet provider sends the right sender, recipient, subject and body to the fake client | FR-56 |
 | TC-13 | U | A Mailjet error becomes a logged failure and a `failed` row in `EmailLog`, not an exception to the caller | FR-56, FR-59 |
-| TC-14 | U | `EMAIL_PROVIDER` selects mailjet, resend or console | FR-56 |
+| TC-14 | U | `EMAIL_PROVIDER` selects mailjet, resend, smtp or console | FR-56 |
 | TC-15 | I | Registration succeeds when the email provider fails | FR-59 |
 | TC-16 | I | Unverified user: `POST /tickets` returns 403 `EMAIL_NOT_VERIFIED` | FR-57 |
 | TC-17 | I | Unverified user: creating an intent, verifying a payment and claiming a certificate each return 403 `EMAIL_NOT_VERIFIED` | FR-57 |

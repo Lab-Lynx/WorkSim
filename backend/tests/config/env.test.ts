@@ -203,6 +203,57 @@ describe('loadEnv', () => {
     ).toThrow(/VERIFY_ET_API_KEY/);
   });
 
+  it('defaults SMTP to a secure port and reads the settings when they are set', () => {
+    const defaults = loadEnv({ ...requiredEnvironment, EMAIL_PROVIDER: 'smtp' });
+    expect(defaults.EMAIL_PROVIDER).toBe('smtp');
+    expect(defaults.SMTP_PORT).toBe(465);
+    expect(defaults.SMTP_SECURE).toBe(true);
+    expect(defaults.SMTP_HOST).toBeUndefined();
+
+    const gmail = loadEnv({
+      ...requiredEnvironment,
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_HOST: 'smtp.gmail.com',
+      SMTP_USER: 'sender@gmail.com',
+      SMTP_PASS: 'abcd efgh ijkl mnop',
+    });
+    expect(gmail.SMTP_HOST).toBe('smtp.gmail.com');
+    expect(gmail.SMTP_USER).toBe('sender@gmail.com');
+    expect(gmail.SMTP_PASS).toBe('abcd efgh ijkl mnop');
+
+    const starttls = loadEnv({
+      ...requiredEnvironment,
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_PORT: '587',
+      SMTP_SECURE: 'false',
+    });
+    expect(starttls.SMTP_PORT).toBe(587);
+    expect(starttls.SMTP_SECURE).toBe(false);
+  });
+
+  it('refuses to start in production when EMAIL_PROVIDER is smtp without host, user and password', () => {
+    const production = {
+      ...requiredEnvironment,
+      NODE_ENV: 'production',
+      JOB_SECRET: 'some-job-secret-at-least-16-chars',
+      PAYMENT_VERIFIER: 'manual_only',
+      EMAIL_PROVIDER: 'smtp',
+    };
+
+    expect(() => loadEnv(production)).toThrow(/SMTP_HOST/);
+    expect(() => loadEnv(production)).toThrow(/SMTP_USER/);
+    expect(() => loadEnv(production)).toThrow(/SMTP_PASS/);
+
+    expect(() =>
+      loadEnv({
+        ...production,
+        SMTP_HOST: 'smtp.gmail.com',
+        SMTP_USER: 'sender@gmail.com',
+        SMTP_PASS: 'abcd efgh ijkl mnop',
+      }),
+    ).not.toThrow();
+  });
+
   it('keeps unresolved product values configurable and pending', () => {
     const result = loadEnv(requiredEnvironment);
 
