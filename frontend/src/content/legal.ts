@@ -171,7 +171,7 @@ export const PRIVACY: LegalDocument = {
         [
           'GitHub: we create and read your practice repository there.',
           'Verify.ET: gets the transaction reference that you typed and our own account or phone number, to check the payment.',
-          'Our email provider, Mailjet or Resend depending on which one is switched on: gets your email address and the text of the email, to send you emails.',
+          'Google (Gmail): we send our emails through a Gmail account, so Google gets your email address and the text of the email, to deliver it.',
           'Voxide: runs the assistant button on our pages. It gets what you say or type to the assistant, and the data that it needs for the answer, such as your current ticket or your pass.',
           'Our hosting and database companies: they run the servers where the data is.',
           'An error monitoring service, when it is switched on: it gets technical details about errors.',

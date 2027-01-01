@@ -82,7 +82,7 @@ Not part of the numbered doc series (1–11). One row per team decision applied 
 | D-45 | GitHub Actions runs the daily jobs | Closes Q-26 |
 | D-46 | Start with the free plans: Verify.ET (200 credits per cycle) and Render. Without credits, every payment goes to admin review | Closes Q-33 |
 | D-47 | The price stays 450 ETB for now | Closes Q-32 |
-| D-48 | Support address for now: messibre27@gmail.com | `SUPPORT_EMAIL`, and `app.config.ts` in the frontend. Closes Q-18 |
+| D-48 | Support address for now: worksim.support@gmail.com | `SUPPORT_EMAIL`, and `app.config.ts` in the frontend. Closes Q-18 |
 
 ### Decisions named in the Product Phase issues
 
