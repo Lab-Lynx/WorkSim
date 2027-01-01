@@ -124,7 +124,7 @@ export const HOW_IT_WORKS_STEPS: HowItWorksStep[] = [
     ],
     preview: {
       title: 'progress',
-      lines: ['5 finished tickets', 'Average score of 60% or more', 'Verified email'],
+      lines: ['10 finished tickets, any track', 'Average score of 70% or more', 'Verified email'],
     },
   },
 ];

@@ -75,8 +75,8 @@ Priority: Must, Should, Could.
 
 | ID | Requirement | Priority | UC |
 |---|---|---|---|
-| FR-90 | A user is eligible when they have at least 5 tickets in status `done` with a final score, the average of all those scores is at least 60.00, the email is verified, and the account is not disabled (A-90, D-P11). | Must | UC-42 |
-| FR-91 | The certificate page shows progress: tasks done out of 5, current average, and what is missing. | Must | UC-42 |
+| FR-90 | A user is eligible when they have at least 10 tickets in status `done` with a final score, on distinct templates and pooled across every track, including at least 2 Tier-1, 3 Tier-2 and 3 Tier-3 tickets; the average of those scores is at least 70.00; the email is verified; and the account is not disabled (A-90, D-P11). The thresholds are configurable (`CERT_MIN_TASKS`, `CERT_MIN_AVERAGE`, `CERT_MIN_TIER1` to `CERT_MIN_TIER3`). | Must | UC-42 |
+| FR-91 | The certificate page shows progress: tasks done out of the required count, current average, and what is missing. | Must | UC-42 |
 | FR-92 | An eligible user claims the certificate by confirming a display name (2 to 80 characters). The system stores a snapshot and an unguessable public ID (A-89). | Must | UC-43 |
 | FR-93 | Anyone can open `/verify/:publicId` without logging in. The page shows valid or revoked, name, issue date, task count, average, the four rubric averages, concepts practiced, stacks used, and the disclaimer (A-91, A-103). It shows no email and no repository links. | Must | UC-44 |
 | FR-94 | The user can copy the link, print the certificate page to PDF, and use an "Add to LinkedIn" link. | Should | UC-43 |
@@ -265,8 +265,9 @@ Priority: Must, Should, Could.
 ### UC-42: Track certificate progress
 - **Actor:** user
 - **Linked FR:** FR-90, FR-91
-- **Main flow:** 1. Open the certificate page. 2. See tasks done out of 5 and the current average. 3. If eligible, the "Claim" button is on.
-- **Alternate:** 5 tasks but the average is 58%: the page says "Your average is 58%. You need 60%. Complete another task to raise it."
+- **Main flow:** 1. Open the certificate page. 2. See tasks done out of 10 and the current average. 3. If eligible, the "Claim" button is on.
+- **Alternate:** 10 tasks but the average is 68%: the page says "Your average is 68.00%. You need 70%. Complete another task to raise it."
+- **Alternate:** 10 tasks at a passing average but only 2 Tier-3 tasks: the page says "You need 1 more Tier-3 task."
 - **Postcondition:** none.
 
 ### UC-43: Claim a certificate

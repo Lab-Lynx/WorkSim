@@ -145,7 +145,7 @@ Test cases are TC-01 and up. Level: **U** unit, **I** integration (real test dat
 | TC-96 | U | Every template's `starterRequires` is in the manifest and `starterMustNotContain` is not | FR-81 |
 | TC-97 | U | At least 2 templates per tier per stack | FR-82 |
 | TC-98 | U | Same inputs give the same template and the same scenario domain | FR-83 |
-| TC-99 | U | Tier boundaries: completed 0 and 1 give Tier 1; 2 and 3 give Tier 2; 4 and more give Tier 3 | FR-83 |
+| TC-99 | U | Tier boundaries: completed 0 and 1 give Tier 1; 2 to 4 give Tier 2; 5 and more give Tier 3 | FR-83 |
 | TC-100 | I | A user is not given a template they already finished | FR-83 |
 | TC-101 | I | After abandoning, the next ticket is a different template | FR-83 |
 | TC-102 | U | An empty pool moves up a tier, and an empty Tier 3 pool logs `template_pool_exhausted` | FR-83 |
@@ -181,12 +181,12 @@ Test cases are TC-01 and up. Level: **U** unit, **I** integration (real test dat
 
 | TC | Level | Case | FR |
 |---|---|---|---|
-| TC-125 | I | 4 done tickets with average 100: not eligible, `missing` says 1 more task | FR-90 |
-| TC-126 | I | 5 done, average 59.99: not eligible | FR-90 |
-| TC-127 | I | 5 done, average 60.00: eligible | FR-90 |
-| TC-128 | U | Average 59.995 rounds to 60.00 and is eligible (the rule is rounded to 2 decimals) | FR-90 |
-| TC-129 | I | 5 done plus 2 abandoned: abandoned ignored | FR-90 |
-| TC-130 | I | 6 done where later scores lift the average over 60: eligible | FR-90 |
+| TC-125 | I | 4 done tickets with average 100: not eligible, `missing` names the unique-task gap and the tier gaps | FR-90 |
+| TC-126 | I | 10 done, average 69.99: not eligible | FR-90 |
+| TC-127 | I | 10 done across the tier floor, average 70.00: eligible | FR-90 |
+| TC-128 | U | Average 69.995 rounds to 70.00 and is eligible (the rule is rounded to 2 decimals) | FR-90 |
+| TC-129 | I | 10 done plus 2 abandoned: abandoned ignored | FR-90 |
+| TC-130 | I | A repeated template counts once and keeps its best score | FR-90 |
 | TC-131 | I | A done ticket with no final evaluation is not counted | FR-90 |
 | TC-132 | I | Disabled user is not eligible | FR-90 |
 | TC-133 | I | Unverified user: claim returns 403 | FR-92 |
@@ -225,7 +225,7 @@ Test cases are TC-01 and up. Level: **U** unit, **I** integration (real test dat
 | TC-156 | Register, accept terms, verify email (using the fake mailer link), connect GitHub (mock), get a Tier 1 ticket |
 | TC-157 | Free tickets used up, create a CBE intent, verify with the fake verifier, pass active, next ticket assigned |
 | TC-158 | Verifier unavailable: payment goes to review; admin approves; user sees the active pass |
-| TC-159 | Five completed tickets with passing average: claim certificate, open the public page in a logged-out browser |
+| TC-159 | Ten completed tickets with a passing average and the tier floor met: claim certificate, open the public page in a logged-out browser |
 | TC-160 | Non-admin opens `/admin` and sees a 403 page; admin opens it and sees the overview |
 | TC-161 | Intent expiry path: create an intent, advance the clock 49 hours, verify gives the expired message and a new intent can be created |
 

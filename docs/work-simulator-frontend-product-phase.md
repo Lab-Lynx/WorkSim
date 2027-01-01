@@ -66,7 +66,7 @@ Route guards: `/admin/*` needs a new `AdminRoute` wrapper. It checks `user.role 
 
 **Concepts.** Three short lists (React, Node, Django) showing the ladder from FR concept names, for example "Props, events, lists" then "Forms, data fetching, routing" then "State management, optimistic updates, accessibility".
 
-**Pricing.** "3 free tickets. Then 450 ETB for a 30-day pass. Pay by CBE or Telebirr. Cancel by simply not renewing." Link to the refund page. One line: "A certificate needs 5 completed tasks, so it needs a pass."
+**Pricing.** "3 free tickets. Then 450 ETB for a 30-day pass. Pay by CBE, Telebirr or another Ethiopian bank or wallet that the billing page shows. Cancel by simply not renewing." Link to the refund page. One line: "A certificate needs 10 completed tasks, so it needs a pass." Name no bank beyond CBE and Telebirr: which accounts are open is server-driven, so the billing page is the list that is always right.
 
 **Certificate.** A picture of the public verification page (not a fake person) and the sentence: "Anyone can check it. It records practice work. It is not a degree."
 
@@ -172,7 +172,7 @@ Payments are never started or confirmed by voice (D-P18).
 
 ## 16.7 Certificate pages (PG-18, PG-19)
 
-**PG-18, progress.** "Tasks done: 4 of 5", a progress bar, "Average: 63.5%", and a list of what is missing from EP-51. If eligible: "Claim your certificate". The claim dialog asks for the name to show (2 to 80 characters) and explains that it cannot be changed later.
+**PG-18, progress.** "Tasks done: 4 of 10", a progress bar, "Average: 63.5%", and a list of what is missing from EP-51 (the required count and the average come from the server, never from a number written into the page). If eligible: "Claim your certificate". The claim dialog asks for the name to show (2 to 80 characters) and explains that it cannot be changed later.
 
 **PG-18, after claim.** The certificate card, "Copy link", "Print or save as PDF" (a print-friendly style), "Add to LinkedIn" (opens LinkedIn's add certification page with the name, issuer, date and link filled in; confirm the exact fields when building).
 

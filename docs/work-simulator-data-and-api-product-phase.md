@@ -254,8 +254,11 @@ Rejected and expired payments release their reference, because the partial index
 | `EMAIL_DAILY_SOFT_LIMIT` | `180` | no | FR-59 |
 | `RENEWAL_REMINDER_DAYS` | `7` | no | FR-72 |
 | `JOB_SECRET` | random | **yes** | Protects EP-56 |
-| `CERT_MIN_TASKS` | `5` | no | FR-90 |
-| `CERT_MIN_AVERAGE` | `60` | no | FR-90 |
+| `CERT_MIN_TASKS` | `10` | no | FR-90 |
+| `CERT_MIN_AVERAGE` | `70` | no | FR-90 |
+| `CERT_MIN_TIER1` | `2` | no | FR-90. Tier floor; `0` drops it |
+| `CERT_MIN_TIER2` | `3` | no | FR-90 |
+| `CERT_MIN_TIER3` | `3` | no | FR-90 |
 | `ADMIN_METRICS_CACHE_SECONDS` | `15` | no | A-88 |
 | `SUPPORT_EMAIL` | address | no | FR-104 |
 | `TERMS_VERSION` | `2026-11-01` | no | Stored on register |

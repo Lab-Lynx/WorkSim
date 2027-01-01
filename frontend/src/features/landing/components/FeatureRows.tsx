@@ -385,7 +385,7 @@ const ROWS: FeatureRowItem[] = [
     lead: 'Show the practice you did.',
     text: CERTIFICATE_TEXT,
     points: [
-      'For 5 finished tickets with an average of 60 or more',
+      'For 10 finished tickets with an average of 70 or more, from any track',
       'A public page that anyone with the link can check',
       'No email address and no code on the public page',
     ],

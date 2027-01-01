@@ -56,7 +56,7 @@ Not part of the numbered doc series (1–11). One row per team decision applied 
 | D-P08 | Ticket difficulty is **concept based**, not file-count based. Concepts sit on a 3-level ladder per stack. | See doc 15. |
 | D-P09 | At least **6 templates per stack** (2 per tier). Selection rule in doc 15. Resolves Q-09. | |
 | D-P10 | Communication is scored **inside the existing 15%** category. Weights do not change. | |
-| D-P11 | Certificate: **5 scored tasks, average of all scored tasks at least 60%**, abandoned tasks ignored, verified email, one per user. | |
+| D-P11 | Certificate: **10 scored tasks, average of all scored tasks at least 70%**, with at least 2 Tier-1, 3 Tier-2 and 3 Tier-3 tasks among them. Tasks from every track count together, only the best attempt per template counts, abandoned tasks ignored, verified email, one per user. | |
 | D-P12 | **Admin** is a role granted by a script, every admin write is in an **audit log**, metrics refresh about every 30 seconds. | |
 | D-P13 | Landing content lives in **one typed file in code**. No CMS. | |
 | D-P14 | The GitHub repository is **private** from now on. The git history is scanned for secrets once. | The repo was public during judging. |

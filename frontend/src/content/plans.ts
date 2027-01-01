@@ -35,7 +35,7 @@ export const PLANS = [
       'New tickets every day, up to 3 finished a day',
       'AI mentor with guided hints',
       'Feedback and a score for each ticket',
-      'A certificate after 5 finished tickets with a good average',
+      'A certificate after 10 finished tickets with a good average',
     ],
   },
   {
@@ -60,10 +60,10 @@ export const PLAN_COMPARISON: { label: string; values: (string | boolean)[] }[] 
   { label: 'Feedback on every submission', values: [true, true, true] },
   { label: 'GitHub pull request workflow', values: [true, true, true] },
   { label: 'Private Experience Profile', values: [true, true, true] },
-  { label: 'Certificate (needs 5 finished tickets)', values: [false, true, true] },
+  { label: 'Certificate (needs 10 finished tickets)', values: [false, true, true] },
   { label: 'One plan for a group', values: [false, false, true] },
   { label: 'Price', values: ['0 ETB', `${PASS_PRICE} / ${PASS_DAYS} days`, 'Custom'] },
 ];
 
 export const PAYMENT_NOTE =
-  'Pay by CBE or Telebirr. The pass does not renew by itself. To stop, simply do not buy a new one.';
+  'Pay by CBE, Telebirr or another Ethiopian bank or wallet that the billing page shows. The pass does not renew by itself. To stop, simply do not buy a new one.';
