@@ -3,18 +3,15 @@ import {
   PaymentProvider,
   PaymentStatus,
   Prisma,
+  type PayeeAccount,
   type Payment,
 } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { isLegacyCbeReference } from '../integrations/payments/manual-verifier.js';
+import { MANUAL_PROVIDERS } from './payment-methods.js';
 
 /** Any client that can read and write: the shared one, or the one inside a transaction. */
 export type DbClient = Prisma.TransactionClient;
-
-export const MANUAL_PROVIDERS: PaymentProvider[] = [
-  PaymentProvider.manual_cbe,
-  PaymentProvider.manual_telebirr,
-];
 
 /** Statuses that hold a transaction reference (DR-14). Rejected and expired payments release it. */
 export const REFERENCE_HOLDING_STATUSES: PaymentStatus[] = [
@@ -78,9 +75,10 @@ export const findPaymentHoldingReference = async (
 export const findPendingIntent = async (
   userId: string,
   db: DbClient = prisma,
-): Promise<Payment | null> =>
+): Promise<(Payment & { payeeAccount: PayeeAccount | null }) | null> =>
   db.payment.findFirst({
     where: { userId, status: PaymentStatus.pending, provider: { in: MANUAL_PROVIDERS } },
+    include: { payeeAccount: true },
   });
 
 /** True when the error is a unique violation of exactly this index. */

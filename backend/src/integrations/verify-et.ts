@@ -5,24 +5,60 @@ import { env } from '../config/env.js';
 import logger from '../utils/logger.js';
 import {
   isLegacyCbeReference,
+  MANUAL_METHODS,
+  type ExpectedReceiver,
+  type ManualMethod,
   type ManualPaymentVerifier,
+  type VerifyEvidence,
   type VerifyInput,
   type VerifyResult,
 } from './payments/manual-verifier.js';
 
 /**
- * Checks a CBE or Telebirr transfer with Verify.ET (Doc 14 §14.10, docs/verify-et.md).
+ * Checks a manual bank or wallet transfer with Verify.ET (Doc 14 §14.10, docs/verify-et.md).
  *
  * Main rule: `not_found` and the other refusals are only for a clear answer. Whatever is unclear
  * becomes `provider_unavailable`, so an admin looks at it and the user does not pay twice (FR-68).
  */
 const DEFAULT_BASE_URL = 'https://verify.et';
-/** The longest wait Verify.ET accepts, per bank. */
-const MAX_WAIT_MS = { cbe: 5_000, telebirr: 8_000 } as const;
 /** Time we keep for the network, so Verify.ET answers before we give up. */
 const NETWORK_MS = 1_000;
 const DEFAULT_POLL_MS = 1_500;
+const DEFAULT_MAX_WAIT_MS = 8_000;
 const CURRENCY = 'ETB';
+
+/**
+ * The longest wait Verify.ET accepts, per bank. CBE answers fast and refuses a longer wait; every
+ * other bank takes the maximum. A bank that is not listed gets the maximum too.
+ */
+const MAX_WAIT_MS: Partial<Record<ManualMethod, number>> = { cbe: 5_000 };
+
+/**
+ * Fields Verify.ET needs on top of bank, reference and settlementAccount. One entry per bank that
+ * needs one, so a bank with nothing special needs no entry and no branch.
+ */
+const EXTRA_FIELDS: Partial<
+  Record<ManualMethod, (input: VerifyInput, receiver: ExpectedReceiver) => Record<string, string>>
+> = {
+  // Only an old FT reference needs the account, and Verify.ET wants the bare 13-digit number, so
+  // strip any spacing from how it is configured. A Receipt ID works alone.
+  cbe: (input, receiver) =>
+    isLegacyCbeReference(input.reference)
+      ? { accountNumber: digits(receiver.value) }
+      : ({} as Record<string, string>),
+  // Bank of Abyssinia identifies the payment by the last five digits of the receiving account.
+  boa: (_input, receiver) => ({ accountSuffix: digits(receiver.value).slice(-5) }),
+  // CBE Birr is a wallet: the receiving phone number goes in its own field as well.
+  cbebirr: (_input, receiver) => ({ phone: receiver.value }),
+};
+
+/** The bank names Verify.ET knows, keyed by our method. Same spelling today, but ours to change. */
+const BANK_BY_METHOD: Record<ManualMethod, string> = Object.fromEntries(
+  MANUAL_METHODS.map((method) => [method, method]),
+) as Record<ManualMethod, string>;
+
+/** What we send instead of a bank when the universal router should detect it from the reference. */
+const AUTO_BANK = 'auto';
 
 const submitSchema = z.object({
   data: z.array(z.unknown()).default([]),
@@ -45,6 +81,11 @@ const receiptSchema = z.object({
   senderName: z.string().nullish(),
   referenceNumber: z.string().nullish(),
   receiptNumber: z.string().nullish(),
+  /** Which bank the universal router decided this reference belongs to. */
+  bank: z.string().nullish(),
+  /** Their duplicate signal: this reference was already confirmed on an earlier check. */
+  previouslyVerified: z.boolean().nullish(),
+  duplicate: z.boolean().nullish(),
   settlementAccountMatch: z.object({
     matched: z.boolean(),
     reason: z.string().nullish(),
@@ -87,8 +128,8 @@ const call = async (path: string, deadline: number, init: RequestInit = {}) => {
 const digits = (value: string): string => value.replace(/\D/g, '');
 
 /** 0911..., 251911... and +251911... are the same phone, so compare the last 9 digits. */
-const isSameReceiver = (method: VerifyInput['method'], a: string, b: string): boolean =>
-  method === 'telebirr'
+const isSameReceiver = (kind: ExpectedReceiver['kind'], a: string, b: string): boolean =>
+  kind === 'phone'
     ? digits(a).length >= 9 && digits(a).slice(-9) === digits(b).slice(-9)
     : digits(a) !== '' && digits(a) === digits(b);
 
@@ -97,19 +138,20 @@ const isSameReceiver = (method: VerifyInput['method'], a: string, b: string): bo
  * is saved in our Verify.ET profile, so check which one it was. Null means we are not sure.
  */
 const isOurAccount = (
-  method: VerifyInput['method'],
+  receiver: ExpectedReceiver,
   match: Receipt['settlementAccountMatch'],
-  expected: string,
 ): boolean | null => {
   if (match.matched) {
-    return isSameReceiver(method, match.matchedSettlementAccount ?? '', expected) || null;
+    return isSameReceiver(receiver.kind, match.matchedSettlementAccount ?? '', receiver.value) || null;
   }
   return match.reason === 'candidate_account_mismatch' ? false : null;
 };
 
-const toResult = (item: unknown, input: VerifyInput, receiver: string): VerifyResult => {
+const toResult = (item: unknown, input: VerifyInput, receiver: ExpectedReceiver): VerifyResult => {
   const outcome = outcomeSchema.safeParse(item);
-  if (outcome.data?.status === 'not_found') return { outcome: 'not_found' };
+  if (outcome.data?.status === 'not_found') {
+    return { outcome: 'not_found', evidence: { receiverMatch: 'not_checked' } };
+  }
   // `failed` can mean a wrong number, but also a problem at the bank.
   if (outcome.data?.status !== 'success' || !outcome.data.verified) return UNAVAILABLE;
 
@@ -123,31 +165,46 @@ const toResult = (item: unknown, input: VerifyInput, receiver: string): VerifyRe
   }
   const receipt = parsed.data;
 
-  const ours = isOurAccount(input.method, receipt.settlementAccountMatch, receiver);
+  const references = [receipt.referenceNumber, receipt.receiptNumber].filter(
+    (value): value is string => !!value,
+  );
+  const amount = receipt.amount.toFixed(2);
+  const paidAt = new Date(receipt.timestamp);
+  const ours = isOurAccount(receiver, receipt.settlementAccountMatch);
+  const confirmedBefore = receipt.previouslyVerified ?? receipt.duplicate;
+
+  // Everything the receipt told us, whatever we decide below. The admin review screen shows it
+  // even for the answers that refuse or go to review, which is where it is needed most.
+  const evidence: VerifyEvidence = {
+    amountFound: amount,
+    paidAt,
+    receiverMatch: ours === null ? 'ambiguous' : ours ? 'matched' : 'mismatch',
+    ...(references[0] ? { providerRef: references[0] } : {}),
+    ...(receipt.senderName ? { payerName: receipt.senderName } : {}),
+    ...(confirmedBefore === null || confirmedBefore === undefined ? {} : { confirmedBefore }),
+  };
+
   if (ours === null) {
     logger.warn(
       { reason: receipt.settlementAccountMatch.reason },
       'Verify.ET could not say who received the payment',
     );
-    return UNAVAILABLE;
+    return { ...UNAVAILABLE, evidence };
   }
-  if (!ours) return { outcome: 'wrong_receiver' };
+  if (!ours) return { outcome: 'wrong_receiver', evidence };
 
-  const amount = receipt.amount.toFixed(2);
   if (receipt.amount < Number(input.expected.minAmount)) {
-    return { outcome: 'amount_too_low', foundAmount: amount };
+    return { outcome: 'amount_too_low', foundAmount: amount, evidence };
   }
-  const paidAt = new Date(receipt.timestamp);
-  if (paidAt < input.expected.notBefore) return { outcome: 'too_early', paidAt };
+  if (paidAt < input.expected.notBefore) return { outcome: 'too_early', paidAt, evidence };
 
   return {
     outcome: 'verified',
     amount,
     paidAt,
     ...(receipt.senderName ? { payerName: receipt.senderName } : {}),
-    references: [receipt.referenceNumber, receipt.receiptNumber].filter(
-      (value) => !!value,
-    ) as string[],
+    references,
+    evidence,
   };
 };
 
@@ -171,30 +228,32 @@ const waitUntilDone = async (
 };
 
 const verify = async (input: VerifyInput): Promise<VerifyResult> => {
-  const { account, phone } = input.expected.receiver;
-  const receiver = input.method === 'telebirr' ? phone : account;
+  const receiver = input.expected.receiver;
   if (!receiver) return UNAVAILABLE;
 
   const deadline = Date.now() + env.VERIFY_ET_TIMEOUT_MS - 200;
   // One key for all requests of this check, so sending it again cannot start a second one.
   const idempotencyKey = randomUUID();
+  // The universal router works out the bank from the reference. The extras stay in the request:
+  // they cost nothing when the router picks another bank, and a BOA or CBE Birr reference cannot
+  // be checked without them.
+  const bank = env.VERIFY_ET_UNIVERSAL_ROUTER ? AUTO_BANK : BANK_BY_METHOD[input.method];
+  const extras = EXTRA_FIELDS[input.method]?.(input, receiver) ?? {};
+
   const submit = async () => {
     const waitMs = Math.max(
       0,
-      Math.min(MAX_WAIT_MS[input.method], deadline - Date.now() - NETWORK_MS),
+      Math.min(MAX_WAIT_MS[input.method] ?? DEFAULT_MAX_WAIT_MS, deadline - Date.now() - NETWORK_MS),
     );
     const { status, body } = await call(`/api/verify?waitMs=${Math.round(waitMs)}`, deadline, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      // TODO(follow-up): a receipt image upload and a webhook for late answers attach here.
       body: JSON.stringify({
-        bank: input.method,
+        bank,
         reference: input.reference,
-        settlementAccount: receiver,
-        // Only an old FT reference needs the account, and Verify.ET wants the bare 13-digit number,
-        // so strip any spacing from how it is configured. A Receipt ID works alone.
-        ...(input.method === 'cbe' && isLegacyCbeReference(input.reference)
-          ? { accountNumber: digits(receiver) }
-          : {}),
+        settlementAccount: receiver.value,
+        ...extras,
       }),
     });
     return { queued: status === 202, ...submitSchema.parse(body) };
@@ -207,7 +266,9 @@ const verify = async (input: VerifyInput): Promise<VerifyResult> => {
       const progress = answer.requestId
         ? await waitUntilDone(answer.requestId, pollMs, deadline)
         : 'unclear';
-      if (progress === 'not_found') return { outcome: 'not_found' };
+      if (progress === 'not_found') {
+        return { outcome: 'not_found', evidence: { receiverMatch: 'not_checked' } };
+      }
       // The status endpoint has no amount. The same key gives the full answer of the same check.
       if (progress === 'completed') answer = await submit();
     }

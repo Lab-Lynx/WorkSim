@@ -1,7 +1,7 @@
 import { PaymentStatus } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import logger from '../utils/logger.js';
-import { MANUAL_PROVIDERS } from './payment-lookup.service.js';
+import { MANUAL_PROVIDERS } from './payment-methods.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EMAIL_LOG_DAYS = 90;

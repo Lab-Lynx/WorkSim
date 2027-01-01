@@ -15,7 +15,7 @@ import { FakeManualPaymentVerifier } from '../../helpers/fake-verifier.js';
 const input: VerifyInput = {
   method: 'cbe',
   reference: 'FT24345SECRET9876',
-  expected: { minAmount: '450.00', receiver: { account: '1000' }, notBefore: new Date() },
+  expected: { minAmount: '450.00', receiver: { kind: 'account', value: '1000' }, notBefore: new Date() },
 };
 const unavailable = { outcome: 'provider_unavailable' };
 

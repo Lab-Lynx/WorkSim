@@ -40,7 +40,9 @@ describe('payment database', () => {
     );
 
   beforeEach(async () => {
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "Payment", "Subscription", "User" CASCADE');
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE TABLE "Payment", "PayeeAccount", "Subscription", "User" CASCADE',
+    );
     userId = await createUser();
   });
 
@@ -72,10 +74,22 @@ describe('payment database', () => {
       expect(String(error)).toContain('payment_manual_needs_intent');
     });
 
-    it('DR-13: allows one pending manual intent per user, across both methods', async () => {
-      const open = await createManual();
+    it.each(['manual_telebirr', 'manual_boa', 'manual_kaafiebirr'] as const)(
+      'DR-13: allows one pending manual intent per user, %s included',
+      async (provider) => {
+        const open = await createManual();
 
-      const error = await rejection(createManual({ provider: 'manual_telebirr' }));
+        const error = await rejection(createManual({ provider }));
+
+        expect(isUniqueViolation(error, PAYMENT_INDEX.oneOpenIntent)).toBe(true);
+        expect((await findPendingIntent(userId))?.id).toBe(open.id);
+      },
+    );
+
+    it('DR-13: holds for a bank added after CBE and Telebirr, on both sides', async () => {
+      const open = await createManual({ provider: 'manual_mpesa' });
+
+      const error = await rejection(createManual({ provider: 'manual_dashen' }));
 
       expect(isUniqueViolation(error, PAYMENT_INDEX.oneOpenIntent)).toBe(true);
       expect((await findPendingIntent(userId))?.id).toBe(open.id);
@@ -140,6 +154,97 @@ describe('payment database', () => {
     await prisma.payment.delete({ where: { id: payment.id } });
 
     expect(await prisma.paymentAttempt.count({ where: { userId } })).toBe(0);
+  });
+
+  it('DR-15: keeps what the verifier reported on an attempt', async () => {
+    const payment = await createManual();
+    const paidAt = new Date('2026-02-20T12:00:00.000Z');
+
+    const attempt = await prisma.paymentAttempt.create({
+      data: {
+        paymentId: payment.id,
+        userId,
+        reference: 'FT12345678',
+        outcome: 'amount_too_low',
+        amountFound: '100.00',
+        receiverMatch: 'matched',
+        paidAt,
+        providerRef: 'FT26EXAMPLE1',
+        confirmedBefore: false,
+        rawResult: { outcome: 'amount_too_low', foundAmount: '100.00' },
+      },
+    });
+
+    const stored = await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } });
+    expect(stored.amountFound?.toFixed(2)).toBe('100.00');
+    expect(stored).toMatchObject({
+      receiverMatch: 'matched',
+      paidAt,
+      providerRef: 'FT26EXAMPLE1',
+      confirmedBefore: false,
+      rawResult: { outcome: 'amount_too_low', foundAmount: '100.00' },
+    });
+  });
+
+  it('an attempt that asked nobody keeps every reported field empty', async () => {
+    const payment = await createManual();
+    const attempt = await prisma.paymentAttempt.create({
+      data: { paymentId: payment.id, userId, reference: 'FT12345678', outcome: 'provider_unavailable' },
+    });
+
+    expect(await prisma.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).toMatchObject({
+      amountFound: null,
+      receiverMatch: null,
+      paidAt: null,
+      providerRef: null,
+      confirmedBefore: null,
+      rawResult: null,
+    });
+  });
+
+  describe('receiving accounts', () => {
+    const createAccount = (data: Partial<Prisma.PayeeAccountUncheckedCreateInput> = {}) =>
+      prisma.payeeAccount.create({
+        data: {
+          provider: 'manual_cbe',
+          kind: 'account',
+          value: '1000123456789',
+          holderName: 'WorkSim CBE',
+          ...data,
+        },
+      });
+
+    it('allows the same number at two banks, but not twice at one', async () => {
+      await createAccount();
+      await expect(createAccount({ provider: 'manual_dashen' })).resolves.toBeTruthy();
+
+      const error = await rejection(createAccount({ holderName: 'Someone else' }));
+
+      expect(String(error)).toContain('PayeeAccount_provider_value_key');
+    });
+
+    it('refuses to delete an account a payment was sent to', async () => {
+      const account = await createAccount();
+      await createManual({ payeeAccountId: account.id });
+
+      const error = await rejection(prisma.payeeAccount.delete({ where: { id: account.id } }));
+
+      expect(String(error)).toContain('foreign key');
+      expect(await prisma.payeeAccount.count()).toBe(1);
+    });
+
+    it('keeps a payment readable when its account is switched off', async () => {
+      const account = await createAccount();
+      const payment = await createManual({ payeeAccountId: account.id });
+
+      await prisma.payeeAccount.update({ where: { id: account.id }, data: { enabled: false } });
+
+      const stored = await prisma.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+        include: { payeeAccount: true },
+      });
+      expect(stored.payeeAccount).toMatchObject({ value: '1000123456789', enabled: false });
+    });
   });
 
   it('keeps review data in the row but out of the public shape', async () => {

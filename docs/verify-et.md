@@ -1,6 +1,6 @@
 # Verify.ET: how we use it
 
-Verify.ET checks if a CBE or Telebirr transfer is real. It never holds or moves money. This page answers Q-21 (issue #432). Everything here comes from their public docs, read on 2026-12-23: [API](https://verify.et/docs/api), [examples](https://verify.et/docs/sdk), [prices](https://verify.et/pricing). **We have not made a real call yet.** The staging check at the end must do that.
+Verify.ET checks if a transfer is real. It never holds or moves money. This page answers Q-21 (issue #432). Everything here comes from their public docs, read on 2026-12-23: [API](https://verify.et/docs/api), [examples](https://verify.et/docs/sdk), [prices](https://verify.et/pricing). **We have not made a real call yet.** The staging check at the end must do that.
 
 Code: `backend/src/integrations/verify-et.ts`.
 
@@ -16,10 +16,39 @@ Code: `backend/src/integrations/verify-et.ts`.
 |---|---|
 | `x-api-key` header | `VERIFY_ET_API_KEY`. The key needs `verification:write` and `verification:read` |
 | `Idempotency-Key` header | A new random key for each attempt. Sending it again does not start a second check |
-| `bank` | `cbe` or `telebirr` |
+| `bank` | One of the nine below, or `auto` when `VERIFY_ET_UNIVERSAL_ROUTER=true` |
 | `reference` | What the user typed, without spaces |
 | `settlementAccount` | Our own account or phone, so they check who got the money |
 | `accountNumber` | Only for old CBE references that start with `FT`. Must be our full 13-digit account |
+| `accountSuffix` | Only for BOA: the last five digits of the receiving account |
+| `phone` | Only for CBE Birr: the receiving wallet phone |
+
+## The nine banks and wallets
+
+| Method | Paid into | Extra field |
+|---|---|---|
+| `cbe` | Account number | `accountNumber` for an old `FT` reference |
+| `telebirr` | Wallet phone | none |
+| `mpesa` | Wallet phone | none |
+| `dashen` | Account number | none |
+| `boa` | Account number | `accountSuffix` |
+| `cbebirr` | Wallet phone | `phone` |
+| `awash` | Account number | none |
+| `siinqee` | Account number | none |
+| `kaafiebirr` | Wallet phone | none |
+
+Which accounts we receive into is no longer an environment variable. An admin keeps them under
+`/admin/payee-accounts`, many per bank, and each payment stores the one it was opened with. The
+old `PAYMENT_CBE_*` and `PAYMENT_TELEBIRR_*` variables are read only while those two banks have no
+account row, so an existing deploy keeps working across this release.
+
+## The universal router
+
+With `VERIFY_ET_UNIVERSAL_ROUTER=true` we send `bank: auto` and Verify.ET works out the bank from
+the reference. We still send the extra fields of the bank the user picked: they cost nothing if the
+router decides otherwise, and a BOA or CBE Birr reference cannot be checked without them. Every
+other rule is unchanged, the receiver check included. **Not yet confirmed against a real call**:
+`auto` and the field names above come from their docs, not from a request we have made.
 
 ## Which number the user types
 
@@ -49,6 +78,12 @@ Links are not accepted, only the number.
 
 `provider_unavailable` sends the payment to admin review. The user is not asked to pay again.
 
+Whatever the answer, we save what the receipt said on the attempt row: the amount, the time, the
+receiver check (`matched`, `mismatch`, `ambiguous` or `not_checked`), their receipt number, their
+duplicate signal and the whole answer as JSON. An admin reviewing a payment reads those, so a
+refusal or a review is never a blank page. A payer name that differs from the account holder never
+blocks a payment: people here routinely pay through a relative's account.
+
 ## Price
 
 | API plan | Price | Credits per cycle |
@@ -66,8 +101,11 @@ Paid plans are billed every 3 months or longer. Unused credits are lost at the e
 - If a "not found" check uses a credit.
 - If the same idempotency key gives the full answer after a 202. We expect this. If not, those payments go to review.
 - The exact answer body for "not found" and "failed".
+- The exact bank names for the seven banks added after CBE and Telebirr, and the `auto` router.
+- Which field carries their duplicate signal. We read `previouslyVerified` and `duplicate`, and
+  leave it empty when neither is there.
 
-A webhook is their suggested way to get late results. We do not use one: an admin reviews late payments. We can add it later if many payments end in review.
+A webhook is their suggested way to get late results. We do not use one: an admin reviews late payments. We can add it later if many payments end in review. Uploading a receipt image is the same story: both are marked as a follow-up in `verify-et.ts`.
 
 ## Staging check with real money (TC-72, #527)
 
