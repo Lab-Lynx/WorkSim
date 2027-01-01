@@ -129,9 +129,16 @@ const envSchema = z.object({
     .preprocess((val) => val === true || val === 'true', z.boolean())
     .default(false),
   PAYMENT_VERIFIER: z.enum(['verify_et', 'manual_only']).default('verify_et'),
-  EMAIL_PROVIDER: z.enum(['mailjet', 'resend', 'console']).default('mailjet'),
+  EMAIL_PROVIDER: z.enum(['mailjet', 'resend', 'smtp', 'console']).default('mailjet'),
   MAILJET_API_KEY: z.string().min(1).optional(),
   MAILJET_API_SECRET: z.string().min(1).optional(),
+  // Used when EMAIL_PROVIDER=smtp. Any SMTP server, including a plain Gmail account
+  // (smtp.gmail.com:465, SMTP_PASS is a Gmail App Password, not the account password).
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_SECURE: z.preprocess((val) => val === true || val === 'true', z.boolean()).default(true),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
   EMAIL_FROM_ADDRESS: z.string().email().default('no-reply@worksim.dev'),
   EMAIL_FROM_NAME: z.string().min(1).default('WorkSim'),
   EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
@@ -216,6 +223,11 @@ export function loadEnv(source: Record<string, unknown>): Environment {
     if (data.EMAIL_PROVIDER === 'mailjet') {
       if (!data.MAILJET_API_KEY) missing.push('MAILJET_API_KEY');
       if (!data.MAILJET_API_SECRET) missing.push('MAILJET_API_SECRET');
+    }
+    if (data.EMAIL_PROVIDER === 'smtp') {
+      if (!data.SMTP_HOST) missing.push('SMTP_HOST');
+      if (!data.SMTP_USER) missing.push('SMTP_USER');
+      if (!data.SMTP_PASS) missing.push('SMTP_PASS');
     }
     if (data.PAYMENT_VERIFIER === 'verify_et' && !data.VERIFY_ET_API_KEY) {
       missing.push('VERIFY_ET_API_KEY');
