@@ -29,6 +29,7 @@ vi.mock('../../src/config/db.js', () => ({
       updateMany: paymentUpdateMany,
       findUniqueOrThrow: paymentFindUniqueOrThrow,
     },
+    paymentAttempt: { update: paymentAttemptUpdate },
     user: { findUnique: userFindUnique },
   },
 }));
@@ -85,21 +86,22 @@ const verifiedWith = (payerName: string | undefined) => ({
   references: ['FT123456789'],
 });
 
-describe('verifyIntent payer-name binding (M8)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    paymentFindFirst.mockResolvedValue({ ...basePayment });
-    paymentAttemptFindMany.mockResolvedValue([]);
-    paymentAttemptCreate.mockResolvedValue({ id: 'attempt-1' });
-    paymentAttemptUpdate.mockResolvedValue({});
-    findPaymentHoldingReference.mockResolvedValue(null);
-    paymentUpdateMany.mockResolvedValue({ count: 1 });
-    startOrExtendPass.mockResolvedValue({ id: 'sub-1' });
-  });
+const seedOpenIntent = (): void => {
+  vi.clearAllMocks();
+  paymentFindFirst.mockResolvedValue({ ...basePayment });
+  paymentAttemptFindMany.mockResolvedValue([]);
+  paymentAttemptCreate.mockResolvedValue({ id: 'attempt-1' });
+  paymentAttemptUpdate.mockResolvedValue({});
+  findPaymentHoldingReference.mockResolvedValue(null);
+  paymentUpdateMany.mockResolvedValue({ count: 1 });
+  startOrExtendPass.mockResolvedValue({ id: 'sub-1' });
+};
 
-  it('activates the pass when the payer name matches the account holder', async () => {
+describe('verifyIntent verified payments', () => {
+  beforeEach(seedOpenIntent);
+
+  it('activates the pass on a verified transfer', async () => {
     verifyManualPayment.mockResolvedValue(verifiedWith('Abebe Kebede'));
-    userFindUnique.mockResolvedValue({ name: 'Abebe Kebede' });
     paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.succeeded });
 
     const result = await verifyIntent('user-1', 'pay-1', 'FT123456789');
@@ -109,9 +111,27 @@ describe('verifyIntent payer-name binding (M8)', () => {
     expect(notifyPaymentResult).toHaveBeenCalledWith('user-1', 'pass_started');
   });
 
-  it('still activates when one name is a token-subset of the other (middle name differs)', async () => {
-    verifyManualPayment.mockResolvedValue(verifiedWith('abebe  kebede'));
-    userFindUnique.mockResolvedValue({ name: 'Abebe Kebede Tessema' });
+  it('activates even when the payer name differs (paying through a relative)', async () => {
+    verifyManualPayment.mockResolvedValue(verifiedWith('Someone Else'));
+    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.succeeded });
+
+    const result = await verifyIntent('user-1', 'pay-1', 'FT123456789');
+
+    expect(result.state).toBe('succeeded');
+    expect(startOrExtendPass).toHaveBeenCalledTimes(1);
+    // The payer name is still recorded on the payment for the audit trail.
+    expect(paymentUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ payerName: 'Someone Else' }) }),
+    );
+    expect(notifyPaymentResult).not.toHaveBeenCalledWith(
+      'user-1',
+      'under_review',
+      expect.anything(),
+    );
+  });
+
+  it('activates when the bank reports no payer name', async () => {
+    verifyManualPayment.mockResolvedValue(verifiedWith(undefined));
     paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.succeeded });
 
     const result = await verifyIntent('user-1', 'pay-1', 'FT123456789');
@@ -119,11 +139,21 @@ describe('verifyIntent payer-name binding (M8)', () => {
     expect(result.state).toBe('succeeded');
     expect(startOrExtendPass).toHaveBeenCalledTimes(1);
   });
+});
 
-  it('sends a mismatched payer name to review instead of activating', async () => {
-    verifyManualPayment.mockResolvedValue(verifiedWith('Someone Else'));
-    userFindUnique.mockResolvedValue({ name: 'Abebe Kebede' });
-    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.under_review });
+describe('verifyIntent paid before the request (too_early)', () => {
+  beforeEach(seedOpenIntent);
+
+  it('sends a payment made minutes before the request to admin review', async () => {
+    // createdAt is 2026-01-01T00:00:00Z; paid 10 minutes earlier is within the grace window.
+    verifyManualPayment.mockResolvedValue({
+      ...verifiedWith('Abebe Kebede'),
+      paidAt: new Date('2025-12-31T23:50:00.000Z'),
+    });
+    paymentFindUniqueOrThrow.mockResolvedValue({
+      ...basePayment,
+      status: PaymentStatus.under_review,
+    });
 
     const result = await verifyIntent('user-1', 'pay-1', 'FT123456789');
 
@@ -133,34 +163,28 @@ describe('verifyIntent payer-name binding (M8)', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           status: PaymentStatus.under_review,
-          payerName: 'Someone Else',
-          reviewNote: expect.stringContaining('Someone Else'),
+          reviewNote: expect.stringContaining('minute'),
         }),
       }),
     );
     expect(notifyPaymentResult).toHaveBeenCalledWith('user-1', 'under_review', expect.any(String));
   });
 
-  it('fails safe to review when the bank reports no payer name', async () => {
-    verifyManualPayment.mockResolvedValue(verifiedWith(undefined));
-    userFindUnique.mockResolvedValue({ name: 'Abebe Kebede' });
-    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.under_review });
+  it('refuses a payment made well before the request', async () => {
+    // Paid two hours earlier is beyond the grace window: a clearly older receipt.
+    verifyManualPayment.mockResolvedValue({
+      ...verifiedWith('Abebe Kebede'),
+      paidAt: new Date('2025-12-31T22:00:00.000Z'),
+    });
 
-    const result = await verifyIntent('user-1', 'pay-1', 'FT123456789');
-
-    expect(result.state).toBe('under_review');
+    await expect(verifyIntent('user-1', 'pay-1', 'FT123456789')).rejects.toThrow(
+      'This payment was made before you started here',
+    );
     expect(startOrExtendPass).not.toHaveBeenCalled();
-    expect(notifyPaymentResult).toHaveBeenCalledWith('user-1', 'under_review', expect.any(String));
-  });
-
-  it('fails safe to review when the account holder has no name on file', async () => {
-    verifyManualPayment.mockResolvedValue(verifiedWith('Abebe Kebede'));
-    userFindUnique.mockResolvedValue({ name: null });
-    paymentFindUniqueOrThrow.mockResolvedValue({ ...basePayment, status: PaymentStatus.under_review });
-
-    const result = await verifyIntent('user-1', 'pay-1', 'FT123456789');
-
-    expect(result.state).toBe('under_review');
-    expect(startOrExtendPass).not.toHaveBeenCalled();
+    expect(paymentUpdateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: PaymentStatus.under_review }),
+      }),
+    );
   });
 });

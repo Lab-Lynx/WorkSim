@@ -61,7 +61,8 @@ export const verifyManualPayment = async (input: VerifyInput): Promise<VerifyRes
       logger.info({ ...log, outcome: parsed.data.outcome }, 'Payment verifier answered');
       return parsed.data;
     }
-    logger.warn(log, 'Payment verifier gave an answer we cannot read');
+    // An unreadable answer is a contract mismatch a human must fix, not a transient hiccup.
+    logger.error(log, 'Payment verifier gave an answer we cannot read');
   } catch (error) {
     // Only the error type: a provider's message can repeat the full reference or the API key.
     const reason =

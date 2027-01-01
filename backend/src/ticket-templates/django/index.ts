@@ -25,6 +25,15 @@ import {
 import {
   djangoAtomicTransferTemplateV2,
 } from './django-atomic-transfer.template.js';
+import {
+  djangoSelectForUpdateTemplateV2,
+} from './django-select-for-update.template.js';
+import {
+  djangoBulkOperationsTemplateV2,
+} from './django-bulk-operations.template.js';
+import {
+  djangoPermissionInheritanceTemplateV2,
+} from './django-permission-inheritance.template.js';
 import type { TicketTemplateV2 } from '../index.js';
 
 export {
@@ -39,6 +48,9 @@ export {
   djangoObjectPermissionsTemplateV2,
   djangoFixNPlusOneTemplateV2,
   djangoAtomicTransferTemplateV2,
+  djangoSelectForUpdateTemplateV2,
+  djangoBulkOperationsTemplateV2,
+  djangoPermissionInheritanceTemplateV2,
 };
 
 export const SHIPPED_DJANGO_TEMPLATES_V2: readonly TicketTemplateV2[] = [
@@ -50,4 +62,7 @@ export const SHIPPED_DJANGO_TEMPLATES_V2: readonly TicketTemplateV2[] = [
   djangoObjectPermissionsTemplateV2,
   djangoFixNPlusOneTemplateV2,
   djangoAtomicTransferTemplateV2,
+  djangoSelectForUpdateTemplateV2,
+  djangoBulkOperationsTemplateV2,
+  djangoPermissionInheritanceTemplateV2,
 ];

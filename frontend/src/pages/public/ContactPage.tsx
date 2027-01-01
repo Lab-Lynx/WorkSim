@@ -5,10 +5,11 @@ import ContactForm from '@/features/contact/components/ContactForm';
 import CtaSection from '@/features/landing/components/CtaSection';
 import FaqSection from '@/features/landing/components/FaqSection';
 import PageHero from '@/features/landing/components/PageHero';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
+import { PAGE_SEO } from '@/config/seo';
 
 export default function ContactPage() {
-  useDocumentTitle('Contact us');
+  useSeo(PAGE_SEO.contact);
 
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">

@@ -1,0 +1,14 @@
+{
+  "name": "WorkSim · Work Simulator",
+  "short_name": "WorkSim",
+  "description": "Practice real engineering work: realistic tickets, real pull requests, and AI-powered review with a mentor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fcfcfa",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon.png", "sizes": "268x268", "type": "image/png", "purpose": "any" }
+  ]
+}

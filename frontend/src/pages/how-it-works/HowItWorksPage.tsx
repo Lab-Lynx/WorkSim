@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { Button } from '@/components/ui/button';
+import { PAGE_SEO } from '@/config/seo';
 import { ROUTES } from '@/constants';
 import { HOW_IT_WORKS_HERO, HOW_IT_WORKS_STEPS } from '@/content/how-it-works';
 import PracticeIntentSection from '@/features/how-it-works/components/PracticeIntentSection';
@@ -10,11 +11,11 @@ import StepCard from '@/features/how-it-works/components/StepCard';
 import CtaSection from '@/features/landing/components/CtaSection';
 import FaqSection from '@/features/landing/components/FaqSection';
 import PageHero from '@/features/landing/components/PageHero';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
 
 /** PG-15 */
 export default function HowItWorksPage(): React.JSX.Element {
-  useDocumentTitle('How it works');
+  useSeo(PAGE_SEO.howItWorks);
 
   return (
     <div className="min-h-svh bg-background text-foreground">

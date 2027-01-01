@@ -80,6 +80,14 @@ const envSchema = z.object({
   GEMINI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   GROQ_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
 
+  // Which OpenAI-compatible provider the code evaluator uses. 'glm' (Zhipu) has a much larger
+  // context window than Groq's free tier, which avoids the 413 token-cap rejections.
+  AI_EVALUATOR_PROVIDER: z.enum(['groq', 'glm']).default('groq'),
+  GLM_API_KEY: z.string().optional(),
+  GLM_API_KEY_2: z.string().optional(),
+  GLM_MODEL: z.string().min(1).default('glm-4.5-flash'),
+  GLM_BASE_URL: z.string().url().default('https://api.z.ai/api/paas/v4/chat/completions'),
+
   MENTOR_MESSAGE_MAX_CHARS: z.coerce.number().int().positive().default(4_000),
   MENTOR_MESSAGES_PER_TICKET: z.coerce.number().int().positive().default(20),
   MENTOR_MESSAGE_WINDOW_MS: z.coerce.number().int().positive().default(86_400_000),
@@ -129,8 +137,13 @@ const envSchema = z.object({
   EMAIL_DAILY_SOFT_LIMIT: z.coerce.number().int().positive().default(180),
   RENEWAL_REMINDER_DAYS: z.coerce.number().int().positive().default(7),
   JOB_SECRET: z.string().min(1).optional(),
-  CERT_MIN_TASKS: z.coerce.number().int().positive().default(5),
-  CERT_MIN_AVERAGE: z.coerce.number().int().positive().default(60),
+  CERT_MIN_TASKS: z.coerce.number().int().positive().default(10),
+  CERT_MIN_AVERAGE: z.coerce.number().int().positive().default(70),
+  // Minimum unique tasks per tier for a certificate (FR-90). Floors sum to 8; CERT_MIN_TASKS tops
+  // it up to 10 with any tiers. Set a tier floor to 0 to drop its requirement.
+  CERT_MIN_TIER1: z.coerce.number().int().nonnegative().default(2),
+  CERT_MIN_TIER2: z.coerce.number().int().nonnegative().default(3),
+  CERT_MIN_TIER3: z.coerce.number().int().nonnegative().default(3),
   ADMIN_METRICS_CACHE_SECONDS: z.coerce.number().int().positive().default(15),
   SUPPORT_EMAIL: z.string().email().optional(),
   TERMS_VERSION: z.string().min(1).default('2026-11-01'),

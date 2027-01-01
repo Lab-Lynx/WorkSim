@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { prisma } from '../config/db.js';
 import { env } from '../config/env.js';
 import { Prisma, type StarterRepo, type StarterTemplate } from '@prisma/client';
@@ -53,7 +53,16 @@ const frontendOAuthRedirect = (status: 'connected' | 'error', reason?: string): 
   return url.toString();
 };
 
-export const createGitHubAuthorization = async (userId: string): Promise<string> => {
+/** Constant-time equality, so the browser-bound state leaks nothing through comparison timing. */
+const sameState = (expected: string, received: string): boolean => {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(received);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+export const createGitHubAuthorization = async (
+  userId: string,
+): Promise<{ authorizeUrl: string; state: string }> => {
   const state = randomBytes(32).toString('base64url');
   await prisma.gitHubOAuthState.create({
     data: {
@@ -74,16 +83,23 @@ export const createGitHubAuthorization = async (userId: string): Promise<string>
       .join(' '),
   );
   url.searchParams.set('state', state);
-  return url.toString();
+  return { authorizeUrl: url.toString(), state };
 };
 
 export const completeGitHubAuthorization = async (
   state: string | undefined,
   code: string | undefined,
-  githubError?: string,
+  githubError: string | undefined,
+  browserState: string | undefined,
 ): Promise<string> => {
   if (githubError === 'access_denied') return frontendOAuthRedirect('error', 'access_denied');
   if (!state || !code) return frontendOAuthRedirect('error', 'state_invalid');
+  // The browser that finishes must be the one that started: it alone holds the connect cookie. A
+  // forwarded authorize link carries the URL state but not the cookie, so it cannot bind the
+  // finisher's GitHub to the initiator's account.
+  if (!browserState || !sameState(browserState, state)) {
+    return frontendOAuthRedirect('error', 'state_invalid');
+  }
   const claimed = await prisma.gitHubOAuthState.updateMany({
     where: {
       stateHash: hashToken(state),
@@ -238,16 +254,26 @@ export const getGitHubConnection = async (
 };
 
 /**
- * Disconnect GitHub by deleting the platform's GitHubConnection row (EP-21 / Doc 8 disconnectGitHub).
+ * Disconnect GitHub (EP-21 / Doc 8 disconnectGitHub). Ask GitHub to cancel our access token first,
+ * so a copy of it (for example from a database backup) stops working, then delete the local record.
+ *
+ * Revocation is best-effort: a GitHub failure, or a token we can no longer decrypt, must not block
+ * disconnect. Either way the local record is deleted, so the end state is the same.
  */
 export const disconnectGitHub = async (userId: string): Promise<void> => {
   const connection = await prisma.gitHubConnection.findUnique({
     where: { userId },
-    select: { id: true },
+    select: { accessTokenEncrypted: true },
   });
 
   if (!connection) {
     throw new ApiError(HTTP_STATUS.NOT_FOUND, 'GitHub is not connected');
+  }
+
+  try {
+    await githubIntegration.revokeOAuthToken(decryptGitHubToken(connection.accessTokenEncrypted));
+  } catch (error) {
+    logger.warn({ userId, err: error }, 'Could not revoke the GitHub token on disconnect');
   }
 
   await prisma.gitHubConnection.delete({ where: { userId } });

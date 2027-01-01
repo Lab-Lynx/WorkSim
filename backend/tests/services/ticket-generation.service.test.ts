@@ -148,8 +148,9 @@ describe('ticket-generation.service (Doc 8 §8.7; Doc 9 §9.2.7; FR-31)', () => 
         [1, 1],
         [2, 2],
         [3, 2],
-        [4, 3],
+        [4, 2],
         [5, 3],
+        [6, 3],
       ])('TC-99: Tier boundaries: completed %d gives Tier %d', async (completedCount, expectedTier) => {
         const doneTickets = Array.from({ length: completedCount }, (_, i) => ({
           status: TicketStatus.done,

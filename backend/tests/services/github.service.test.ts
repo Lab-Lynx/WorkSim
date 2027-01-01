@@ -17,6 +17,7 @@ const createBranch = vi.fn();
 const createStarterRepository = vi.fn();
 const getPullRequestAndDiff = vi.fn();
 const getPullRequestEvidenceFromGitHub = vi.fn();
+const revokeOAuthToken = vi.fn();
 
 vi.mock('../../src/config/db.js', () => ({
   prisma: {
@@ -47,6 +48,7 @@ vi.mock('../../src/integrations/github.js', () => {
     createStarterRepository,
     getPullRequestAndDiff,
     getPullRequestEvidence: getPullRequestEvidenceFromGitHub,
+    revokeOAuthToken,
     GitHubProviderError,
     GitHubTokenInvalidError,
     GitHubRateLimitError,
@@ -254,13 +256,31 @@ describe('github.service', () => {
       await expect(disconnectGitHub('u1')).rejects.toMatchObject({
         statusCode: HTTP_STATUS.NOT_FOUND,
       });
+      expect(revokeOAuthToken).not.toHaveBeenCalled();
     });
 
-    it('deletes connection record if found', async () => {
-      gitHubConnectionFindUnique.mockResolvedValue({ id: 'conn-1' });
+    it('revokes the token at GitHub, then deletes the local record', async () => {
+      gitHubConnectionFindUnique.mockResolvedValue({
+        accessTokenEncrypted: encryptGitHubToken('gho_live_token'),
+      });
+      revokeOAuthToken.mockResolvedValue(undefined);
       gitHubConnectionDelete.mockResolvedValue({ id: 'conn-1' });
 
       await disconnectGitHub('u1');
+
+      // The decrypted token reaches GitHub so the copy stops working.
+      expect(revokeOAuthToken).toHaveBeenCalledWith('gho_live_token');
+      expect(gitHubConnectionDelete).toHaveBeenCalledWith({ where: { userId: 'u1' } });
+    });
+
+    it('still deletes the local record when revocation fails', async () => {
+      gitHubConnectionFindUnique.mockResolvedValue({
+        accessTokenEncrypted: encryptGitHubToken('gho_live_token'),
+      });
+      revokeOAuthToken.mockRejectedValue(new Error('github down'));
+      gitHubConnectionDelete.mockResolvedValue({ id: 'conn-1' });
+
+      await expect(disconnectGitHub('u1')).resolves.toBeUndefined();
       expect(gitHubConnectionDelete).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     });
   });

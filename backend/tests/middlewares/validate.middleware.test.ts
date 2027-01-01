@@ -163,6 +163,21 @@ describe('validate.middleware (Doc 8 §8.14, Doc 9 §9.3.5)', () => {
       expect(err.errors).toContain('body.currentPassword: Current password is required');
     });
 
+    it('change-password new password of 11 characters is rejected with the same 12-character minimum as register and reset', async () => {
+      const middleware = validate(changePasswordSchema);
+      const req = mockReq({ body: { currentPassword: 'oldpassword1', newPassword: 'elevenchars' } });
+      const res = mockRes();
+      const next = vi.fn();
+
+      await middleware(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      const err = next.mock.calls[0][0];
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err.statusCode).toBe(400);
+      expect(err.errors).toContain('body.newPassword: Password must be at least 12 characters');
+    });
+
     it('profile name of only spaces yields field-specific 400 message', async () => {
       const middleware = validate(updateDisplayNameSchema);
       const req = mockReq({ body: { name: '     ' } });

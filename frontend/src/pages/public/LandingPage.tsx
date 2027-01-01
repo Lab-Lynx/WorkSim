@@ -11,10 +11,11 @@ import SectionHeading from '@/features/landing/components/SectionHeading';
 import TestimonialsSection from '@/features/landing/components/TestimonialsSection';
 import WhyChooseUs from '@/features/landing/components/WhyChooseUs';
 import WorkflowGrid from '@/features/landing/components/WorkflowGrid';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
+import { PAGE_SEO } from '@/config/seo';
 
 export default function LandingPage() {
-  useDocumentTitle('Your first job, before your first job');
+  useSeo(PAGE_SEO.home);
 
   return (
     <div className="min-h-svh bg-background text-foreground">

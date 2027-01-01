@@ -5,10 +5,11 @@ import FaqSection from '@/features/landing/components/FaqSection';
 import PageHero from '@/features/landing/components/PageHero';
 import PlanCards from '@/features/landing/components/PlanCards';
 import PlanComparison from '@/features/landing/components/PlanComparison';
-import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useSeo } from '@/hooks/useSeo';
+import { PAGE_SEO } from '@/config/seo';
 
 export default function PricingPage() {
-  useDocumentTitle('Pricing');
+  useSeo(PAGE_SEO.pricing);
 
   return (
     <div className="min-h-svh bg-background text-foreground">
