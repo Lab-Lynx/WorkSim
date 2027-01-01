@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import * as client from '@/lib/api/client';
 import type {
   AdminOverview,
+  AdminPayeeAccount,
   AdminPayment,
   AdminPaymentDetail,
   AdminUser,
@@ -56,6 +57,18 @@ export const adminPaymentDetail: AdminPaymentDetail = {
       confirmedBefore: true,
     },
   ],
+};
+export const adminPayeeAccount: AdminPayeeAccount = {
+  id: 'pa1',
+  provider: 'manual_cbe',
+  method: 'cbe',
+  kind: 'account',
+  value: '1000123456789',
+  holderName: 'WorkSim PLC',
+  label: 'CBE main',
+  enabled: true,
+  createdAt: time,
+  updatedAt: time,
 };
 export const adminUser: AdminUser = {
   id: 'u1',

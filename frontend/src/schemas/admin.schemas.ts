@@ -16,3 +16,38 @@ export const approveNoteSchema = z.object({
 
 export type ReasonInput = z.infer<typeof reasonSchema>;
 export type ApproveNoteInput = z.infer<typeof approveNoteSchema>;
+
+/**
+ * The fields of a receiving account an admin fills in (EP-P2, EP-P3). The lengths are the ones the
+ * server enforces. The bank is not here: it comes from a list, so it cannot be typed wrong, and
+ * `kind` is never sent at all.
+ */
+export const payeeAccountSchema = z.object({
+  value: z
+    .string()
+    .trim()
+    .min(1, 'Write the number money is sent to')
+    .max(64, 'Use at most 64 characters'),
+  holderName: z
+    .string()
+    .trim()
+    .min(1, 'Write the name on the account')
+    .max(120, 'Use at most 120 characters'),
+  label: z.string().trim().max(60, 'Use at most 60 characters'),
+  enabled: z.boolean(),
+});
+
+export type PayeeAccountInput = z.infer<typeof payeeAccountSchema>;
+export type PayeeAccountErrors = Partial<Record<keyof PayeeAccountInput, string>>;
+
+/** A new account starts empty, and on: an admin adds one to take money with it. */
+export const emptyPayeeAccount: PayeeAccountInput = {
+  value: '',
+  holderName: '',
+  label: '',
+  enabled: true,
+};
+
+/** One message for each field that did not pass, in the shape the form shows. */
+export const payeeAccountErrors = (error: z.ZodError): PayeeAccountErrors =>
+  Object.fromEntries(error.issues.map((issue) => [String(issue.path[0]), issue.message]));

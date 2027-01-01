@@ -11,6 +11,12 @@ export type PaymentMethod =
 /** A bank we check by hand is `manual_<method>`, so the two lists can never drift apart. */
 export type PaymentProvider = 'chapa' | `manual_${PaymentMethod}`;
 
+/** Only these can receive a transfer. Chapa collects the money itself, so it is never a payee. */
+export type ManualPaymentProvider = Exclude<PaymentProvider, 'chapa'>;
+
+/** How a receiving account is addressed. The server reads it from the bank, nobody sends it. */
+export type PayeeAccountKind = 'account' | 'phone';
+
 export interface Payee {
   name: string;
   account: string;
@@ -22,6 +28,24 @@ export interface PayeeAccount {
   label: string;
   holderName: string;
   value: string;
+}
+
+/**
+ * One receiving account as an admin sees it (EP-P1 to EP-P3). Disabled accounts are part of the
+ * list, so an admin can switch one back on. `method` is null for a provider the server no longer
+ * knows as a bank.
+ */
+export interface AdminPayeeAccount {
+  id: UUID;
+  provider: ManualPaymentProvider;
+  method: PaymentMethod | null;
+  kind: PayeeAccountKind;
+  value: string;
+  holderName: string;
+  label: string | null;
+  enabled: boolean;
+  createdAt: ISODateString;
+  updatedAt: ISODateString;
 }
 
 export interface PaymentMethodInfo {
