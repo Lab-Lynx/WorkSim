@@ -1,8 +1,12 @@
 import ErrorState from '@/components/common/ErrorState';
+import { Button } from '@/components/ui/button';
 import { friendlyMessage } from '@/lib/api/friendly-error';
 import { approveNoteSchema, reasonSchema } from '@/schemas/admin.schemas';
+import { useToastStore } from '@/store/toast.store';
 import { useApprovePayment } from '../hooks/useApprovePayment';
 import { useRejectPayment } from '../hooks/useRejectPayment';
+import { useReverifyPayment } from '../hooks/useReverifyPayment';
+import { ATTEMPT_LABELS } from './labels';
 import ReasonDialog from './ReasonDialog';
 
 export default function ApproveRejectDialogs({
@@ -18,6 +22,23 @@ export default function ApproveRejectDialogs({
 }): React.JSX.Element {
   const approve = useApprovePayment(paymentId);
   const reject = useRejectPayment(paymentId);
+  const reverify = useReverifyPayment(paymentId);
+  const pushToast = useToastStore((state) => state.push);
+
+  const onReverify = (): void => {
+    reverify.mutate(undefined, {
+      onSuccess: (data) => {
+        if (data.state === 'verified') {
+          pushToast('success', 'Verify.ET confirmed the payment. The pass has started.');
+        } else {
+          const label = ATTEMPT_LABELS[data.outcome] ?? data.outcome;
+          pushToast('error', `Verify.ET did not confirm it: ${label}. Left in review.`);
+        }
+      },
+      onError: (error) =>
+        pushToast('error', friendlyMessage(error, 'Could not re-check this payment right now.')),
+    });
+  };
 
   if (!canDecide) {
     // Another admin was faster. The page has the new state, and the dialog with the error is gone.
@@ -28,6 +49,14 @@ export default function ApproveRejectDialogs({
   }
   return (
     <div className="flex flex-wrap gap-3">
+      <Button
+        type="button"
+        variant="outline"
+        onClick={onReverify}
+        disabled={reverify.isPending}
+      >
+        {reverify.isPending ? 'Re-checking\u2026' : 'Retry verification'}
+      </Button>
       <ReasonDialog
         action="Approve"
         title="Approve this payment?"

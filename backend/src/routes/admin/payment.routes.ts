@@ -31,4 +31,11 @@ router.post(
   adminPaymentController.rejectPayment,
 );
 
+// EP-67
+router.post(
+  '/:paymentId/reverify',
+  validate(adminPaymentParamsSchema),
+  adminPaymentController.reverifyPayment,
+);
+
 export default router;

@@ -17,7 +17,7 @@ New pages are PG-14 to PG-25. Decisions (D-P##) and assumptions (A-##) are in do
 | PG-18 | Certificate | `/certificate` | Logged in | UC-42, UC-43 | EP-51 to EP-53 |
 | PG-19 | Public certificate | `/verify/:publicId` | Public | UC-44 | EP-54 |
 | PG-20 | Admin overview | `/admin` | Admin | UC-35 | EP-40 |
-| PG-21 | Admin payments (list and detail) | `/admin/payments`, `/admin/payments/:id` | Admin | UC-32 | EP-41 to EP-44 |
+| PG-21 | Admin payments (list and detail) | `/admin/payments`, `/admin/payments/:id` | Admin | UC-32 | EP-41 to EP-44, EP-67 |
 | PG-22 | Admin users (list and detail) | `/admin/users`, `/admin/users/:id` | Admin | UC-36, UC-37 | EP-45 to EP-49 |
 | PG-23 | Admin audit log | `/admin/audit` | Admin | UC-35 | EP-50 |
 | PG-24 | Admin feedback | `/admin/feedback`, `?source=contact` | Admin | UC-48 | EP-57, EP-66 |
@@ -216,7 +216,7 @@ Payments are never started or confirmed by voice (D-P18).
 | `useClaimCertificate` | EP-52 | Invalidates both certificate queries |
 | `usePublicCertificate` | EP-54 | No retry on 404 |
 | `useAdminOverview` | EP-40 | `refetchInterval` 30 seconds, pause when the tab is hidden |
-| `useAdminPayments`, `useAdminPayment`, `useApprovePayment`, `useRejectPayment` | EP-41 to EP-44 | |
+| `useAdminPayments`, `useAdminPayment`, `useApprovePayment`, `useRejectPayment`, `useReverifyPayment` | EP-41 to EP-44, EP-67 | |
 | `useAdminUsers`, `useAdminUser`, `useDisableUser`, `useEnableUser`, `useRevokeCertificate` | EP-45 to EP-49 | |
 | `useAuditLog` | EP-50 | Cursor pagination |
 | `useAdminFeedback`, `useSendFeedback` | EP-57, EP-55 | |
