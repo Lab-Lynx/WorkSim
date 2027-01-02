@@ -56,9 +56,12 @@ function ContactMessageList(): React.JSX.Element {
         <ul className="flex flex-col gap-3">
           {rows.map((item) => (
             <li key={item.id} className={CARD}>
-              <p className="mb-2 text-sm font-medium">
+              <p className="mb-2 text-sm font-medium break-words">
                 {item.name} ·{' '}
-                <a href={`mailto:${item.email}`} className="font-normal hover:underline">
+                <a
+                  href={`mailto:${item.email.replace(/[?&#%\s]/g, encodeURIComponent)}`}
+                  className="font-normal break-all hover:underline"
+                >
                   {item.email}
                 </a>
               </p>
@@ -90,7 +93,15 @@ export default function AdminFeedbackPage(): React.JSX.Element {
           label="Source"
           value={source}
           options={options}
-          onChange={(value) => setParams({ source: value }, { replace: true })}
+          onChange={(value) =>
+            setParams(
+              (prev) => {
+                prev.set('source', value);
+                return prev;
+              },
+              { replace: true }
+            )
+          }
         />
       </div>
       {source === 'contact' ? <ContactMessageList /> : <FeedbackList />}
