@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { PAGE_SEO } from '@/config/seo';
 import { ROUTES } from '@/constants';
 import { HOW_IT_WORKS_HERO, HOW_IT_WORKS_STEPS } from '@/content/how-it-works';
+import ExplainerGlossary from '@/features/how-it-works/components/ExplainerGlossary';
 import PracticeIntentSection from '@/features/how-it-works/components/PracticeIntentSection';
 import StepCard from '@/features/how-it-works/components/StepCard';
 import CtaSection from '@/features/landing/components/CtaSection';
@@ -51,6 +52,7 @@ export default function HowItWorksPage(): React.JSX.Element {
           </ol>
         </section>
 
+        <ExplainerGlossary />
         <PracticeIntentSection />
         <FaqSection />
         <CtaSection />
