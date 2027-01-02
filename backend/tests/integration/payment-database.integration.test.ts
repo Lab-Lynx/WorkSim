@@ -247,7 +247,7 @@ describe('payment database', () => {
     });
   });
 
-  it('keeps review data in the row but out of the public shape', async () => {
+  it('keeps the reviewer and overpayment private, but shows the rejection reason', async () => {
     const row = await createManual({
       status: 'rejected',
       externalRef: 'FT12345678',
