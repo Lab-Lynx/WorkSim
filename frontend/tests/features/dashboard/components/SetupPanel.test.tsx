@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EXPLAINERS } from '@/content/explainers';
+import { SETUP_REPO_NOTE, WORKFLOW_PRIMER } from '@/content/onboarding';
 import SetupPanel from '@/features/dashboard/components/SetupPanel';
 import type { SetupProgress, SetupStepKey, SetupStepStatus } from '@/hooks/useSetupProgress';
 import * as client from '@/lib/api/client';
@@ -15,17 +17,21 @@ const labels: Record<SetupStepKey, string> = {
 };
 const keys = Object.keys(labels) as SetupStepKey[];
 
-function progressAt(
-  key: SetupStepKey,
-  status: SetupStepStatus = 'todo',
-  githubDetail: string | null = 'Connected as @kira07sj'
-): SetupProgress {
+/** What the server knows once a step is reached. The email is known from the first step on. */
+const details: Record<SetupStepKey, string | null> = {
+  verify_email: 'learner@example.com',
+  connect_github: 'Connected as @kira07sj',
+  create_repo: 'kira07sj/work-simulator',
+  get_ticket: null,
+};
+
+function progressAt(key: SetupStepKey, status: SetupStepStatus = 'todo'): SetupProgress {
   const index = keys.indexOf(key);
   return {
     steps: keys.map((stepKey, i) => ({
       key: stepKey,
       label: labels[stepKey],
-      detail: stepKey === 'connect_github' && i < index ? githubDetail : null,
+      detail: stepKey === 'verify_email' || i < index ? details[stepKey] : null,
       status: i < index ? 'done' : i === index ? status : 'todo',
     })),
     nextStep: status === 'todo' ? key : null,
@@ -63,11 +69,26 @@ describe('SetupPanel', () => {
     renderPanel(progressAt('verify_email'));
 
     expect(screen.getByRole('heading', { name: 'Verify your email' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Send the link again' })).toHaveAttribute(
-      'href',
-      '/settings'
-    );
+    expect(screen.getByText(/learner@example\.com/)).toBeInTheDocument();
     expect(screen.getByText('1/4')).toBeInTheDocument();
+  });
+
+  it('sends the verification link again from the first step, without leaving the page', async () => {
+    const api = vi.spyOn(client, 'apiRequest').mockResolvedValue({
+      statusCode: 200,
+      message: 'Verification email sent.',
+      data: null,
+    });
+    renderPanel(progressAt('verify_email'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send the link again' }));
+
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('POST', '/auth/resend-verification', {
+        body: { email: 'learner@example.com' },
+      })
+    );
+    expect(await screen.findByText('Verification email sent.')).toBeInTheDocument();
   });
 
   it('goes to GitHub from the connect step (2/4)', async () => {
@@ -152,6 +173,38 @@ describe('SetupPanel', () => {
     expect(screen.getByText('4/4')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Get your first ticket' }));
     expect(onGetTicket).toHaveBeenCalledOnce();
+  });
+
+  it('advises reading the starter repository before the first ticket, and links to it', () => {
+    renderPanel(progressAt('get_ticket'));
+
+    expect(
+      screen.getByRole('heading', { name: SETUP_REPO_NOTE.title })
+    ).toBeInTheDocument();
+    expect(screen.getByText(SETUP_REPO_NOTE.lines[0]!)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open your repository on GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/kira07sj/work-simulator'
+    );
+  });
+
+  it('explains branch, pull request, CI and code review before the first ticket', () => {
+    renderPanel(progressAt('get_ticket'));
+
+    expect(screen.getByRole('heading', { name: WORKFLOW_PRIMER.title })).toBeInTheDocument();
+    for (const topic of WORKFLOW_PRIMER.topics) {
+      const explainer = EXPLAINERS[topic];
+      expect(screen.getByText(explainer.term)).toBeInTheDocument();
+      expect(screen.getByText(explainer.whatItIs)).toBeInTheDocument();
+      expect(screen.getByText(explainer.onWorkSim)).toBeInTheDocument();
+    }
+  });
+
+  it('keeps the primer and the repository advice out of the earlier steps', () => {
+    renderPanel(progressAt('connect_github'));
+
+    expect(screen.queryByText(WORKFLOW_PRIMER.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(SETUP_REPO_NOTE.title)).not.toBeInTheDocument();
   });
 
   it('waits while a step loads, and offers a retry when it fails', () => {
