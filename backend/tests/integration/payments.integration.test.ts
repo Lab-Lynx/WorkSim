@@ -378,7 +378,7 @@ describe('payments (pass)', () => {
         reference: 'FT12345678',
         expected: {
           minAmount: '450.00',
-          receiver: { account: '1000123456789', name: 'WorkSim CBE' },
+          receiver: { kind: 'account', value: '1000123456789', name: 'WorkSim CBE' },
           notBefore: (await stored(intent.id)).createdAt,
         },
       });

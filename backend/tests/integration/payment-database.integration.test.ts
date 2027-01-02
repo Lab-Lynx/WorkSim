@@ -220,7 +220,7 @@ describe('payment database', () => {
 
       const error = await rejection(createAccount({ holderName: 'Someone else' }));
 
-      expect(String(error)).toContain('PayeeAccount_provider_value_key');
+      expect(String(error)).toContain('Unique constraint failed on the fields: (`provider`, `value`)');
     });
 
     it('refuses to delete an account a payment was sent to', async () => {
@@ -229,7 +229,7 @@ describe('payment database', () => {
 
       const error = await rejection(prisma.payeeAccount.delete({ where: { id: account.id } }));
 
-      expect(String(error)).toContain('foreign key');
+      expect(String(error)).toContain('Foreign key constraint violated');
       expect(await prisma.payeeAccount.count()).toBe(1);
     });
 
@@ -262,9 +262,12 @@ describe('payment database', () => {
     expect(stored).toMatchObject({ reviewedById: 'admin-1', reviewNote: 'wrong receiver' });
     expect(stored.overpaidBy?.toFixed(2)).toBe('10.50');
 
+    // A rejected payment shows its reason (reviewNote) so the user knows why; the rest of the
+    // review metadata (reviewedById, reviewedAt, overpaidBy, payerName) stays out of the public shape.
     expect(Object.keys(serializePayment(stored)).sort()).toEqual(
-      ['amount', 'createdAt', 'currency', 'id', 'paidAt', 'provider', 'status'].sort(),
+      ['amount', 'createdAt', 'currency', 'id', 'paidAt', 'provider', 'reviewNote', 'status'].sort(),
     );
+    expect(serializePayment(stored).reviewNote).toBe('wrong receiver');
     expect(serializePayment(stored).amount).toBe('450.00');
   });
 
