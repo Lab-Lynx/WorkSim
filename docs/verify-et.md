@@ -19,19 +19,18 @@ Code: `backend/src/integrations/verify-et.ts`.
 | `bank` | One of the nine below, or `auto` when `VERIFY_ET_UNIVERSAL_ROUTER=true` |
 | `reference` | What the user typed, without spaces |
 | `settlementAccount` | Our own account or phone, so they check who got the money |
-| `accountNumber` | Only for old CBE references that start with `FT`. Must be our full 13-digit account |
-| `accountSuffix` | Only for BOA: the last five digits of the receiving account |
+| `suffix` | For an `FT` reference, which CBE and BOA share: digits of the receiving account that name the bank by length — 8 for CBE, 5 for BOA. Verify.ET returns 422 without it |
 | `phone` | Only for CBE Birr: the receiving wallet phone |
 
 ## The nine banks and wallets
 
 | Method | Paid into | Extra field |
 |---|---|---|
-| `cbe` | Account number | `accountNumber` for an old `FT` reference |
+| `cbe` | Account number | `suffix` (8 digits) for an old `FT` reference |
 | `telebirr` | Wallet phone | none |
 | `mpesa` | Wallet phone | none |
 | `dashen` | Account number | none |
-| `boa` | Account number | `accountSuffix` |
+| `boa` | Account number | `suffix` (5 digits) |
 | `cbebirr` | Wallet phone | `phone` |
 | `awash` | Account number | none |
 | `siinqee` | Account number | none |
@@ -47,8 +46,13 @@ account row, so an existing deploy keeps working across this release.
 With `VERIFY_ET_UNIVERSAL_ROUTER=true` we send `bank: auto` and Verify.ET works out the bank from
 the reference. We still send the extra fields of the bank the user picked: they cost nothing if the
 router decides otherwise, and a BOA or CBE Birr reference cannot be checked without them. Every
-other rule is unchanged, the receiver check included. **Not yet confirmed against a real call**:
-`auto` and the field names above come from their docs, not from a request we have made.
+other rule is unchanged, the receiver check included.
+
+**Confirmed against a real call on 2027-01-02.** An `FT` reference with no `suffix` is refused with
+`422 {"success":false,"message":"FT references require \`suffix\` to disambiguate provider: 8 digits
+for CBE or 5 digits for Bank of Abyssinia."}`. Sending `suffix` (8 digits) makes Verify.ET queue the
+check and report `"bank":"cbe"`, so the reference-plus-suffix router works. The older `accountNumber`
+and `accountSuffix` fields no longer satisfy it, which is what broke every FT payment.
 
 ## Which number the user types
 

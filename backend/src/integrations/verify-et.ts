@@ -40,14 +40,16 @@ const MAX_WAIT_MS: Partial<Record<ManualMethod, number>> = { cbe: 5_000 };
 const EXTRA_FIELDS: Partial<
   Record<ManualMethod, (input: VerifyInput, receiver: ExpectedReceiver) => Record<string, string>>
 > = {
-  // Only an old FT reference needs the account, and Verify.ET wants the bare 13-digit number, so
-  // strip any spacing from how it is configured. A Receipt ID works alone.
+  // Only an old FT reference needs a suffix: an FT number alone does not say which bank it belongs
+  // to, so Verify.ET disambiguates by length — 8 digits of the receiving account means CBE. A
+  // Receipt ID works alone.
   cbe: (input, receiver) =>
     isLegacyCbeReference(input.reference)
-      ? { accountNumber: digits(receiver.value) }
+      ? { suffix: digits(receiver.value).slice(-8) }
       : ({} as Record<string, string>),
-  // Bank of Abyssinia identifies the payment by the last five digits of the receiving account.
-  boa: (_input, receiver) => ({ accountSuffix: digits(receiver.value).slice(-5) }),
+  // Bank of Abyssinia shares the FT reference space with CBE: the last five digits of the
+  // receiving account both name the bank (5 digits means BOA) and identify the payment.
+  boa: (_input, receiver) => ({ suffix: digits(receiver.value).slice(-5) }),
   // CBE Birr is a wallet: the receiving phone number goes in its own field as well.
   cbebirr: (_input, receiver) => ({ phone: receiver.value }),
 };
@@ -102,6 +104,10 @@ class VerifyEtError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | undefined,
+    // Verify.ET's own explanation of the refusal. Their error body is `{ success, message }`, so a
+    // validation change (a newly required field) lands here, not in `code`. Logged so the exact
+    // reason is visible instead of a bare status.
+    readonly detail: string | undefined,
   ) {
     super('Verify.ET refused the request');
     this.name = 'VerifyEtError';
@@ -119,8 +125,13 @@ const call = async (path: string, deadline: number, init: RequestInit = {}) => {
   });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = z.object({ error: z.object({ code: z.string() }) }).safeParse(body);
-    throw new VerifyEtError(response.status, error.data?.error.code);
+    const parsed = z
+      .object({
+        message: z.string().optional(),
+        error: z.object({ code: z.string() }).optional(),
+      })
+      .safeParse(body);
+    throw new VerifyEtError(response.status, parsed.data?.error?.code, parsed.data?.message);
   }
   return { status: response.status, body };
 };
@@ -281,7 +292,10 @@ const verify = async (input: VerifyInput): Promise<VerifyResult> => {
     if (!(error instanceof VerifyEtError)) throw error; // The runner logs it and sends to review.
     // 401 and 403: wrong key. 402: no credits left. Someone must fix these, so log an error.
     const level = [401, 402, 403].includes(error.status) ? 'error' : 'warn';
-    logger[level]({ status: error.status, code: error.code }, 'Verify.ET refused the request');
+    logger[level](
+      { status: error.status, code: error.code, detail: error.detail },
+      'Verify.ET refused the request',
+    );
     return UNAVAILABLE;
   }
 };
