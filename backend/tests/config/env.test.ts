@@ -201,6 +201,33 @@ describe('loadEnv', () => {
         PAYMENT_VERIFIER: 'verify_et',
       }),
     ).toThrow(/VERIFY_ET_API_KEY/);
+
+    // Missing GLM API key in production when the evaluator provider is glm
+    expect(() =>
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+        JOB_SECRET: 'some-job-secret-at-least-16-chars',
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 'resend-key',
+        VERIFY_ET_API_KEY: 'verify-et-key',
+        AI_EVALUATOR_PROVIDER: 'glm',
+      }),
+    ).toThrow(/GLM_API_KEY/);
+
+    // With the GLM key present, the glm provider boots.
+    expect(
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+        JOB_SECRET: 'some-job-secret-at-least-16-chars',
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 'resend-key',
+        VERIFY_ET_API_KEY: 'verify-et-key',
+        AI_EVALUATOR_PROVIDER: 'glm',
+        GLM_API_KEY: 'glm-key',
+      }).AI_EVALUATOR_PROVIDER,
+    ).toBe('glm');
   });
 
   it('defaults SMTP to a secure port and reads the settings when they are set', () => {

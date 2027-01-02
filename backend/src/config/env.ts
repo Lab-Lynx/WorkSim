@@ -236,6 +236,11 @@ export function loadEnv(source: Record<string, unknown>): Environment {
     if (data.PAYMENT_VERIFIER === 'verify_et' && !data.VERIFY_ET_API_KEY) {
       missing.push('VERIFY_ET_API_KEY');
     }
+    // The code evaluator cannot call Z.ai without a key, so choosing the glm provider without one
+    // is a misconfiguration the server must refuse before it starts.
+    if (data.AI_EVALUATOR_PROVIDER === 'glm' && !data.GLM_API_KEY) {
+      missing.push('GLM_API_KEY');
+    }
 
     if (missing.length > 0) {
       throw new EnvironmentConfigurationError(
