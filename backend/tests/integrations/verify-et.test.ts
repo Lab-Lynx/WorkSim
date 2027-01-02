@@ -132,10 +132,10 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
     expect(request(0).headers['Idempotency-Key']).not.toBe(request(1).headers['Idempotency-Key']);
   });
 
-  it('sends the account number only for an old CBE reference', async () => {
+  it('sends the eight digit suffix for an old CBE reference', async () => {
     answer(done(receipt));
     await verifyEtVerifier.verify({ ...cbe, reference: 'FT24345ABCDE' });
-    expect(request().body.accountNumber).toBe(ACCOUNT);
+    expect(request().body.suffix).toBe(ACCOUNT.slice(-8));
   });
 
   it('checks Telebirr by phone number, whatever way it is written', async () => {
@@ -256,7 +256,19 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
     answer(reply(status, { success: false, message: REFERENCE, error: { code: 'SOME_CODE' } }));
     await expect(verifyManualPayment(cbe)).resolves.toEqual(unavailable);
     expect(logger[level]).toHaveBeenCalledWith(
-      expect.objectContaining({ status, code: 'SOME_CODE' }),
+      expect.objectContaining({ status, code: 'SOME_CODE', detail: REFERENCE }),
+      'Verify.ET refused the request',
+    );
+  });
+
+  it('logs Verify.ET\u2019s message when the error body carries no code', async () => {
+    // The real refusal shape is `{ success, message, data }` with no `error.code`, so the reason
+    // only survives if we read `message`. Regression for the FT-suffix outage.
+    const message = 'FT references require `suffix` to disambiguate provider: 8 digits for CBE.';
+    answer(reply(422, { success: false, message, data: [] }));
+    await expect(verifyManualPayment(cbe)).resolves.toEqual(unavailable);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 422, code: undefined, detail: message }),
       'Verify.ET refused the request',
     );
   });
@@ -343,10 +355,10 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
       expect(request().body).toMatchObject({ bank: method, settlementAccount: receiver.value });
     });
 
-    it('sends the five digit account suffix for Bank of Abyssinia', async () => {
+    it('sends the five digit suffix for Bank of Abyssinia', async () => {
       answer(done(receipt));
       await verifyEtVerifier.verify({ ...cbe, method: 'boa' });
-      expect(request().body.accountSuffix).toBe(ACCOUNT.slice(-5));
+      expect(request().body.suffix).toBe(ACCOUNT.slice(-5));
     });
 
     it('sends the wallet phone for CBE Birr', async () => {
@@ -394,7 +406,7 @@ describe('Verify.ET adapter (TC-54, TC-55, TC-56)', () => {
     it('still sends the fields a detected bank would need', async () => {
       answer(done(receipt));
       await verifyEtVerifier.verify({ ...cbe, method: 'boa' });
-      expect(request().body).toMatchObject({ bank: 'auto', accountSuffix: ACCOUNT.slice(-5) });
+      expect(request().body).toMatchObject({ bank: 'auto', suffix: ACCOUNT.slice(-5) });
     });
 
     it('judges the receiver the same way, whoever routed it', async () => {
