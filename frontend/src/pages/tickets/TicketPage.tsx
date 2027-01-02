@@ -289,7 +289,11 @@ export default function TicketPage(): React.JSX.Element {
               </div>
             )}
           </div>
-          <MentorCard ticketId={ticket.id} mentor={phase.mentor} className="lg:sticky lg:top-20 lg:col-span-2" />
+          <MentorCard
+            ticketId={ticket.id}
+            mentor={phase.mentor}
+            className="lg:sticky lg:top-20 lg:col-span-2 lg:max-h-[calc(100svh-20rem)]"
+          />
         </div>
       )}
       {activeTab === 'mentor' && <MentorCard ticketId={ticket.id} mentor={phase.mentor} />}
