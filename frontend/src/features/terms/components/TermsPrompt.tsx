@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import PageHeading from '@/components/common/PageHeading';
 import SubmitButton from '@/components/common/SubmitButton';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export default function TermsPrompt(): React.JSX.Element {
         noValidate
         className="flex w-full max-w-lg flex-col gap-6 rounded-2xl border border-border bg-card p-6 sm:p-8"
       >
-        <img src="/logo.png" alt="WorkSim" className="h-9 self-start dark:invert" />
+        <BrandLogo className="self-start" />
         <PageHeading description="Please read them and accept them to continue. Your work is safe and waits for you.">
           Our Terms and Privacy Policy
         </PageHeading>

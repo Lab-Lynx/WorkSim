@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useFocusPageHeading } from '@/hooks/useFocusPageHeading';
 import { ROUTES } from '@/constants';
+import { BrandLogo } from '@/components/common/BrandLogo';
 
 interface AuthLayoutProps {
   children?: React.ReactNode;
@@ -50,11 +51,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       <div className="flex w-full max-w-md overflow-hidden rounded-[20px] border border-border/80 bg-card shadow-[0_12px_40px_rgba(0,0,0,0.08)] animate-in fade-in zoom-in-95 duration-500 md:min-h-[640px] md:max-w-[920px]">
         <div className="flex w-full flex-col justify-between p-7 sm:p-10 md:w-1/2 md:px-12 md:py-10">
           <div className="mb-6 flex items-center justify-between gap-4">
-            <img
-              src="/logo.png"
-              alt="WorkSim"
-              className="-ml-1 h-10 w-auto object-contain dark:invert"
-            />
+            <BrandLogo />
             <Link
               to={ROUTES.HOME}
               className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground md:hidden"

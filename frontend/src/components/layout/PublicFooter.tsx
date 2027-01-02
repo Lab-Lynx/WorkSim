@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Mail } from 'lucide-react';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import SocialIcon from '@/components/common/SocialIcon';
 import { SUPPORT_EMAIL } from '@/config/app.config';
 import { ROUTES } from '@/constants';
@@ -48,14 +49,7 @@ export function PublicFooter() {
         <div className="flex flex-wrap justify-between gap-10">
           <div>
             <Link to={ROUTES.HOME} aria-label="WorkSim home" className="inline-block">
-              <img
-                src="/logo.png"
-                alt="WorkSim"
-                width={140}
-                height={50}
-                loading="lazy"
-                className="h-11 w-auto -translate-x-2 object-contain invert"
-              />
+              <BrandLogo className="text-2xl" />
             </Link>
             <div className="mt-5 flex gap-5">
               <a href={`mailto:${SUPPORT_EMAIL}`} aria-label="Email" className={ICON_LINK}>

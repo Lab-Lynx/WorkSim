@@ -26,6 +26,7 @@ import { useLogout } from '@/hooks/auth/useLogout';
 import { EmailVerificationBanner } from '@/components/layout/EmailVerificationBanner';
 import { SubscriptionBanner } from '@/features/layout/components/SubscriptionBanner';
 import FeedbackButton from '@/features/feedback/components/FeedbackButton';
+import { BrandLogo, BrandMark } from '@/components/common/BrandLogo';
 import ThemeToggle from '@/components/common/ThemeToggle';
 import { ROUTES } from '@/constants';
 import { cn } from '@/lib/utils';
@@ -215,17 +216,12 @@ export default function AppLayout({ children }: AppLayoutProps) {
           >
             <div className="flex min-w-0 items-center">
               {sidebarCollapsed ? (
-                <img
-                  src="/icon.png"
-                  alt="WorkSim"
-                  className="size-9 object-contain dark:invert"
-                />
+                <>
+                  <BrandMark className="h-8 text-foreground" />
+                  <span className="sr-only">WorkSim</span>
+                </>
               ) : (
-                <img
-                  src="/logo.png"
-                  alt="WorkSim"
-                  className="h-10 w-auto object-contain object-left dark:invert"
-                />
+                <BrandLogo className="text-foreground" />
               )}
             </div>
             <button

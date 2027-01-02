@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { CreditCard, GitBranch, LayoutDashboard, ListChecks, LogOut, Menu, Settings, UserRound } from 'lucide-react';
 import { useState } from 'react';
+import { BrandLogo } from '@/components/common/BrandLogo';
 
 const navItems = [
   { to: '/dashboard', label: 'Overview', icon: LayoutDashboard },
@@ -25,7 +26,7 @@ export default function DashboardLayout() {
       <div className={cn('mx-auto flex min-h-screen w-full', isDashboard ? 'max-w-none' : 'max-w-[1480px]')}>
         <aside className={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r border-border bg-sidebar px-5 py-6 transition-transform md:static md:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
           <div className="flex items-center gap-3 px-3">
-            <img src="/logo.png" alt="WorkSim" className="h-10 w-auto object-contain dark:invert" />
+            <BrandLogo />
           </div>
           <div className="mt-10 px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Workspace</div>
           <nav className="mt-3 flex flex-col gap-1" aria-label="Main navigation">

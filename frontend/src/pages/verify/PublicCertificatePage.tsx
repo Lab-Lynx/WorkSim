@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import ErrorState from '@/components/common/ErrorState';
 import PageHeading from '@/components/common/PageHeading';
 import { ROUTES } from '@/constants';
@@ -20,7 +21,7 @@ export default function PublicCertificatePage(): React.JSX.Element {
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-5 py-5">
         <Link to={ROUTES.HOME} aria-label="WorkSim home">
-          <img src="/logo.png" alt="" className="h-10 w-auto dark:invert" />
+          <BrandLogo />
         </Link>
         <Link to={ROUTES.HOME} className="text-sm underline underline-offset-4">
           What is WorkSim?
