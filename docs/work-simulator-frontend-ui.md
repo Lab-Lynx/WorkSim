@@ -583,7 +583,7 @@ Server error mapping: EP-10 400 with the message "Current password is incorrect"
 
 **Traces to:** none (system).
 
-**Layout description:** Heading "Page not found", one line ("The page you're looking for doesn't exist."), and one button: "Go to dashboard" when logged in, "Go to login" when logged out. It uses AppLayout or AuthLayout to match. No admin routes exist in V1, so `/admin` also lands here.
+**Layout description:** Heading "Page not found", one line ("The page you're looking for doesn't exist."), and one button: "Go to dashboard" when logged in, "Go to login" when logged out. It uses AppLayout or AuthLayout to match. Unknown routes land here; the admin area under `/admin` now exists (added in #711) and is guarded, so only non-admin users or unknown admin paths fall through to this page.
 
 **Components used:** Button (shadcn, unmodified); AuthLayout, AppLayout.
 
