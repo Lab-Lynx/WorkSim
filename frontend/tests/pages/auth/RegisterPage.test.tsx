@@ -216,4 +216,34 @@ describe('FE-067 · RegisterPage (doc 10 §10.22 PG-01; doc 6 PG-01; doc 11 §11
             expect(screen.getByTestId('current-location')).toHaveTextContent('/verify-email?email=taylor%40example.com');
         });
     });
+
+    // The buttons themselves have their own test. These two keep them on this page.
+    describe('register with Google or GitHub', () => {
+        it('offers every provider that has keys, pointing at the API', () => {
+            apiClient.configureApiClient({
+                baseUrl: 'https://api.example.com/api/v1',
+                onSessionExpired: vi.fn(),
+            });
+            queryClient.setQueryData(queryKeys.signInProviders, ['google', 'github']);
+
+            renderRegisterPage(queryClient);
+
+            expect(screen.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute(
+                'href',
+                'https://api.example.com/api/v1/auth/social/google'
+            );
+            expect(screen.getByRole('link', { name: 'Continue with GitHub' })).toHaveAttribute(
+                'href',
+                'https://api.example.com/api/v1/auth/social/github'
+            );
+
+            apiClient.configureApiClient(null);
+        });
+
+        it('offers none when the server has no keys', () => {
+            renderRegisterPage(queryClient);
+
+            expect(screen.queryByRole('link', { name: /continue with/i })).not.toBeInTheDocument();
+        });
+    });
 });
