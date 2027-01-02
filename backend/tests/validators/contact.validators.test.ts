@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createContactSchema } from '../../src/validators/contact.validators.js';
+import {
+  createContactSchema,
+  listContactMessagesSchema,
+} from '../../src/validators/contact.validators.js';
 
 const body = {
   firstName: 'Abeba',
@@ -31,4 +34,23 @@ describe('createContactSchema (EP-65)', () => {
   ])('refuses %j', (change) => {
     expect(parse(change).success).toBe(false);
   });
+});
+
+describe('listContactMessagesSchema (EP-66)', () => {
+  const list = (query: object) => listContactMessagesSchema.safeParse({ query });
+
+  it('defaults to 20 rows and no cursor', () => {
+    expect(list({}).data?.query).toEqual({ limit: 20 });
+  });
+
+  it('reads the limit from the address', () => {
+    expect(list({ limit: '5' }).data?.query.limit).toBe(5);
+  });
+
+  it.each([{ cursor: 'not-a-uuid' }, { limit: '0' }, { limit: '51' }, { limit: '1.5' }])(
+    'refuses %j',
+    (query) => {
+      expect(list(query).success).toBe(false);
+    },
+  );
 });

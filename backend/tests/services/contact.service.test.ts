@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const db = { contactMessage: { create: vi.fn(), update: vi.fn() } };
+const db = { contactMessage: { create: vi.fn(), update: vi.fn(), findMany: vi.fn() } };
 const env = { SUPPORT_EMAIL: 'support@example.com' as string | undefined };
 const sendContactEmail = vi.fn();
 const getEmailCountsToday = vi.fn();
@@ -12,7 +12,8 @@ vi.mock('../../src/utils/logger.js', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-const { createContactMessage } = await import('../../src/services/contact.service.js');
+const { createContactMessage, listContactMessages } =
+  await import('../../src/services/contact.service.js');
 
 const input = {
   firstName: 'Abeba',
@@ -66,5 +67,61 @@ describe('contact.service (EP-65)', () => {
     db.contactMessage.create.mockRejectedValueOnce(new Error('db down'));
     await expect(createContactMessage(input)).rejects.toThrow('db down');
     expect(sendContactEmail).not.toHaveBeenCalled();
+  });
+});
+
+const createdAt = new Date('2026-12-01T10:00:00Z');
+const row = (id: string, emailedAt: Date | null = null) => ({
+  ...input,
+  id,
+  emailedAt,
+  createdAt,
+});
+
+/** The queries themselves run on a real database in contact.integration.test.ts. */
+describe('listContactMessages (EP-66)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('gives the sender, the topic and whether support was emailed', async () => {
+    db.contactMessage.findMany.mockResolvedValue([row('c2', createdAt), row('c1')]);
+
+    const { items } = await listContactMessages({ limit: 20 });
+
+    expect(items).toEqual([
+      {
+        id: 'c2',
+        name: 'Abeba Tesfaye',
+        email: 'abeba@example.com',
+        topic: 'billing',
+        message: 'I paid but I have no pass.',
+        emailed: true,
+        createdAt,
+      },
+      expect.objectContaining({ id: 'c1', emailed: false }),
+    ]);
+  });
+
+  it('asks for the newest first, and pages from the cursor', async () => {
+    db.contactMessage.findMany.mockResolvedValue([]);
+
+    await listContactMessages({ limit: 20, cursor: 'c9' });
+
+    expect(db.contactMessage.findMany).toHaveBeenCalledWith({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 21,
+      cursor: { id: 'c9' },
+      skip: 1,
+    });
+  });
+
+  it('gives a next cursor only when there are more rows than the limit', async () => {
+    db.contactMessage.findMany.mockResolvedValue([row('c3'), row('c2'), row('c1')]);
+    const more = await listContactMessages({ limit: 2 });
+    expect(more.items.map(({ id }) => id)).toEqual(['c3', 'c2']);
+    expect(more.nextCursor).toBe('c2');
+
+    expect((await listContactMessages({ limit: 3 })).nextCursor).toBeNull();
+    db.contactMessage.findMany.mockResolvedValue([]);
+    expect(await listContactMessages({ limit: 2 })).toEqual({ items: [], nextCursor: null });
   });
 });

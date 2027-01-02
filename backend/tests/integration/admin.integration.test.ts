@@ -150,6 +150,7 @@ describe('admin users, audit log and feedback', () => {
     })],
     ['GET', '/admin/audit-log', async () => ({ path: '/admin/audit-log' })],
     ['GET', '/admin/feedback', async () => ({ path: '/admin/feedback' })],
+    ['GET', '/admin/contact-messages', async () => ({ path: '/admin/contact-messages' })],
   ];
 
   it.each(endpoints)('TC-73: %s %s is only for an active admin', async (method, _name, prepare) => {

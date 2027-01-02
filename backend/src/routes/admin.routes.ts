@@ -4,6 +4,7 @@ import requireAdmin from '../middlewares/admin.middleware.js';
 import { adminLimiter } from '../middlewares/rateLimiter.middleware.js';
 import adminAuditRoutes from './admin/audit.routes.js';
 import adminCertificateRoutes from './admin/certificate.routes.js';
+import adminContactRoutes from './admin/contact.routes.js';
 import adminFeedbackRoutes from './admin/feedback.routes.js';
 import adminOverviewRoutes from './admin/overview.routes.js';
 import adminPayeeAccountRoutes from './admin/payee-account.routes.js';
@@ -35,5 +36,8 @@ router.use('/audit-log', adminAuditRoutes);
 
 // EP-57
 router.use('/feedback', adminFeedbackRoutes);
+
+// EP-66: the public contact form, read in the same place as the feedback
+router.use('/contact-messages', adminContactRoutes);
 
 export default router;

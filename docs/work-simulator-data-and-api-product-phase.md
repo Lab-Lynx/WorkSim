@@ -328,6 +328,7 @@ All write routes keep the CSRF origin check.
 | EP-62 | GET | /auth/social/:provider | Public (redirect) | same | none |
 | EP-63 | GET | /auth/social/:provider/callback | Public (redirect) | same | none |
 | EP-65 | POST | /public/contact | Public | none | Contact form |
+| EP-66 | GET | /admin/contact-messages | Admin | none | Contact form |
 
 ---
 
@@ -510,6 +511,9 @@ Body `{ version: string }`. The version must equal `TERMS_VERSION`, else 400. St
 Body `{ firstName, lastName, email, topic, message, website? }`. Names have 1 to 80 characters, the message 10 to 2000. `topic` is one of `billing`, `refund`, `login`, `github`, `scoring`, `bug`, `privacy`, `team`, `feedback`, `other`. Limit: 5 per hour per IP (429 `TOO_MANY_ATTEMPTS`). Returns 201 `{ received: true }`.
 
 The message is saved in `ContactMessage`, then sent to `SUPPORT_EMAIL` with the visitor's address as the reply address. When the email cannot be sent, or the daily email limit is reached, the message is still saved, the answer is still 201, and `emailedAt` stays empty. `website` is a hidden field: when it is filled in, a bot sent the form, and nothing is saved.
+
+### EP-66 GET /admin/contact-messages?cursor=&limit=
+Newest first, same page shape as EP-57. Items: id, name (first and last), email, topic, message, emailed (`emailedAt` is set), createdAt. The email to support can fail, so this list, not the inbox, is what proves no message was lost. PG-24 shows it next to the feedback.
 
 ---
 

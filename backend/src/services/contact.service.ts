@@ -36,3 +36,52 @@ export const createContactMessage = async ({
     logger.error({ err, contactMessageId: id }, 'Contact message is saved but the email failed');
   }
 };
+
+export interface ContactMessageItem {
+  id: string;
+  name: string;
+  email: string;
+  topic: string;
+  message: string;
+  /** False when the notice to support never went out. Then this list is the only copy. */
+  emailed: boolean;
+  createdAt: Date;
+}
+
+export interface ListContactMessagesInput {
+  cursor?: string;
+  limit: number;
+}
+
+/**
+ * The admin list: newest first. The cursor is the ID of the last message on the page before.
+ * The email to support can fail, so the admin area must show every message the form saved.
+ */
+export const listContactMessages = async ({
+  cursor,
+  limit,
+}: ListContactMessagesInput): Promise<{
+  items: ContactMessageItem[];
+  nextCursor: string | null;
+}> => {
+  // One extra row tells us if there is a next page.
+  const rows = await prisma.contactMessage.findMany({
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+  });
+  const page = rows.slice(0, limit);
+
+  return {
+    items: page.map(({ id, firstName, lastName, email, topic, message, emailedAt, createdAt }) => ({
+      id,
+      name: `${firstName} ${lastName}`,
+      email,
+      topic,
+      message,
+      emailed: emailedAt !== null,
+      createdAt,
+    })),
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.id ?? null) : null,
+  };
+};

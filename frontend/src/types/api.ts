@@ -300,3 +300,15 @@ export interface AdminFeedback {
   message: string;
   createdAt: ISODateString;
 }
+
+/** EP-65: a message from the public contact form. The sender may have no account. */
+export interface AdminContactMessage {
+  id: UUID;
+  name: string;
+  email: string;
+  topic: string;
+  message: string;
+  /** False when the notice to support never went out. Then this list is the only copy. */
+  emailed: boolean;
+  createdAt: ISODateString;
+}

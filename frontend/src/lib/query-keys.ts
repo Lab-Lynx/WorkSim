@@ -32,5 +32,6 @@ export const queryKeys = {
     auditLogs: ['admin', 'audit-log'] as const,
     auditLog: (action: string) => ['admin', 'audit-log', action] as const,
     feedback: ['admin', 'feedback'] as const,
+    contactMessages: ['admin', 'contact-messages'] as const,
   },
 };

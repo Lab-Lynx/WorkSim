@@ -20,7 +20,7 @@ New pages are PG-14 to PG-25. Decisions (D-P##) and assumptions (A-##) are in do
 | PG-21 | Admin payments (list and detail) | `/admin/payments`, `/admin/payments/:id` | Admin | UC-32 | EP-41 to EP-44 |
 | PG-22 | Admin users (list and detail) | `/admin/users`, `/admin/users/:id` | Admin | UC-36, UC-37 | EP-45 to EP-49 |
 | PG-23 | Admin audit log | `/admin/audit` | Admin | UC-35 | EP-50 |
-| PG-24 | Admin feedback | `/admin/feedback` | Admin | UC-48 | EP-57 |
+| PG-24 | Admin feedback | `/admin/feedback`, `?source=contact` | Admin | UC-48 | EP-57, EP-66 |
 | PG-25 | Legal pages | `/legal/terms`, `/legal/privacy`, `/legal/refunds` | Public | UC-45 | none |
 
 Existing pages that change: Login and Register (no guest, terms checkbox, FR-54, FR-103), Dashboard (checklist FR-101, banner FR-60, free tickets and pass status), Ticket page (tier, concepts, explainers FR-100, communication panel FR-88), Submission page ("what is happening now" FR-100), Profile (certificate progress FR-91), Settings.
