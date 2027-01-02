@@ -220,7 +220,13 @@ describe('payment database', () => {
 
       const error = await rejection(createAccount({ holderName: 'Someone else' }));
 
-      expect(String(error)).toContain('Unique constraint failed on the fields: (`provider`, `value`)');
+      // P2002 with the (provider, value) key named in `meta` is the shape
+      // `isUniqueViolation` reads in production. The rendered message is not.
+      expect((error as Prisma.PrismaClientKnownRequestError).code).toBe('P2002');
+      expect(JSON.stringify((error as Prisma.PrismaClientKnownRequestError).meta)).toContain(
+        'PayeeAccount_provider_value_key',
+      );
+      expect(await prisma.payeeAccount.count()).toBe(2);
     });
 
     it('refuses to delete an account a payment was sent to', async () => {
@@ -229,7 +235,8 @@ describe('payment database', () => {
 
       const error = await rejection(prisma.payeeAccount.delete({ where: { id: account.id } }));
 
-      expect(String(error)).toContain('Foreign key constraint violated');
+      // P2003 is Prisma's foreign-key code. The rendered message is not a contract.
+      expect((error as Prisma.PrismaClientKnownRequestError).code).toBe('P2003');
       expect(await prisma.payeeAccount.count()).toBe(1);
     });
 
@@ -247,7 +254,7 @@ describe('payment database', () => {
     });
   });
 
-  it('keeps the reviewer and overpayment private, but shows the rejection reason', async () => {
+  it('keeps review data out of the public shape, except a rejection reason', async () => {
     const row = await createManual({
       status: 'rejected',
       externalRef: 'FT12345678',
@@ -262,13 +269,19 @@ describe('payment database', () => {
     expect(stored).toMatchObject({ reviewedById: 'admin-1', reviewNote: 'wrong receiver' });
     expect(stored.overpaidBy?.toFixed(2)).toBe('10.50');
 
-    // A rejected payment shows its reason (reviewNote) so the user knows why; the rest of the
-    // review metadata (reviewedById, reviewedAt, overpaidBy, payerName) stays out of the public shape.
+    // A rejected payer is told why, so `reviewNote` rides along. Nothing else from the
+    // review does: reviewedById, reviewedAt, externalRef, payerName and overpaidBy stay in.
     expect(Object.keys(serializePayment(stored)).sort()).toEqual(
       ['amount', 'createdAt', 'currency', 'id', 'paidAt', 'provider', 'reviewNote', 'status'].sort(),
     );
     expect(serializePayment(stored).reviewNote).toBe('wrong receiver');
     expect(serializePayment(stored).amount).toBe('450.00');
+
+    // An internal note on any other status is not the payer's business.
+    const approved = await prisma.payment.findUniqueOrThrow({
+      where: { id: (await createManual({ status: 'succeeded', reviewNote: 'looks fine' })).id },
+    });
+    expect(Object.keys(serializePayment(approved))).not.toContain('reviewNote');
   });
 
   it.each(['active', 'past_due'] as const)(
