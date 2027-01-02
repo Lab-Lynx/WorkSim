@@ -13,7 +13,7 @@ When you fix one, change its status in the same PR.
 |---|---|---|---|---|---|
 | 1 | The sign-up form does not send `acceptTerms: true`, but the backend requires it | Nobody can create an account in the browser. Journey TC-156 fails | Frontend register form. Related: #552, #582 | test | fixed in #700 |
 | 2 | `trust proxy` is never set. The docs (A-100) say it is done | Behind the host's proxy all visitors share one IP address, so they share one rate limit. One busy user can block login for everyone | `backend/src/app.ts` | reading | fixed in #699 |
-| 9 | The billing page only offers Chapa, and Chapa is off by default. The new CBE and Telebirr screens do not exist yet | The subscribe button gets a 404, so nobody can pay in the browser | Frontend billing page | reading | open |
+| 9 | The billing page only offers Chapa, and Chapa is off by default. The new CBE and Telebirr screens do not exist yet | The subscribe button gets a 404, so nobody can pay in the browser | Frontend billing page | reading | fixed in #710 |
 
 ## Should be fixed
 
@@ -47,7 +47,7 @@ When you fix one, change its status in the same PR.
 |---|---|---|---|---|---|
 | 6 | `Evaluation.promptVersion` is a number. The doc says text, up to 20 characters | Versions like `v2-short` cannot be stored | `schema.prisma` | reading | fixed in #699 |
 | 7 | Concept names are made from their IDs | Some read badly, for example `views urls` | `ticket-templates/concepts.ts` | reading | fixed in #699 |
-| 8 | The frontend has no `/admin` page | The page half of journey TC-160 is marked `fixme` | Frontend | test | open |
+| 8 | The frontend has no `/admin` page | The page half of journey TC-160 is marked `fixme` | Frontend | test | fixed in #711 |
 
 ## Setup notes (not bugs)
 
