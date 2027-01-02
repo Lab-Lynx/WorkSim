@@ -6,10 +6,18 @@ import { cn } from '@/lib/utils';
  * transparent background, so on dark surfaces we swap in the white variants
  * (`logo-white.png` / `icon-white.png`).
  *
+ * The images are decorative (alt=""); the accessible name comes from the sr-only
+ * label, so the brand is named in every theme even though one image is hidden by
+ * CSS. When a wrapper already labels it (e.g. a Link with aria-label), that label
+ * wins and this one is ignored.
+ *
  * tone:
  *  - 'auto'  (default) black on the light theme, white on the dark theme.
  *  - 'light' always the black mark (for a surface that is light in both themes).
  *  - 'dark'  always the white mark (for a surface that is dark in both themes).
+ *
+ * In print, `.print-area` forces the black mark (see globals.css) because the
+ * certificate prints on white paper whatever the screen theme is.
  */
 type Tone = 'auto' | 'light' | 'dark';
 
@@ -25,12 +33,26 @@ function BrandImage({
   tone: Tone;
 }) {
   const size = cn('h-8 w-auto', className);
-  if (tone === 'light') return <img src={light} alt="WorkSim" className={size} />;
-  if (tone === 'dark') return <img src={dark} alt="WorkSim" className={size} />;
+  const name = <span className="sr-only">WorkSim</span>;
+  if (tone === 'light')
+    return (
+      <>
+        {name}
+        <img src={light} alt="" className={size} />
+      </>
+    );
+  if (tone === 'dark')
+    return (
+      <>
+        {name}
+        <img src={dark} alt="" className={size} />
+      </>
+    );
   return (
     <>
-      <img src={light} alt="WorkSim" className={cn(size, 'dark:hidden')} />
-      <img src={dark} alt="" aria-hidden className={cn('hidden', size, 'dark:block')} />
+      {name}
+      <img src={light} alt="" className={cn(size, 'dark:hidden')} />
+      <img src={dark} alt="" className={cn('hidden', size, 'dark:block')} />
     </>
   );
 }

@@ -21,7 +21,7 @@ export default function CertificateCard({
       className="print-area flex flex-col gap-8 rounded-2xl border border-border bg-card p-6 text-card-foreground sm:p-10"
     >
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <BrandLogo tone="light" />
+        <BrandLogo />
         <p
           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${isValid ? 'border-border' : 'border-destructive text-destructive'}`}
         >

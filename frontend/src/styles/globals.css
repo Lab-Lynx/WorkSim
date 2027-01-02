@@ -327,4 +327,14 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+
+  /* The certificate prints on white paper, so force the black brand mark even when
+     the screen theme is dark (which would otherwise show the white variant). */
+  .print-area img[src$='-white.png'] {
+    display: none !important;
+  }
+  .print-area img[src='/logo.png'],
+  .print-area img[src='/icon.png'] {
+    display: block !important;
+  }
 }
