@@ -17,7 +17,7 @@ Find out if a student who does not know us can sign up, finish a ticket, underst
 | Students who know a little Django | 2 to 3 | Tests the third track |
 | People who never opened a pull request | at least 4 of all of these | They show us if the explanations work |
 
-Every person needs a GitHub account, a computer, and about 3 hours in two weeks. They must be 18 or older. Do not invite only friends: friends are too polite.
+Every person needs a GitHub account, a computer, and about 3 hours in two weeks. Do not invite only friends: friends are too polite.
 
 Keep the list of names in the private folder.
 
