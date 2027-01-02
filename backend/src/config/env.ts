@@ -233,12 +233,20 @@ export function loadEnv(source: Record<string, unknown>): Environment {
       if (!data.SMTP_USER) missing.push('SMTP_USER');
       if (!data.SMTP_PASS) missing.push('SMTP_PASS');
     }
+    if (data.EMAIL_PROVIDER === 'resend' && !data.RESEND_API_KEY) {
+      missing.push('RESEND_API_KEY');
+    }
     if (data.PAYMENT_VERIFIER === 'verify_et' && !data.VERIFY_ET_API_KEY) {
       missing.push('VERIFY_ET_API_KEY');
     }
     // The code evaluator cannot call Z.ai without a key, so choosing the glm provider without one
-    // is a misconfiguration the server must refuse before it starts.
-    if (data.AI_EVALUATOR_PROVIDER === 'glm' && !data.GLM_API_KEY) {
+    // is a misconfiguration the server must refuse before it starts. It accepts either slot
+    // (GLM_API_KEY_2 is the rotation fallback the evaluator also reads), and a blank value is not a
+    // key, so match what the evaluator actually requires: at least one non-empty key.
+    if (
+      data.AI_EVALUATOR_PROVIDER === 'glm' &&
+      ![data.GLM_API_KEY, data.GLM_API_KEY_2].some((key) => key && key.trim().length > 0)
+    ) {
       missing.push('GLM_API_KEY');
     }
 

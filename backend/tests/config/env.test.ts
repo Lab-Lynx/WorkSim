@@ -228,6 +228,31 @@ describe('loadEnv', () => {
         GLM_API_KEY: 'glm-key',
       }).AI_EVALUATOR_PROVIDER,
     ).toBe('glm');
+
+    // The rotation fallback slot alone is enough (the evaluator reads either key).
+    expect(
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+        JOB_SECRET: 'some-job-secret-at-least-16-chars',
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 'resend-key',
+        VERIFY_ET_API_KEY: 'verify-et-key',
+        AI_EVALUATOR_PROVIDER: 'glm',
+        GLM_API_KEY_2: 'glm-key-2',
+      }).AI_EVALUATOR_PROVIDER,
+    ).toBe('glm');
+
+    // Missing Resend API key in production when EMAIL_PROVIDER is resend
+    expect(() =>
+      loadEnv({
+        ...requiredEnvironment,
+        NODE_ENV: 'production',
+        JOB_SECRET: 'some-job-secret-at-least-16-chars',
+        EMAIL_PROVIDER: 'resend',
+        VERIFY_ET_API_KEY: 'verify-et-key',
+      }),
+    ).toThrow(/RESEND_API_KEY/);
   });
 
   it('defaults SMTP to a secure port and reads the settings when they are set', () => {
