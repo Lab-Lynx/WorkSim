@@ -43,22 +43,25 @@ export default function TicketActionBar({
 	const isPending = action !== null && pendingAction === action;
 
 	return (
-		<section aria-label="Ticket action" className="w-full shrink-0 space-y-3 md:max-w-80">
-			{phase.isProcessing ? (
-				<p role="status" className="text-sm text-muted-foreground">{phaseCopy[phase.key]}</p>
-			) : (
-				<p className="text-sm font-medium text-foreground">{phaseCopy[phase.key]}</p>
-			)}
-
-			{action && copy && (
-				<div className="flex flex-col items-start gap-3">
+		<section aria-label="Ticket action" className="w-full space-y-3">
+			<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+				<div className="min-w-0 space-y-1">
+					{phase.isProcessing ? (
+						<p role="status" className="text-sm text-muted-foreground">{phaseCopy[phase.key]}</p>
+					) : (
+						<p className="text-sm font-medium text-foreground">{phaseCopy[phase.key]}</p>
+					)}
 					{action === 'submit' && (
 						<p className="text-xs leading-relaxed text-muted-foreground">
-							Your first submission gets feedback only, no score. You can then revise and resubmit once for your final score.
+							This first submission is feedback only. You can revise and resubmit once for your final score.
 						</p>
 					)}
+				</div>
+
+				{action && copy && (
 					<SubmitButton
 						type="button"
+						className="ml-auto"
 						isPending={isPending}
 						pendingLabel={copy.pending}
 						disabled={pendingAction !== null && !isPending}
@@ -66,8 +69,8 @@ export default function TicketActionBar({
 					>
 						{copy.label}
 					</SubmitButton>
-				</div>
-			)}
+				)}
+			</div>
 
 			{error && (
 				<div role="alert" className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">

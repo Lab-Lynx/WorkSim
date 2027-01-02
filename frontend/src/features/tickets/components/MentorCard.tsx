@@ -9,7 +9,7 @@ export default function MentorCard({
   return (
     <div
       className={cn(
-        'flex h-[600px] min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card',
+        'flex h-[600px] max-h-[calc(100svh-12rem)] min-h-[28rem] min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card',
         className
       )}
     >

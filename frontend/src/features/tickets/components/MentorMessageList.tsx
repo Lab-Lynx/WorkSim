@@ -68,7 +68,7 @@ export default function MentorMessageList({
 			ref={logRef}
 			role="log"
 			aria-live="polite"
-			className="scrollbar-thin flex min-h-48 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+			className="scrollbar-thin flex min-h-32 flex-1 flex-col gap-4 overflow-y-auto pr-1"
 		>
 			{messages.map((message) => (
 				<Bubble

@@ -106,7 +106,7 @@ export default function MentorPanel({ ticketId, mentor }: MentorPanelProps): Rea
 				/>
 			)}
 
-			<p className="text-xs text-muted-foreground">
+			<p className="shrink-0 text-xs text-muted-foreground">
 				Your mentor conversation is included in your final review.
 			</p>
 		</section>

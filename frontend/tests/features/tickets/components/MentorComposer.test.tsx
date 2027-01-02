@@ -37,6 +37,14 @@ describe('MentorComposer (FE-089)', () => {
     expect(screen.getByRole('button', { name: /sending/i })).toBeDisabled();
   });
 
+  it('keeps the send control inside the message input frame', () => {
+    render(<MentorComposer disabledReason={null} isSending={false} maxChars={200} onSend={vi.fn()} />);
+
+    const textarea = screen.getByRole('textbox', { name: 'Message to the mentor' });
+    const sendButton = screen.getByRole('button', { name: 'Send' });
+    expect(textarea.parentElement).toContainElement(sendButton);
+  });
+
   it('shows a character counter only when the limit is known', () => {
     const { rerender } = render(
       <MentorComposer disabledReason={null} isSending={false} maxChars={20} onSend={vi.fn()} />

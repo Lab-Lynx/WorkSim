@@ -27,7 +27,7 @@ export const RepoSummary = forwardRef<HTMLHeadingElement, RepoSummaryProps>(
                 <p className="mt-1 text-sm text-muted-foreground">
                     Default branch:{' '}
                     {branchUrl ? (
-                        <ExternalLink href={branchUrl} className="font-mono text-foreground">
+                        <ExternalLink href={branchUrl} className="font-mono">
                             {repo.defaultBranch}
                         </ExternalLink>
                     ) : (

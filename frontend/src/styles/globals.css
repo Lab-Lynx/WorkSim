@@ -109,6 +109,7 @@
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
   --color-brand-soft: var(--brand-soft);
+  --color-link: var(--link);
   --color-gold: var(--gold);
   --color-gold-foreground: var(--gold-foreground);
 
@@ -161,6 +162,8 @@
   --brand: #e07a4b;
   --brand-strong: #b9552a;
   --brand-soft: #fdf1eb;
+  /* Link blue: clickable against body text (contrast ~6.3:1 on the light surface). */
+  --link: #1d4ed8;
   --gold: oklch(0.72 0.08 85);
   --gold-foreground: oklch(0.22 0 0);
   --chart-1: var(--brand);
@@ -217,6 +220,8 @@
   --brand: #e88a5e;
   --brand-strong: #b9552a;
   --brand-soft: #2c1d16;
+  /* Lighter link blue for the dark surface. */
+  --link: #7fb0ff;
   --gold: oklch(0.78 0.08 85);
   --gold-foreground: oklch(0.18 0 0);
   --chart-1: #e07a4b;

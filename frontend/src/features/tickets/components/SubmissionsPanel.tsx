@@ -1,21 +1,14 @@
-import type { Submission, SubmissionAttempt } from '@/types';
-import type { TicketPhaseInfo } from '@/lib/ticket-phase';
+import type { Submission } from '@/types';
 import EmptyState from '@/components/common/EmptyState';
 import SubmissionCard from '@/features/tickets/components/SubmissionCard';
 
 export interface SubmissionsPanelProps {
 	ticketId: string;
 	submissions: Submission[];
-	phase: TicketPhaseInfo;
-	hasAccess: boolean;
-	retryingAttempt: SubmissionAttempt | null;
-	onRetry: (attempt: SubmissionAttempt) => void;
 	onSettled: () => void;
 }
 
-export function SubmissionsPanel(props: SubmissionsPanelProps) {
-	const { submissions, phase, hasAccess, retryingAttempt, onRetry } = props;
-
+export function SubmissionsPanel({ ticketId, submissions, onSettled }: SubmissionsPanelProps) {
 	if (submissions.length === 0) {
 		return (
 			<EmptyState
@@ -29,23 +22,14 @@ export function SubmissionsPanel(props: SubmissionsPanelProps) {
 
 	return (
 		<section aria-label="Submissions" className="space-y-6">
-			{orderedSubmissions.map((submission) => {
-				const canRetry = phase.retryAttempt === submission.attempt && hasAccess;
-				const isRetrying = retryingAttempt === submission.attempt;
-
-				return (
-					<div key={submission.id} className="space-y-3">
-						<SubmissionCard
-							ticketId={props.ticketId}
-							submission={submission}
-							canRetry={canRetry}
-							isRetrying={isRetrying}
-							onRetry={() => onRetry(submission.attempt)}
-							onSettled={props.onSettled}
-						/>
-					</div>
-				);
-			})}
+			{orderedSubmissions.map((submission) => (
+				<SubmissionCard
+					key={submission.id}
+					ticketId={ticketId}
+					submission={submission}
+					onSettled={onSettled}
+				/>
+			))}
 		</section>
 	);
 }
