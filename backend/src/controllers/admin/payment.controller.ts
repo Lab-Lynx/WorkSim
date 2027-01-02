@@ -63,3 +63,22 @@ export const rejectPayment = asyncHandler(async (req: AuthRequest, res: Response
     new SuccessResponse(HTTP_STATUS.OK, 'Payment rejected', { payment: serializePayment(payment) }),
   );
 });
+
+/** EP-67: POST /admin/payments/:paymentId/reverify — ask Verify.ET again for a payment in review. */
+export const reverifyPayment = asyncHandler(async (req: AuthRequest, res: Response) => {
+  const result = await reviewService.reverifyPayment(
+    requireAdminId(req),
+    String(req.params.paymentId),
+  );
+  const message =
+    result.state === 'verified'
+      ? 'Re-check verified the payment'
+      : `Re-check did not verify the payment (${result.outcome})`;
+  res.status(HTTP_STATUS.OK).json(
+    new SuccessResponse(HTTP_STATUS.OK, message, {
+      state: result.state,
+      outcome: result.state === 'verified' ? 'verified' : result.outcome,
+      payment: serializePayment(result.payment),
+    }),
+  );
+});

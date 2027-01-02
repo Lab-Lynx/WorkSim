@@ -309,6 +309,7 @@ All write routes keep the CSRF origin check.
 | EP-42 | GET | /admin/payments/:paymentId | Admin | UC-32 | FR-70 |
 | EP-43 | POST | /admin/payments/:paymentId/approve | Admin | UC-32 | FR-70, FR-76 |
 | EP-44 | POST | /admin/payments/:paymentId/reject | Admin | UC-32 | FR-70, FR-76 |
+| EP-67 | POST | /admin/payments/:paymentId/reverify | Admin | UC-32 | FR-70, FR-68 |
 | EP-45 | GET | /admin/users | Admin | UC-36 | FR-77 |
 | EP-46 | GET | /admin/users/:userId | Admin | UC-36 | FR-77 |
 | EP-47 | POST | /admin/users/:userId/disable | Admin | UC-36 | FR-78, FR-76 |
@@ -437,6 +438,9 @@ Body `{ note?: string }`. Only from `under_review`, else 409 `ALREADY_DECIDED`. 
 
 ### EP-44 POST /admin/payments/:paymentId/reject
 Body `{ reason: string }` (required, 5 to 500). Only from `under_review`. Releases the reference. Sends an email. Audit row `payment.reject`.
+
+### EP-67 POST /admin/payments/:paymentId/reverify
+No body. Only from `under_review`, else 409 `ALREADY_DECIDED`; 404 if missing. Asks Verify.ET again with the payment's stored reference — not the payer's — without counting against the payer's retry limit. A `verified` answer starts the pass and returns `{ state: 'verified' }`, the same move as an approval; any other answer records an attempt, leaves the payment in review and returns `{ state: 'under_review', outcome }`. Never rejects on its own. Audit row `payment.reverify`. Handles the common case where the first check timed out (`provider_unavailable`) but Verify.ET has since finished.
 
 ### EP-45 GET /admin/users?q=&cursor=&limit=
 Search by email or name (case-insensitive contains). Items: id, name, email, verified, role, disabled, passEndsAt, ticketCounts, certificate yes or no.

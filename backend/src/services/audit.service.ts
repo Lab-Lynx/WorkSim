@@ -5,6 +5,7 @@ import { HTTP_STATUS } from '../constants/index.js';
 export const AUDIT_ACTIONS = {
   PAYMENT_APPROVE: 'payment.approve',
   PAYMENT_REJECT: 'payment.reject',
+  PAYMENT_REVERIFY: 'payment.reverify',
   USER_DISABLE: 'user.disable',
   USER_ENABLE: 'user.enable',
   CERTIFICATE_REVOKE: 'certificate.revoke',

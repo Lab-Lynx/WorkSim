@@ -1,16 +1,19 @@
 import {
   PaymentStatus,
+  Prisma,
   type PayeeAccount,
   type Payment,
   type PaymentAttempt,
-  type Prisma,
 } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { HTTP_STATUS } from '../constants/index.js';
 import ApiError, { API_ERROR_CODES } from '../utils/ApiError.js';
 import { AUDIT_ACTIONS, writeAuditLog, type AuditLogDbClient } from './audit.service.js';
 import { notifyPaymentResult } from './payment-notify.js';
+import { recheckForReview } from './payment-verify.service.js';
 import { startOrExtendPass } from './subscription.service.js';
+
+const PAYER_NAME_MAX = 120;
 
 const userSummary = { select: { id: true, name: true, email: true } } as const;
 
@@ -136,4 +139,81 @@ export const rejectPayment = async (
   });
   await notifyPaymentResult(payment.userId, 'rejected', reason);
   return payment;
+};
+
+export type ReverifyResult =
+  | { state: 'verified'; payment: Payment }
+  | { state: 'under_review'; payment: Payment; outcome: string };
+
+/**
+ * EP-67: ask Verify.ET again for a payment that is waiting in review, on the admin's command. A
+ * timed-out or unclear first check is common — the real check often finishes on their side after
+ * our budget runs out — so this gives the reviewer a retry that does not depend on the payer. A
+ * clear `verified` activates the pass, the same move an approval makes; any other answer leaves the
+ * payment in review with the fresh outcome recorded, so the admin decides. It never rejects on its
+ * own. The reference comes from our own row.
+ */
+export const reverifyPayment = async (
+  adminId: string,
+  paymentId: string,
+): Promise<ReverifyResult> => {
+  const payment = await prisma.payment.findUnique({
+    where: { id: paymentId },
+    include: { payeeAccount: true, attempts: { orderBy: { createdAt: 'desc' }, take: 1 } },
+  });
+  if (!payment) throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Payment not found');
+  if (payment.status !== PaymentStatus.under_review) {
+    throw new ApiError(
+      HTTP_STATUS.CONFLICT,
+      'This payment is not waiting for a review',
+      API_ERROR_CODES.ALREADY_DECIDED,
+    );
+  }
+  const reference = payment.externalRef ?? payment.attempts[0]?.reference;
+  if (!reference) {
+    throw new ApiError(
+      HTTP_STATUS.UNPROCESSABLE_ENTITY,
+      'This payment has no reference to re-check',
+    );
+  }
+
+  const result = await recheckForReview(payment, reference);
+
+  if (result.outcome !== 'verified') {
+    await writeAuditLog({
+      actorId: adminId,
+      action: AUDIT_ACTIONS.PAYMENT_REVERIFY,
+      targetType: 'payment',
+      targetId: paymentId,
+      note: `Re-check: ${result.outcome}`,
+    });
+    return { state: 'under_review', payment, outcome: result.outcome };
+  }
+
+  const overpaid = new Prisma.Decimal(result.amount).minus(payment.amount);
+  const activated = await prisma.$transaction(async (tx) => {
+    const approved = await decide(tx, paymentId, {
+      status: PaymentStatus.succeeded,
+      paidAt: result.paidAt,
+      verifiedAt: new Date(),
+      payerName: result.payerName?.slice(0, PAYER_NAME_MAX) ?? payment.payerName,
+      overpaidBy: overpaid.gt(0) ? overpaid : null,
+      reviewedById: adminId,
+      reviewNote: 'Verified on re-check',
+    });
+    await startOrExtendPass(tx, approved.userId, approved.id);
+    await writeAuditLog(
+      {
+        actorId: adminId,
+        action: AUDIT_ACTIONS.PAYMENT_REVERIFY,
+        targetType: 'payment',
+        targetId: paymentId,
+        note: 'Re-check: verified',
+      },
+      tx as unknown as AuditLogDbClient,
+    );
+    return tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  });
+  await notifyPaymentResult(activated.userId, 'approved');
+  return { state: 'verified', payment: activated };
 };

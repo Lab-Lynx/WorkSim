@@ -272,6 +272,38 @@ const sendToReview = async (
 };
 
 /**
+ * EP-67: re-run the Verify.ET check for a payment already in review, on an admin's behalf. The
+ * payer path rate-limits and reserves an attempt under the payer's quota; an admin retry must not,
+ * since the admin is acting, not the payer, and the check timing out once should not cost the payer
+ * a try. Records an attempt for the audit trail and returns the verifier's answer; the caller
+ * decides what to do with it. The reference comes from our own row, never from the request.
+ */
+export const recheckForReview = async (
+  payment: PaymentWithPayee,
+  reference: string,
+): Promise<VerifyResult> => {
+  const result = recheck(
+    await verifyManualPayment({
+      method: METHOD_BY_PROVIDER[payment.provider as ManualProvider],
+      reference,
+      expected: {
+        minAmount: formatMoney(payment.amount),
+        receiver: expectedReceiverFor(payment),
+        notBefore: payment.createdAt,
+      },
+    }),
+    payment,
+  );
+  // Create the row, then fill its detail with the same helper the payer path uses, so the attempt
+  // carries the amount, time and receiver match the reviewer sees.
+  const attempt = await prisma.paymentAttempt.create({
+    data: { paymentId: payment.id, userId: payment.userId, reference, outcome: result.outcome },
+  });
+  await recordAttempt(attempt.id, result.outcome, result);
+  return result;
+};
+
+/**
  * EP-37: check the user's bank or wallet reference. The order of the checks is fixed by
  * Doc 14 §14.8. Price, status and provider always come from our own row, never from the request.
  */

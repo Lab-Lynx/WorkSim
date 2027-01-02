@@ -778,6 +778,58 @@ describe('payments (pass)', () => {
       expect(await prisma.auditLog.count()).toBe(0);
     });
 
+    it('EP-67: re-verify activates the pass when Verify.ET now confirms the payment', async () => {
+      const admin = await createUser('admin');
+      const { user, payment } = await waiting();
+      verifier.scriptVerified('450.00', new Date(Date.now() + HOUR));
+
+      const { status, json } = await api(admin, 'POST', `/admin/payments/${payment.id}/reverify`);
+
+      expect(status).toBe(200);
+      expect(json.data.state).toBe('verified');
+      expect(json.data.payment.status).toBe('succeeded');
+      expect(await passes(user.id)).toHaveLength(1);
+      // It asked Verify.ET again, without the payer, using our own stored reference.
+      expect(verifier.records).toHaveLength(1);
+      expect(verifier.records[0]).toMatchObject({ reference: 'FT12345678' });
+      expect(mailer.sent.map((mail) => mail.to)).toEqual([user.email]);
+      expect(await prisma.auditLog.findFirst()).toMatchObject({
+        actorId: admin.id,
+        action: 'payment.reverify',
+        targetId: payment.id,
+      });
+    });
+
+    it('EP-67: re-verify leaves the payment in review when Verify.ET still cannot confirm it', async () => {
+      const admin = await createUser('admin');
+      const { user, payment } = await waiting();
+      verifier.scriptUnavailable();
+
+      const { status, json } = await api(admin, 'POST', `/admin/payments/${payment.id}/reverify`);
+
+      expect(status).toBe(200);
+      expect(json.data.state).toBe('under_review');
+      expect(json.data.outcome).toBe('provider_unavailable');
+      expect(await stored(payment.id)).toMatchObject({ status: 'under_review' });
+      expect(await passes(user.id)).toHaveLength(0);
+      // The re-check is still recorded, for the audit trail and the reviewer's attempt list.
+      expect(await prisma.paymentAttempt.count({ where: { paymentId: payment.id } })).toBe(1);
+      expect(await prisma.auditLog.findFirst()).toMatchObject({ action: 'payment.reverify' });
+    });
+
+    it('EP-67: re-verify refuses a payment that is not in review (409) and an unknown one (404)', async () => {
+      const admin = await createUser('admin');
+      const succeeded = await createManual((await createUser()).id, {
+        status: 'succeeded',
+        externalRef: 'FT99999999',
+      });
+      expect((await api(admin, 'POST', `/admin/payments/${succeeded.id}/reverify`)).json.code).toBe(
+        'ALREADY_DECIDED',
+      );
+      expect((await api(admin, 'POST', `/admin/payments/${randomUUID()}/reverify`)).status).toBe(404);
+      expect(verifier.records).toEqual([]);
+    });
+
     it('lists payments newest first, page by page, with the full reference', async () => {
       const admin = await createUser('admin');
       const rows = [];
