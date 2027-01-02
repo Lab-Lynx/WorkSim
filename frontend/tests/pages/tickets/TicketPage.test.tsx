@@ -95,6 +95,32 @@ describe('TicketPage (FE-095)', () => {
     expect(screen.getByRole('link', { name: /dashboard/i })).toHaveAttribute('href', '/dashboard');
   });
 
+  it('offers exactly one retry action alongside the failed submission', async () => {
+    mocks.useTicket.mockReturnValue({
+      data: {
+        ticket: { ...ticket, status: 'submitted_v1' },
+        submissions: [
+          {
+            id: 'submission-1', attempt: 1, status: 'failed', prNumber: 7,
+            prUrl: 'https://github.com/student/worksim/pull/7', headSha: 'abc1234',
+            ciPassed: false, ciRunUrl: null, failureReason: 'The review service timed out.',
+            submittedAt: '2026-09-29T18:00:00Z', evaluation: null,
+          },
+        ],
+      },
+      status: 'success', isPending: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    mocks.retry.mockResolvedValue({});
+    renderPage();
+
+    expect(screen.getByText('The review service timed out.')).toBeInTheDocument();
+    const retryButtons = screen.getAllByRole('button', { name: 'Retry review' });
+    expect(retryButtons).toHaveLength(1);
+
+    fireEvent.click(retryButtons[0]);
+    await waitFor(() => expect(mocks.retry).toHaveBeenCalledOnce());
+  });
+
   it('submits work and switches to the submissions tab', async () => {
     mocks.useTicket.mockReturnValue({
       data: { ticket: { ...ticket, status: 'in_progress' }, submissions: [] },

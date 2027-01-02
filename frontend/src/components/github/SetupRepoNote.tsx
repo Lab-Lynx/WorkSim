@@ -28,7 +28,7 @@ export default function SetupRepoNote({ repoFullName }: SetupRepoNoteProps): Rea
       ))}
       {repoUrl && (
         <p className="mt-3 text-sm">
-          <ExternalLink href={repoUrl} className="font-medium underline underline-offset-4">
+          <ExternalLink href={repoUrl}>
             {SETUP_REPO_NOTE.linkLabel}
           </ExternalLink>
         </p>

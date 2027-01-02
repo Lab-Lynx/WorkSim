@@ -28,7 +28,7 @@ export default function BranchInstructions({
 				<h2 className="text-xs font-semibold tracking-wide uppercase">Branch instructions</h2>
 				<ExplainerPopover topic="branch" />
 			</div>
-			<div className="space-y-1.5 text-sm break-words text-muted-foreground [&_a]:font-mono [&_a]:text-xs [&_a]:text-foreground">
+			<div className="space-y-1.5 text-sm break-words text-muted-foreground [&_a]:font-mono [&_a]:text-xs">
 				<p>
 					Repository: {repoUrl ? <ExternalLink href={repoUrl}>{repoFullName}</ExternalLink> : <span>{repoFullName}</span>}
 				</p>

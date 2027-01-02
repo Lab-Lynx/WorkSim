@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants';
 import { HERO } from '@/content/landing';
 import PageHero from './PageHero';
+import { BrandMark } from '@/components/common/BrandLogo';
 
 const ORBIT = [Tag, GitBranch, Bot, GitPullRequest, Zap, FolderGit2];
 
@@ -45,7 +46,7 @@ function Orbit() {
         ))}
       </div>
       <span className="absolute inset-0 m-auto flex size-20 items-center justify-center rounded-3xl bg-[#0a0a0a] shadow-xl">
-        <img src="/icon.png" alt="" width={48} height={48} className="size-12 invert" />
+        <BrandMark tone="dark" className="h-10" />
       </span>
     </div>
   );
@@ -53,7 +54,7 @@ function Orbit() {
 
 export default function Hero() {
   return (
-    <section className="overflow-x-clip pb-20 lg:pb-28">
+    <section className="hero-enter overflow-x-clip pb-20 lg:pb-28">
       <PageHero
         eyebrow={HERO.eyebrow}
         title={

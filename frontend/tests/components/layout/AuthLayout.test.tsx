@@ -32,8 +32,7 @@ describe('AuthLayout', () => {
     const { container } = renderLayout(<h1>Register</h1>);
 
     expect(container.querySelectorAll('script')).toHaveLength(0);
-    expect(container.querySelector('img')).toHaveAttribute('src', '/logo.png');
-    expect(screen.getByAltText('WorkSim')).toBeInTheDocument();
+    expect(screen.getByText('WorkSim')).toBeInTheDocument();
     expect(container.querySelectorAll("img[src^='http']")).toHaveLength(0);
     expect(container.querySelectorAll("a[href^='http']")).toHaveLength(0);
   });

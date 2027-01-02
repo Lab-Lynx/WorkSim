@@ -53,9 +53,6 @@ describe('SubmissionCard Component', () => {
             <SubmissionCard
                 ticketId="ticket-1"
                 submission={mockSubmission}
-                canRetry={false}
-                isRetrying={false}
-                onRetry={vi.fn()}
                 onSettled={vi.fn()}
                 {...props}
             />
@@ -75,6 +72,15 @@ describe('SubmissionCard Component', () => {
         fireEvent.click(screen.getByRole('button', { name: 'View diff' }));
         expect(screen.getByRole('region', { name: 'Diff' })).toBeInTheDocument();
         expect(screen.getByText('+console.log("Hello World");')).toBeInTheDocument();
+    });
+
+    it('leaves the retry action to the ticket action bar', () => {
+        renderSubmission({
+            submission: { ...mockSubmission, status: 'failed', failureReason: 'The review service timed out.', evaluation: null },
+        });
+
+        expect(screen.getByText('The review service timed out.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
     });
 
     it('explains the work words where they appear', () => {

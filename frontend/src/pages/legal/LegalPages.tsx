@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import PageHeading from '@/components/common/PageHeading';
 import PublicPage from '@/components/layout/PublicPage';
 import { ROUTES } from '@/constants';
-import { LEGAL_REVIEW, PRIVACY, REFUNDS, TERMS, type LegalDocument } from '@/content/legal';
+import { PRIVACY, REFUNDS, TERMS, type LegalDocument } from '@/content/legal';
 import { useSeo } from '@/hooks/useSeo';
 import { formatDate } from '@/lib/format';
 
@@ -21,11 +21,6 @@ function LegalPage({ document }: { document: LegalDocument }): React.JSX.Element
         <PageHeading description={`Version of ${formatDate(document.version)}`}>
           {document.title}
         </PageHeading>
-        {!LEGAL_REVIEW && (
-          <p role="note" className="rounded-xl bg-brand-soft p-4 text-sm">
-            We wrote this in plain English. A lawyer has not checked it yet.
-          </p>
-        )}
         <p className="leading-relaxed">{document.intro}</p>
         {document.sections.map(({ title, content }, index) => (
           <section key={title} className="flex flex-col gap-3">

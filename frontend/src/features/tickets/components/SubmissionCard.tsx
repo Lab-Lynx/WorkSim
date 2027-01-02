@@ -5,7 +5,6 @@ import { formatDateTime } from '@/lib/format';
 import StatusBadge from '@/components/common/StatusBadge';
 import { ExternalLink } from '@/components/common/ExternalLink';
 import ErrorState from '@/components/common/ErrorState';
-import SubmitButton from '@/components/common/SubmitButton';
 import ExplainerPopover from '@/features/explainers/components/ExplainerPopover';
 import EvaluationView from '@/features/tickets/components/EvaluationView';
 import SubmissionStatusLine from '@/features/tickets/components/SubmissionStatusLine';
@@ -14,18 +13,12 @@ import DiffViewer from '@/features/tickets/components/DiffViewer';
 export interface SubmissionCardProps {
     ticketId: string;
     submission: Submission;
-    canRetry: boolean;
-    isRetrying: boolean;
-    onRetry: () => void;
     onSettled: () => void;
 }
 
 export function SubmissionCard({
     ticketId,
     submission,
-    canRetry,
-    isRetrying,
-    onRetry,
     onSettled,
 }: SubmissionCardProps): React.JSX.Element {
     const [diffOpen, setDiffOpen] = useState(false);
@@ -99,16 +92,6 @@ export function SubmissionCard({
                 <div role="alert" className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
                     {currentSubmission.failureReason}
                 </div>
-            )}
-            {currentSubmission.status === 'failed' && canRetry && (
-                <SubmitButton
-                    type="button"
-                    isPending={isRetrying}
-                    pendingLabel="Retrying…"
-                    onClick={onRetry}
-                >
-                    Retry review
-                </SubmitButton>
             )}
             {currentSubmission.status === 'completed' && currentSubmission.evaluation && (
                 <EvaluationView evaluation={currentSubmission.evaluation} attempt={currentSubmission.attempt} />

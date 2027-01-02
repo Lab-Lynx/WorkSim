@@ -15,19 +15,19 @@ export const TESTIMONIALS: Testimonial[] = [
   {
     quote:
       'Tickets with real acceptance criteria taught me to ask better questions before I start coding.',
-    name: 'Maya',
+    name: 'Mahlet Tesfaye',
     role: 'Frontend practitioner',
   },
   {
     quote:
       'Opening pull requests every week made the review loop feel normal instead of intimidating.',
-    name: 'Jordan',
+    name: 'Abel Girma',
     role: 'Full-stack learner',
   },
   {
     quote:
       'The mentor hints nudged me without spoiling the solution. That is how I want to learn.',
-    name: 'Sam',
+    name: 'Selamawit Bekele',
     role: 'Backend practitioner',
   },
 ];
