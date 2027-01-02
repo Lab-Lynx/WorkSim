@@ -21,6 +21,7 @@ import { mapApiError, type UiError } from '@/lib/api/errors';
 import GitHubConnectionCard from '@/components/github/GitHubConnectionCard';
 import RepoCreateForm from '@/components/github/RepoCreateForm';
 import RepoSummary from '@/components/github/RepoSummary';
+import SetupRepoNote from '@/components/github/SetupRepoNote';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -183,6 +184,7 @@ export default function GitHubSetupPage(): React.JSX.Element {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5" aria-label="Starter repository">
+          {repos.length > 0 && <SetupRepoNote />}
           {repos.map((repo) => (
             <div key={repo.fullName} className="border-b border-border pb-5">
               <RepoSummary

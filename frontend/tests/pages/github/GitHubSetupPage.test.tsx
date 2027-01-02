@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import GitHubSetupPage from '@/pages/github/GitHubSetupPage';
+import { SETUP_REPO_NOTE } from '@/content/onboarding';
 import * as useGitHubConnectionModule from '@/hooks/github/useGitHubConnection';
 import * as useGitHubConnectModule from '@/hooks/github/useGitHubConnect';
 import * as useDisconnectGitHubModule from '@/hooks/github/useDisconnectGitHub';
@@ -251,6 +252,20 @@ describe('GitHubSetupPage', () => {
 
         const createRepoBtn = screen.getByRole('button', { name: /create repo/i });
         expect(createRepoBtn).toBeInTheDocument();
+
+        expect(screen.getByRole('heading', { name: SETUP_REPO_NOTE.title })).toBeInTheDocument();
+    });
+
+    it('gives no repository reading advice before a repository exists', () => {
+        vi.spyOn(useGitHubConnectionModule, 'useGitHubConnection').mockReturnValue({
+            data: { connected: true, githubUsername: 'octocat', repo: null },
+            isLoading: false,
+            refetch: mockRefetchConnection,
+        } as never);
+
+        renderPage();
+
+        expect(screen.queryByText(SETUP_REPO_NOTE.title)).not.toBeInTheDocument();
     });
 
     it('toggles repo creation form when user clicks "Create repo" and can cancel back', async () => {

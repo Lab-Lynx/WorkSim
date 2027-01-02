@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { CheckCheck, Ticket } from 'lucide-react';
 import ErrorState from '@/components/common/ErrorState';
 import SubmitButton from '@/components/common/SubmitButton';
+import SetupRepoNote from '@/components/github/SetupRepoNote';
 import { Button } from '@/components/ui/button';
+import { useResendVerification } from '@/hooks/auth/useResendVerification';
 import { useCreateRepo } from '@/hooks/github/useCreateRepo';
 import { useStartGitHubConnect } from '@/hooks/github/useStartGitHubConnect';
 import type { SetupProgress } from '@/hooks/useSetupProgress';
@@ -12,6 +13,7 @@ import { TRACKS } from '@/lib/tracks';
 import { cn } from '@/lib/utils';
 import type { StarterTemplate } from '@/types';
 import GetTicketAction, { type GetTicketActionProps } from './GetTicketAction';
+import WorkflowPrimer from './WorkflowPrimer';
 
 export interface SetupPanelProps {
   progress: SetupProgress;
@@ -43,6 +45,44 @@ function StepCounter({ step }: { step: number }): React.JSX.Element {
     <p className="text-xs font-medium text-muted-foreground" aria-label={`Step ${step} of ${TOTAL_STEPS}`}>
       {step}/{TOTAL_STEPS}
     </p>
+  );
+}
+
+function VerifyEmailStep({ email }: { email: string | null }): React.JSX.Element {
+  const { resend, isPending, isCoolingDown, cooldownSeconds, message, error } =
+    useResendVerification();
+
+  return (
+    <div className="flex max-w-md flex-col items-center gap-6">
+      <img
+        src="/flower.png"
+        alt=""
+        aria-hidden="true"
+        className="h-36 w-auto object-contain select-none"
+      />
+      <div className="space-y-3">
+        <h2 className={HEADING_CLASS}>Verify your email</h2>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          We sent a link to {email ?? 'your email address'}. Open it, then come back to this page.
+        </p>
+      </div>
+      <SubmitButton
+        type="button"
+        isPending={isPending}
+        pendingLabel="Sending…"
+        disabled={!email || isCoolingDown}
+        onClick={() => {
+          if (email) void resend(email);
+        }}
+        className={DARK_PILL_BUTTON}
+      >
+        {isCoolingDown ? `Send the link again in ${cooldownSeconds}s` : 'Send the link again'}
+      </SubmitButton>
+      <p role="status" className="text-sm empty:hidden">
+        {error ? <span className="text-destructive">{error.message}</span> : message}
+      </p>
+      <StepCounter step={1} />
+    </div>
   );
 }
 
@@ -199,6 +239,7 @@ function ChooseTrackStep({
                 <span className="font-heading text-2xl leading-tight sm:text-[1.75rem]">
                   {option.label}
                 </span>
+                <span className="text-xs opacity-80">{option.detail}</span>
               </label>
             );
           })}
@@ -208,8 +249,8 @@ function ChooseTrackStep({
       <div className="max-w-md space-y-3">
         <h2 className={HEADING_CLASS}>Choose Track</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          WorkSim creates a practice repository in your account and reads your pull requests to
-          evaluate them.
+          Pick the stack you want to practise. WorkSim creates a repository for it in your account,
+          and your tickets come from that repository. You can add another track later.
         </p>
       </div>
 
@@ -252,8 +293,8 @@ function RepoCreatedStep({
       <div className="space-y-3">
         <h2 className={HEADING_CLASS}>Repo is created</h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          WorkSim creates a practice repository in your account and reads your pull requests to
-          evaluate them.
+          {repoFullName} is in your GitHub account. It is a real, professional codebase, so open it
+          and read the README before you take your first ticket.
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -276,13 +317,15 @@ export default function SetupPanel({
   progress,
   onRetry,
   getTicket,
-}: SetupPanelProps): React.JSX.Element {
+}: SetupPanelProps): React.JSX.Element | null {
   const [githubAcked, setGithubAcked] = useState(false);
   const [createdRepoFullName, setCreatedRepoFullName] = useState<string | null>(null);
 
   const current = progress.steps.findIndex((step) => step.status !== 'done');
   const step = progress.steps[current];
   const isLoading = step?.status === 'loading';
+  const repoFullName =
+    progress.steps.find((candidate) => candidate.key === 'create_repo')?.detail ?? null;
 
   const renderContent = () => {
     if (isLoading) {
@@ -309,26 +352,7 @@ export default function SetupPanel({
 
     switch (step?.key) {
       case 'verify_email':
-        return (
-          <div className="flex max-w-md flex-col items-center gap-6">
-            <img
-              src="/flower.png"
-              alt=""
-              aria-hidden="true"
-              className="h-36 w-auto object-contain select-none"
-            />
-            <div className="space-y-3">
-              <h2 className={HEADING_CLASS}>Verify your email</h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                We sent you a link. Open it, then come back to this page.
-              </p>
-            </div>
-            <Button className={DARK_PILL_BUTTON} asChild>
-              <Link to="/settings">Send the link again</Link>
-            </Button>
-            <StepCounter step={1} />
-          </div>
-        );
+        return <VerifyEmailStep email={step.detail} />;
 
       case 'connect_github':
         return <ConnectGitHubStep />;
@@ -346,17 +370,21 @@ export default function SetupPanel({
 
       case 'get_ticket':
         return (
-          <div className="flex max-w-md flex-col items-center gap-6">
-            <OrangeBadge>
-              <Ticket className="size-8 -rotate-45" aria-hidden="true" />
-            </OrangeBadge>
-            <div className="space-y-3">
-              <h2 className={HEADING_CLASS}>Your workspace is ready</h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Get your first ticket and start building real experience. Your first 3 tickets are
-                free.
-              </p>
+          <div className="flex w-full max-w-3xl flex-col items-center gap-8">
+            <div className="flex max-w-md flex-col items-center gap-6">
+              <OrangeBadge>
+                <Ticket className="size-8 -rotate-45" aria-hidden="true" />
+              </OrangeBadge>
+              <div className="space-y-3">
+                <h2 className={HEADING_CLASS}>Your workspace is ready</h2>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Two short reads before you start, then get your first ticket. Your first 3 tickets
+                  are free.
+                </p>
+              </div>
             </div>
+            <SetupRepoNote repoFullName={repoFullName} />
+            <WorkflowPrimer />
             <GetTicketAction label="Get your first ticket" {...getTicket} />
             <StepCounter step={4} />
           </div>
@@ -367,12 +395,16 @@ export default function SetupPanel({
     }
   };
 
+  // No step left to show: render nothing rather than an empty bordered section.
+  const content = renderContent();
+  if (!content) return null;
+
   return (
     <section
       aria-label="Set up your workspace"
       className="flex flex-col items-center justify-center px-5 py-12 text-center md:py-20"
     >
-      {renderContent()}
+      {content}
     </section>
   );
 }
