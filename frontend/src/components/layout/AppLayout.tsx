@@ -217,11 +217,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
             <div className="flex min-w-0 items-center">
               {sidebarCollapsed ? (
                 <>
-                  <BrandMark className="h-8 text-foreground" />
+                  <BrandMark className="h-8" />
                   <span className="sr-only">WorkSim</span>
                 </>
               ) : (
-                <BrandLogo className="text-foreground" />
+                <BrandLogo className="h-7" />
               )}
             </div>
             <button

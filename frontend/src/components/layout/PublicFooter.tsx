@@ -49,7 +49,7 @@ export function PublicFooter() {
         <div className="flex flex-wrap justify-between gap-10">
           <div>
             <Link to={ROUTES.HOME} aria-label="WorkSim home" className="inline-block">
-              <BrandLogo className="text-2xl" />
+              <BrandLogo tone="dark" className="h-8" />
             </Link>
             <div className="mt-5 flex gap-5">
               <a href={`mailto:${SUPPORT_EMAIL}`} aria-label="Email" className={ICON_LINK}>

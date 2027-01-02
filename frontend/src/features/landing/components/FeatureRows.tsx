@@ -292,7 +292,7 @@ function CertificatePreview() {
   return (
     <div className="w-full max-w-md rounded-2xl bg-white p-7 text-sm text-[#141415] shadow-2xl sm:p-8">
       <div className="flex items-center justify-between">
-        <BrandLogo className="text-lg" />
+        <BrandLogo className="h-6" />
         <span className="inline-flex items-center gap-1 rounded-full border border-black/10 px-2.5 py-1 text-xs">
           <BadgeCheck className="size-3.5" aria-hidden />
           Valid

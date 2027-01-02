@@ -46,7 +46,7 @@ function Orbit() {
         ))}
       </div>
       <span className="absolute inset-0 m-auto flex size-20 items-center justify-center rounded-3xl bg-[#0a0a0a] shadow-xl">
-        <BrandMark className="h-10 text-white" />
+        <BrandMark tone="dark" className="h-10" />
       </span>
     </div>
   );

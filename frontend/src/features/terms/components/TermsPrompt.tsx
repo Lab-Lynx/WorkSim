@@ -37,7 +37,7 @@ export default function TermsPrompt(): React.JSX.Element {
         noValidate
         className="flex w-full max-w-lg flex-col gap-6 rounded-2xl border border-border bg-card p-6 sm:p-8"
       >
-        <BrandLogo className="self-start" />
+        <BrandLogo className="h-8 self-start" />
         <PageHeading description="Please read them and accept them to continue. Your work is safe and waits for you.">
           Our Terms and Privacy Policy
         </PageHeading>
