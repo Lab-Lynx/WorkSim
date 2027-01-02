@@ -1,6 +1,7 @@
 import { Check, X } from 'lucide-react';
 import { WHY } from '@/content/landing';
 import SectionHeading from './SectionHeading';
+import { BrandLogo } from '@/components/common/BrandLogo';
 
 export default function WhyChooseUs() {
   return (
@@ -19,7 +20,7 @@ export default function WhyChooseUs() {
               <span className="sr-only">Topic</span>
             </th>
             <th scope="col" className="w-5/12 py-5">
-              <img src="/logo.png" alt="WorkSim" className="h-10 w-auto -translate-x-2 dark:invert" />
+              <BrandLogo />
             </th>
             <th scope="col" className="py-5 text-lg font-semibold text-muted-foreground">
               Tutorials and projects

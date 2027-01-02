@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/** The small label with the orange square. */
+/** The small label above a section title. */
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <p
       className={cn(
-        'inline-flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase',
+        'inline-flex items-center text-xs font-medium tracking-wide text-muted-foreground uppercase',
         className
       )}
     >
-      <span className="size-2 bg-brand" aria-hidden />
       {children}
     </p>
   );

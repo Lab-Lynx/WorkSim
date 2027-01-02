@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { ArrowRight, Menu, X } from 'lucide-react';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/constants';
 import { NAV_LINKS } from '@/content/landing';
@@ -42,13 +43,7 @@ export function PublicHeader() {
       <nav aria-label="Main navigation">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
           <Link to={ROUTES.HOME} aria-label="WorkSim home">
-            <img
-              src="/logo.png"
-              alt="WorkSim"
-              width={140}
-              height={50}
-              className="h-12 w-auto object-contain dark:invert"
-            />
+            <BrandLogo />
           </Link>
           <div className="hidden items-center gap-8 text-sm md:flex">{links}</div>
           <div className="flex items-center gap-2">
