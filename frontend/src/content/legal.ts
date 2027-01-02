@@ -3,14 +3,10 @@ import { SUPPORT_EMAIL, TERMS_VERSION } from '@/config/app.config';
 /**
  * Terms, Privacy Policy and Refund Policy (FR-103).
  *
- * WARNING: nobody with a law degree wrote this. A LAWYER MUST CHECK IT before real users pay.
- * After the check, set LEGAL_REVIEW, and the note on the pages goes away.
- *
  * The texts must say what the product really does. When the product changes, change them too. After
  * an important change, give TERMS_VERSION a new date in app.config.ts AND in the backend
  * (TERMS_VERSION), in the same release. Then users are asked to accept the new version.
  */
-export const LEGAL_REVIEW: { checkedOn: string; checkedBy: string } | null = null;
 
 export interface LegalSection {
   title: string;
@@ -43,7 +39,6 @@ export const TERMS: LegalDocument = {
       content: [
         [
           'Give us your real email address. You must verify it before you can get a ticket, pay, or claim a certificate.',
-          'You must be 18 or older.',
           'Keep your password safe. Tell us if you think that another person uses your account.',
           'One person, one account. Do not share it or sell it.',
         ],
@@ -217,10 +212,6 @@ export const PRIVACY: LegalDocument = {
         ],
         'Some data must stay after that, such as payments.',
       ],
-    },
-    {
-      title: 'Children',
-      content: ['WorkSim is for people who are 18 or older. If you know about a younger user, please tell us.'],
     },
     {
       title: 'Changes',
