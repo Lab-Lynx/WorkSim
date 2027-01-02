@@ -25,6 +25,7 @@ export const queryKeys = {
     paymentLists: ['admin', 'payments'] as const,
     payments: (status: string) => ['admin', 'payments', status] as const,
     payment: (id: string) => ['admin', 'payment', id] as const,
+    payeeAccounts: ['admin', 'payee-accounts'] as const,
     userLists: ['admin', 'users'] as const,
     users: (q: string) => ['admin', 'users', q] as const,
     user: (id: string) => ['admin', 'user', id] as const,

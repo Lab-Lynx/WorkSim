@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 const links = [
   { to: ROUTES.ADMIN, label: 'Overview', end: true },
   { to: ROUTES.ADMIN_PAYMENTS, label: 'Payments' },
+  { to: ROUTES.ADMIN_PAYEE_ACCOUNTS, label: 'Payee accounts' },
   { to: ROUTES.ADMIN_USERS, label: 'Users' },
   { to: ROUTES.ADMIN_AUDIT, label: 'Audit log' },
   { to: ROUTES.ADMIN_FEEDBACK, label: 'Feedback' },

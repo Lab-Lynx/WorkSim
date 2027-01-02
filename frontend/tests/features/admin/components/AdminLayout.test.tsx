@@ -12,6 +12,7 @@ describe('AdminLayout', () => {
     expect(links.map((link) => link.textContent)).toEqual([
       'Overview',
       'Payments',
+      'Payee accounts',
       'Users',
       'Audit log',
       'Feedback',

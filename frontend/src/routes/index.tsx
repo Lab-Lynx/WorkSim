@@ -44,6 +44,7 @@ const PublicCertificatePage = lazy(() => import('@/pages/verify/PublicCertificat
 const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'));
 const AdminPaymentsPage = lazy(() => import('@/pages/admin/AdminPaymentsPage'));
 const AdminPaymentPage = lazy(() => import('@/pages/admin/AdminPaymentPage'));
+const AdminPayeeAccountsPage = lazy(() => import('@/pages/admin/AdminPayeeAccountsPage'));
 const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'));
 const AdminUserPage = lazy(() => import('@/pages/admin/AdminUserPage'));
 const AdminAuditPage = lazy(() => import('@/pages/admin/AdminAuditPage'));
@@ -174,6 +175,10 @@ const router = createBrowserRouter([
                   { path: ROUTES.ADMIN, element: withSuspense(<AdminOverviewPage />) },
                   { path: ROUTES.ADMIN_PAYMENTS, element: withSuspense(<AdminPaymentsPage />) },
                   { path: ROUTES.ADMIN_PAYMENT, element: withSuspense(<AdminPaymentPage />) },
+                  {
+                    path: ROUTES.ADMIN_PAYEE_ACCOUNTS,
+                    element: withSuspense(<AdminPayeeAccountsPage />),
+                  },
                   { path: ROUTES.ADMIN_USERS, element: withSuspense(<AdminUsersPage />) },
                   { path: ROUTES.ADMIN_USER, element: withSuspense(<AdminUserPage />) },
                   { path: ROUTES.ADMIN_AUDIT, element: withSuspense(<AdminAuditPage />) },

@@ -25,6 +25,7 @@ export const ROUTES = {
   ADMIN: '/admin',
   ADMIN_PAYMENTS: '/admin/payments',
   ADMIN_PAYMENT: '/admin/payments/:paymentId',
+  ADMIN_PAYEE_ACCOUNTS: '/admin/payee-accounts',
   ADMIN_USERS: '/admin/users',
   ADMIN_USER: '/admin/users/:userId',
   ADMIN_AUDIT: '/admin/audit',

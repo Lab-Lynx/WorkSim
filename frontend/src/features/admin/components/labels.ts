@@ -1,4 +1,10 @@
-import type { PaymentProvider, PaymentStatus, ReceiverMatch } from '@/types';
+import type {
+  PaymentMethod,
+  PayeeAccountKind,
+  PaymentProvider,
+  PaymentStatus,
+  ReceiverMatch,
+} from '@/types';
 
 export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
   chapa: 'Chapa',
@@ -16,6 +22,28 @@ export const PROVIDER_LABELS: Record<PaymentProvider, string> = {
 /** The provider of an account the server names. An unknown one reads as itself, never as a crash. */
 export const providerLabel = (provider: string): string =>
   PROVIDER_LABELS[provider as PaymentProvider] ?? provider;
+
+export const PAYEE_KIND_LABELS: Record<PayeeAccountKind, string> = {
+  account: 'Account number',
+  phone: 'Phone number',
+};
+
+/**
+ * Which of the two each bank is. The server decides this from the provider and never takes it from
+ * the browser, so this map only tells an admin what to type. Every bank must stand here, so a new
+ * one cannot quietly get the wrong hint.
+ */
+export const PAYEE_KIND_BY_METHOD: Record<PaymentMethod, PayeeAccountKind> = {
+  cbe: 'account',
+  telebirr: 'phone',
+  mpesa: 'phone',
+  dashen: 'account',
+  boa: 'account',
+  cbebirr: 'phone',
+  awash: 'account',
+  siinqee: 'account',
+  kaafiebirr: 'phone',
+};
 
 export const RECEIVER_MATCH_LABELS: Record<ReceiverMatch, string> = {
   matched: 'Matched',

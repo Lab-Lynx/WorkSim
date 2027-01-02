@@ -15,6 +15,7 @@ export const ERROR_CODES = {
   NOT_ELIGIBLE: 'NOT_ELIGIBLE',
   ALREADY_CERTIFIED: 'ALREADY_CERTIFIED',
   ALREADY_DECIDED: 'ALREADY_DECIDED',
+  ALREADY_EXISTS: 'ALREADY_EXISTS',
   INVALID_TERMS_VERSION: 'INVALID_TERMS_VERSION',
 } as const;
 
@@ -69,6 +70,8 @@ const INFO: Record<ErrorCode, ErrorCodeInfo> = {
     target: 'banner',
   },
   ALREADY_DECIDED: { message: null, action: 'refetch', target: 'banner' },
+  // The server names the thing that is already there, so its message beats anything written here.
+  ALREADY_EXISTS: { message: null, action: 'none', target: 'field' },
   INVALID_TERMS_VERSION: {
     message: 'The Terms changed. Reload the page and read the new version.',
     action: 'none',
