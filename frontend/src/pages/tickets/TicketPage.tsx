@@ -301,7 +301,8 @@ export default function TicketPage(): React.JSX.Element {
           />
       )}
 
-      <div className="sticky bottom-0 z-20 -mx-5 border-t border-border bg-background/95 px-5 py-4 backdrop-blur md:-mx-10 md:px-10">
+      {/* The bleed must match AppLayout's main padding (px-4 md:px-9), or the bar overflows the page. */}
+      <div className="sticky bottom-0 z-20 -mx-4 border-t border-border bg-background/95 px-4 py-4 backdrop-blur md:-mx-9 md:px-9">
         <TicketActionBar
           phase={phase}
           hasAccess={true}

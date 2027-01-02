@@ -1,5 +1,10 @@
 import React from 'react';
 import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+/** Links carry a blue colour so they read as clickable against body text. */
+const linkClass =
+  'font-medium text-link underline underline-offset-4 hover:decoration-2';
 
 export interface ExternalLinkProps {
   href: string;
@@ -28,7 +33,7 @@ export function ExternalLink({ href, children, className }: ExternalLinkProps) {
   }
 
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className={cn(linkClass, className)}>
       {children}
       <span className="sr-only"> (opens in a new tab)</span>
       <ExternalLinkIcon className="ml-1 inline-block size-3.5 align-baseline" aria-hidden="true" />
