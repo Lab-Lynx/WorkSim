@@ -240,16 +240,7 @@ export default function TicketPage(): React.JSX.Element {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-        <TicketHeader ticket={ticket} phase={phase} />
-        <TicketActionBar
-          phase={phase}
-          hasAccess={true}
-          pendingAction={pendingAction}
-          error={actionError}
-          onAction={(action) => void handleAction(action)}
-        />
-      </div>
+      <TicketHeader ticket={ticket} phase={phase} />
 
       {ticket.status === 'abandoned' && (
         <div role="status" className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
@@ -284,7 +275,7 @@ export default function TicketPage(): React.JSX.Element {
               <BranchInstructions repoFullName={ticket.repo.fullName} branchName={ticket.branchName} />
             )}
             {phase.canAbandon && (
-              <div className="flex justify-end border-t border-border pt-4">
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-8">
                 <Button
                   type="button"
                   variant="destructive"
@@ -292,10 +283,13 @@ export default function TicketPage(): React.JSX.Element {
                 >
                   Abandon ticket
                 </Button>
+                <p className="text-xs text-muted-foreground">
+                  Gives up this ticket and issues a new one. Your work so far stays on record.
+                </p>
               </div>
             )}
           </div>
-          <MentorCard ticketId={ticket.id} mentor={phase.mentor} className="lg:sticky lg:top-0 lg:col-span-2" />
+          <MentorCard ticketId={ticket.id} mentor={phase.mentor} className="lg:sticky lg:top-20 lg:col-span-2" />
         </div>
       )}
       {activeTab === 'mentor' && <MentorCard ticketId={ticket.id} mentor={phase.mentor} />}
@@ -303,13 +297,19 @@ export default function TicketPage(): React.JSX.Element {
           <SubmissionsPanel
             ticketId={ticket.id}
             submissions={submissions}
-            phase={phase}
-            hasAccess={true}
-            retryingAttempt={retry.isPending ? phase.retryAttempt : null}
-            onRetry={() => void handleAction('retry')}
             onSettled={handleSettled}
           />
       )}
+
+      <div className="sticky bottom-0 z-20 -mx-5 border-t border-border bg-background/95 px-5 py-4 backdrop-blur md:-mx-10 md:px-10">
+        <TicketActionBar
+          phase={phase}
+          hasAccess={true}
+          pendingAction={pendingAction}
+          error={actionError}
+          onAction={(action) => void handleAction(action)}
+        />
+      </div>
 
       <ConfirmDialog
         open={isResubmitOpen}
