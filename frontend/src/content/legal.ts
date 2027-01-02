@@ -55,7 +55,7 @@ export const TERMS: LegalDocument = {
         [
           'Your first 3 tickets are free. After that you need a pass.',
           'The billing page shows the price and the number of days before you pay.',
-          'You pay by a bank transfer with CBE or Telebirr, and then you send us the transaction reference. We check it with Verify.ET, or a person from our team checks it.',
+          'You pay by a transfer from CBE, Telebirr or another Ethiopian bank or wallet that the billing page shows, and then you send us the transaction reference. We check it with Verify.ET, or a person from our team checks it.',
           'Your pass starts when the payment is confirmed. If you renew early, the new days are added at the end.',
           'A pass never renews by itself, and we never take money from your account. When it ends, it ends.',
           'When your pass ends, your tickets, your history and your certificate stay. You cannot start a new ticket until you have a pass.',
@@ -170,8 +170,8 @@ export const PRIVACY: LegalDocument = {
       content: [
         [
           'GitHub: we create and read your practice repository there.',
-          'Verify.ET: gets the transaction reference that you typed and our own account number, to check the payment.',
-          'Mailjet: gets your email address and the text of the email, to send you emails.',
+          'Verify.ET: gets the transaction reference that you typed and our own account or phone number, to check the payment.',
+          'Google (Gmail): we send our emails through a Gmail account, so Google gets your email address and the text of the email, to deliver it.',
           'Voxide: runs the assistant button on our pages. It gets what you say or type to the assistant, and the data that it needs for the answer, such as your current ticket or your pass.',
           'Our hosting and database companies: they run the servers where the data is.',
           'An error monitoring service, when it is switched on: it gets technical details about errors.',

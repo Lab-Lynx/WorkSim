@@ -28,7 +28,7 @@ Read this to the person. They must say yes in writing **before** the session sta
 > - We record the screen and the voice only if you say yes to that. Only our team sees the recording. We delete it after 30 days.
 > - You can skip a question or stop at any time. You do not have to say why.
 > - We do not use your words or your name in advertising. If we want to do that later, we ask you again.
-> - You can ask us to delete your notes: messibre27@gmail.com
+> - You can ask us to delete your notes: worksim.support@gmail.com
 >
 > [ ] I am 18 or older, and I agree to take part.
 > [ ] I agree that you record the screen and the voice. (You can say no.)

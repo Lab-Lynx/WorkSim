@@ -14,7 +14,7 @@ Students and new developers in Ethiopia who can write some code, but never worke
 
 1. You work with your own editor and your own GitHub repository, not with a toy editor in the browser.
 2. You get two reviews. The first one gives feedback only. The second one gives a score.
-3. The first 3 tickets are free. You pay with CBE or Telebirr, and nothing renews by itself.
+3. The first 3 tickets are free. You pay with CBE, Telebirr or another Ethiopian bank or wallet that the billing page shows, and nothing renews by itself.
 
 **What we do not promise:** a job, a degree, or real work experience at a company. We say "practice".
 

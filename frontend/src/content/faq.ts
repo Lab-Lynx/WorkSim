@@ -40,11 +40,11 @@ export const FAQ: FaqItem[] = [
   {
     question: 'What is the certificate?',
     answer:
-      'It records your finished practice work. You can claim it after 5 finished tickets with an average of at least 60. Anyone with the link can check it. It is not a degree, and no employer has verified it. The free plan has 3 tickets, so you need a pass to get it.',
+      'It records your finished practice work. You can claim it after 10 finished tickets with an average of at least 70, with at least 2 Level 1, 3 Level 2 and 3 Level 3 tickets among them. Tickets from every track you practice count together. Anyone with the link can check it. It is not a degree, and no employer has verified it. The free plan has 3 tickets, so you need a pass to get it.',
   },
   {
     question: 'How do I pay?',
-    answer: `Your first 3 tickets are free. After that a pass costs ${PASS_PRICE} for ${PASS_DAYS} days. Send the exact amount by CBE or Telebirr and paste the reference in WorkSim. The pass does not renew by itself.`,
+    answer: `Your first 3 tickets are free. After that a pass costs ${PASS_PRICE} for ${PASS_DAYS} days. Send the exact amount by CBE, Telebirr or another Ethiopian bank or wallet that the billing page shows, then paste the reference in WorkSim. The pass does not renew by itself.`,
     link: { label: 'Read the refund rules', to: ROUTES.REFUNDS },
   },
   {

@@ -12,7 +12,7 @@ describe('PaymentStatusNotice', () => {
     ],
     [
       'expired',
-      'This payment request expired. Create a new one. If you already paid, keep your reference and email messibre27@gmail.com.',
+      'This payment request expired. Create a new one. If you already paid, keep your reference and email worksim.support@gmail.com.',
     ],
   ] as const)('says the exact words for %s', (kind, text) => {
     render(<PaymentStatusNotice kind={kind} />, { wrapper: MemoryRouter });

@@ -15,7 +15,7 @@ describe('legal texts', () => {
   });
 
   it('names every company that gets data', () => {
-    for (const name of ['Gemini', 'Groq', 'GitHub', 'Verify.ET', 'Mailjet', 'Voxide']) {
+    for (const name of ['Gemini', 'Groq', 'GitHub', 'Verify.ET', 'Google (Gmail)', 'Voxide']) {
       expect(textOf(PRIVACY)).toContain(name);
     }
   });

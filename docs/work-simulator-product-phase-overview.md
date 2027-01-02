@@ -16,7 +16,7 @@ This document starts the Product Phase. It records what the team decided after t
 - Students can register with a verified email, pay 450 ETB for a 30-day pass by bank or wallet transfer, and have it verified automatically.
 - Tickets teach real concepts (state management, authentication, and so on), not only file edits.
 - The final review also teaches workplace communication.
-- A student who completes 5 tasks with an average of at least 60% can claim a certificate that anyone can verify.
+- A student who completes 10 tasks with an average of at least 70%, across any tracks and with the tier floor met, can claim a certificate that anyone can verify.
 - The team can see what is happening (payments to review, users, funnel, AI cost) in an admin panel.
 - The landing page and guides explain the product in plain language and show honest proof.
 
@@ -44,7 +44,7 @@ D-P15 and D-P16 are not used in this set.
 | D-P08 | Ticket difficulty is **concept based**, not file-count based. Concepts sit on a 3-level ladder per stack. | See doc 15. |
 | D-P09 | At least **6 templates per stack** (2 per tier). Selection rule in doc 15. Resolves Q-09. | |
 | D-P10 | Communication is scored **inside the existing 15%** category. Weights do not change. | |
-| D-P11 | Certificate: **5 scored tasks, average of all scored tasks at least 60%**, abandoned tasks ignored, verified email, one per user. | |
+| D-P11 | Certificate: **10 scored tasks, average of all scored tasks at least 70%**, with at least 2 Tier-1, 3 Tier-2 and 3 Tier-3 tasks among them. Tasks from every track count together, only the best attempt per template counts, abandoned tasks ignored, verified email, one per user. | |
 | D-P12 | **Admin** is a role granted by a script, every admin write is in an **audit log**, metrics refresh about every 30 seconds. | |
 | D-P13 | Landing content lives in **one typed file in code**. No CMS. | |
 | D-P14 | The GitHub repository is **private** from now on. The git history is scanned for secrets once. | The repo was public during judging. |
@@ -139,7 +139,7 @@ D-P15 and D-P16 are not used in this set.
 | A-92 | Landing text lives in one typed content file. No CMS. |
 | A-93 | Email goes through Mailjet (`node-mailjet`, Send API v3.1) behind the existing `EmailProvider` interface. `EMAIL_PROVIDER` chooses `mailjet`, `resend`, `smtp` or `console`. `smtp` (`nodemailer`) sends through any SMTP server, including a plain Gmail account with an App Password, so launch needs no paid domain. |
 | A-94 | Guest data is deleted by a script that runs in dry-run mode first, after a database backup. |
-| A-95 | A template's tier is its highest concept level. Tickets 1 and 2 use Tier 1, tickets 3 and 4 use Tier 2, ticket 5 and later use Tier 3. |
+| A-95 | A template's tier is its highest concept level. Tickets 1 and 2 use Tier 1, tickets 3 to 5 use Tier 2, ticket 6 and later use Tier 3. The ramp reaches the certificate tier floor (2 Tier-1, 3 Tier-2, 3 Tier-3) by task ten. |
 | A-96 | Communication sub-scores sit inside the existing 15% category. |
 | A-97 | Template target: at least 6 per stack (18 in total). Stretch: 9 per stack. |
 | A-98 | Each template lists what the starter repo must already contain. A manifest in the backend repo records what each starter provides, and a test compares the two. |

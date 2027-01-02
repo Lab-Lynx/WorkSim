@@ -111,7 +111,7 @@ Example: `starterRequires: ['react.router', 'react.api-client']`, `starterMustNo
 Inputs: the user ID, the user's stack, and their history.
 
 1. `completed` = the number of the user's tickets in status `done`.
-2. Tier: `completed` 0 or 1 gives Tier 1. 2 or 3 gives Tier 2. 4 or more gives Tier 3 (A-95).
+2. Tier: `completed` 0 or 1 gives Tier 1. 2 to 4 gives Tier 2. 5 or more gives Tier 3 (A-95). The ramp gives 2 Tier-1 and 3 Tier-2 tasks before Tier 3, which meets the certificate tier floor by task ten.
 3. Pool = templates with the user's stack and that tier, minus templates the user has already finished (`done`), minus the template of their most recently abandoned ticket.
 4. If the pool is empty, move up to the next tier. If Tier 3 is also empty, allow any Tier 3 template not used in the user's last 3 tickets, and log `template_pool_exhausted`.
 5. Choose by a fixed hash: `sha256(userId + ":" + completed + ":" + abandonedCount)`, first 4 bytes as a number, modulo the pool size. The same inputs always give the same ticket. Abandoning changes the input, so a re-roll gives a different one.
@@ -221,9 +221,9 @@ The `ambiguity.clarification` text is added to the mentor context with the instr
 
 **Name.** "Certificate of Practice Completion".
 
-**Eligibility** (FR-90): at least 5 tickets in status `done` with a final score; the average of their final scores, rounded to 2 decimals, is at least 60.00; verified email; account not disabled. Abandoned tickets are not counted and do not lower the average. Tickets from any stack count. Because tickets follow the order in 15.4, five completed tickets always include Tier 1, Tier 2 and Tier 3 work.
+**Eligibility** (FR-90): at least 10 tickets in status `done` with a final score, on distinct templates; at least 2 of them Tier 1, 3 Tier 2 and 3 Tier 3; the average of their final scores, rounded to 2 decimals, is at least 70.00; verified email; account not disabled. Abandoned tickets are not counted and do not lower the average. A repeated template is practice: only its best scored attempt takes a slot. Tickets and tier counts are pooled across every stack the user practiced, so a learner can mix tracks. The thresholds live in the backend environment (`CERT_MIN_TASKS`, `CERT_MIN_AVERAGE`, `CERT_MIN_TIER1` to `CERT_MIN_TIER3`); the tier floors sum to 8 and the remaining 2 tasks may come from any tier. The ramp in 15.4 reaches that floor by task ten.
 
-The free tickets are 3 and the certificate needs 5, so a certificate needs at least two tickets under a paid pass. This is intended and the pricing page says so.
+The free tickets are 3 and the certificate needs 10, so a certificate needs at least seven tickets under a paid pass. This is intended and the pricing page says so.
 
 **Claim** (FR-92): the user chooses a display name (2 to 80 characters). The server re-checks eligibility in a database transaction and stores a snapshot: task count, average, the four rubric averages, stacks, concept names and the list of tasks with tier and score. Later scores do not change an issued certificate. One per user.
 

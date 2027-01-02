@@ -1,7 +1,7 @@
 export const API_BASE_PATH = '/api/v1';
 
 /** The same address as SUPPORT_EMAIL in the backend. */
-export const SUPPORT_EMAIL = 'messibre27@gmail.com';
+export const SUPPORT_EMAIL = 'worksim.support@gmail.com';
 
 export const REQUEST_TIMEOUT_DEFAULT_MS = 30_000;
 export const REQUEST_TIMEOUT_LONG_MS = 60_000;
