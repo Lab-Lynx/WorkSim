@@ -1,9 +1,11 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../../src/app.js';
 import { prisma } from '../../src/config/db.js';
 import { env } from '../../src/config/env.js';
+import { listContactMessages } from '../../src/services/contact.service.js';
 import { emailProvider } from '../../src/services/email.service.js';
 import { resetIpRateLimits } from '../helpers/rate-limits.js';
 
@@ -82,5 +84,58 @@ describe('contact form (EP-65)', () => {
     expect(status).toBe(429);
     expect(json.code).toBe('TOO_MANY_ATTEMPTS');
     expect(await prisma.contactMessage.count()).toBe(5);
+  });
+
+  /** What the admin area reads. The email can fail, so this list must hold every saved message. */
+  describe('listContactMessages', () => {
+    it('shows a message whose email was never sent, with the text as it was typed', async () => {
+      send.mockResolvedValueOnce({ delivered: false });
+      await post();
+
+      const { items, nextCursor } = await listContactMessages({ limit: 20 });
+
+      expect(nextCursor).toBeNull();
+      expect(items).toEqual([
+        {
+          id: expect.any(String),
+          name: 'Abeba Tesfaye',
+          email: body.email,
+          topic: 'billing',
+          message: body.message,
+          emailed: false,
+          createdAt: expect.any(Date),
+        },
+      ]);
+    });
+
+    it('is newest first, and pages stay in order when times are equal and rows are added', async () => {
+      const at = (day: number) => new Date(Date.UTC(2026, 10, day));
+      // Three of the five have the same time, so only the ID can order them.
+      await prisma.contactMessage.createMany({
+        data: [1, 2, 2, 2, 3].map((day) => ({ ...body, createdAt: at(day) })),
+      });
+      const { items } = await listContactMessages({ limit: 50 });
+      expect(items.map(({ createdAt }) => createdAt.getUTCDate())).toEqual([3, 2, 2, 2, 1]);
+      const all = items.map(({ id }) => id);
+
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await listContactMessages({ limit: 2, cursor });
+        seen.push(...page.items.map(({ id }) => id));
+        cursor = page.nextCursor ?? undefined;
+        await prisma.contactMessage.create({ data: { ...body, createdAt: at(20) } });
+      } while (cursor);
+
+      expect(seen).toEqual(all);
+    });
+
+    it('a cursor that is gone gives an empty page', async () => {
+      await prisma.contactMessage.create({ data: body });
+      expect(await listContactMessages({ limit: 20, cursor: randomUUID() })).toEqual({
+        items: [],
+        nextCursor: null,
+      });
+    });
   });
 });

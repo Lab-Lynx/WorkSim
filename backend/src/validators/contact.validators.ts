@@ -45,3 +45,12 @@ export const createContactSchema = z.object({
   ),
 });
 export type CreateContactInput = z.infer<typeof createContactSchema>['body'];
+
+/** EP-66: the admin list. Same page shape as the other admin lists. */
+export const listContactMessagesSchema = z.object({
+  query: z.object({
+    cursor: z.string().uuid('cursor must be a valid UUID').optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  }),
+});
+export type ListContactMessagesQuery = z.infer<typeof listContactMessagesSchema>['query'];
